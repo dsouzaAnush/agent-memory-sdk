@@ -1,0 +1,689 @@
+{
+  "description": "The LangGraph context helpers (agentic_context_langgraph).",
+  "format_context_block": [
+    {
+      "name": "empty payload",
+      "payload": {},
+      "options": {},
+      "expected": ""
+    },
+    {
+      "name": "none payload",
+      "payload": null,
+      "options": {},
+      "expected": ""
+    },
+    {
+      "name": "nothing renderable",
+      "payload": {
+        "userContext": [
+          {
+            "text": ""
+          }
+        ]
+      },
+      "options": {},
+      "expected": ""
+    },
+    {
+      "name": "summary only",
+      "payload": {
+        "summary": "  Asked about refunds.  "
+      },
+      "options": {},
+      "expected": "In-session summary:\nAsked about refunds."
+    },
+    {
+      "name": "conversation summary only",
+      "payload": {
+        "conversation_summary": "Two prior chats."
+      },
+      "options": {},
+      "expected": "Conversation summary:\nTwo prior chats."
+    },
+    {
+      "name": "facts only",
+      "payload": {
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          },
+          {
+            "text": "Order 1042 is late",
+            "type": "open_case",
+            "confidence": 0.5
+          },
+          {
+            "text": "prefers email",
+            "type": "preference"
+          },
+          {
+            "content": "Gold tier",
+            "type": "tier"
+          },
+          {
+            "value": 42
+          },
+          {
+            "text": "",
+            "entry": "falls through to entry"
+          },
+          {
+            "text": "   "
+          },
+          "not a dict",
+          {
+            "text": "Churn risk flagged",
+            "type": "churn_risk",
+            "confidence": 1
+          }
+        ]
+      },
+      "options": {},
+      "expected": "Previous context about this customer (only relevant if it matches the current question):\n- Prefers email (type=preference, confidence=0.91)\n- Order 1042 is late (type=open_case, confidence=0.50)\n- prefers email (type=preference)\n- Gold tier (type=tier)\n- 42\n- falls through to entry\n- Churn risk flagged (type=churn_risk, confidence=1.00)"
+    },
+    {
+      "name": "all sections",
+      "payload": {
+        "summary": "S",
+        "conversation_summary": "C",
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          },
+          {
+            "text": "Order 1042 is late",
+            "type": "open_case",
+            "confidence": 0.5
+          }
+        ]
+      },
+      "options": {},
+      "expected": "In-session summary:\nS\n\nConversation summary:\nC\n\nPrevious context about this customer (only relevant if it matches the current question):\n- Prefers email (type=preference, confidence=0.91)\n- Order 1042 is late (type=open_case, confidence=0.50)"
+    },
+    {
+      "name": "custom header",
+      "payload": {
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          }
+        ]
+      },
+      "options": {
+        "header": "Known facts"
+      },
+      "expected": "Known facts (only relevant if it matches the current question):\n- Prefers email (type=preference, confidence=0.91)"
+    },
+    {
+      "name": "dedupe",
+      "payload": {
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          },
+          {
+            "text": "Order 1042 is late",
+            "type": "open_case",
+            "confidence": 0.5
+          },
+          {
+            "text": "prefers email",
+            "type": "preference"
+          },
+          {
+            "content": "Gold tier",
+            "type": "tier"
+          },
+          {
+            "value": 42
+          },
+          {
+            "text": "",
+            "entry": "falls through to entry"
+          },
+          {
+            "text": "   "
+          },
+          "not a dict",
+          {
+            "text": "Churn risk flagged",
+            "type": "churn_risk",
+            "confidence": 1
+          }
+        ]
+      },
+      "options": {
+        "dedupe": true
+      },
+      "expected": "Previous context about this customer (only relevant if it matches the current question):\n- Prefers email (type=preference, confidence=0.91)\n- Order 1042 is late (type=open_case, confidence=0.50)\n- Gold tier (type=tier)\n- 42\n- falls through to entry\n- Churn risk flagged (type=churn_risk, confidence=1.00)"
+    },
+    {
+      "name": "rank urgent",
+      "payload": {
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          },
+          {
+            "text": "Order 1042 is late",
+            "type": "open_case",
+            "confidence": 0.5
+          },
+          {
+            "text": "prefers email",
+            "type": "preference"
+          },
+          {
+            "content": "Gold tier",
+            "type": "tier"
+          },
+          {
+            "value": 42
+          },
+          {
+            "text": "",
+            "entry": "falls through to entry"
+          },
+          {
+            "text": "   "
+          },
+          "not a dict",
+          {
+            "text": "Churn risk flagged",
+            "type": "churn_risk",
+            "confidence": 1
+          }
+        ]
+      },
+      "options": {
+        "rank_urgent": true
+      },
+      "expected": "Previous context about this customer (only relevant if it matches the current question):\n- Order 1042 is late (type=open_case, confidence=0.50)\n- Churn risk flagged (type=churn_risk, confidence=1.00)\n- Prefers email (type=preference, confidence=0.91)\n- prefers email (type=preference)\n- Gold tier (type=tier)\n- 42\n- falls through to entry"
+    },
+    {
+      "name": "dedupe and rank urgent",
+      "payload": {
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          },
+          {
+            "text": "Order 1042 is late",
+            "type": "open_case",
+            "confidence": 0.5
+          },
+          {
+            "text": "prefers email",
+            "type": "preference"
+          },
+          {
+            "content": "Gold tier",
+            "type": "tier"
+          },
+          {
+            "value": 42
+          },
+          {
+            "text": "",
+            "entry": "falls through to entry"
+          },
+          {
+            "text": "   "
+          },
+          "not a dict",
+          {
+            "text": "Churn risk flagged",
+            "type": "churn_risk",
+            "confidence": 1
+          }
+        ]
+      },
+      "options": {
+        "dedupe": true,
+        "rank_urgent": true
+      },
+      "expected": "Previous context about this customer (only relevant if it matches the current question):\n- Order 1042 is late (type=open_case, confidence=0.50)\n- Churn risk flagged (type=churn_risk, confidence=1.00)\n- Prefers email (type=preference, confidence=0.91)\n- Gold tier (type=tier)\n- 42\n- falls through to entry"
+    },
+    {
+      "name": "custom urgent types",
+      "payload": {
+        "userContext": [
+          {
+            "text": "Prefers email",
+            "type": "preference",
+            "confidence": 0.912
+          },
+          {
+            "text": "Order 1042 is late",
+            "type": "open_case",
+            "confidence": 0.5
+          },
+          {
+            "text": "prefers email",
+            "type": "preference"
+          },
+          {
+            "content": "Gold tier",
+            "type": "tier"
+          },
+          {
+            "value": 42
+          },
+          {
+            "text": "",
+            "entry": "falls through to entry"
+          },
+          {
+            "text": "   "
+          },
+          "not a dict",
+          {
+            "text": "Churn risk flagged",
+            "type": "churn_risk",
+            "confidence": 1
+          }
+        ]
+      },
+      "options": {
+        "rank_urgent": true,
+        "urgent_types": [
+          "tier"
+        ]
+      },
+      "expected": "Previous context about this customer (only relevant if it matches the current question):\n- Gold tier (type=tier)\n- Prefers email (type=preference, confidence=0.91)\n- Order 1042 is late (type=open_case, confidence=0.50)\n- prefers email (type=preference)\n- 42\n- falls through to entry\n- Churn risk flagged (type=churn_risk, confidence=1.00)"
+    }
+  ],
+  "context_to_system_message": [
+    {
+      "name": "stable id",
+      "payload": {
+        "summary": "S"
+      },
+      "expected": {
+        "id": "agentic-memory-context",
+        "content": "In-session summary:\nS"
+      }
+    },
+    {
+      "name": "nothing to inject",
+      "payload": {},
+      "expected": null
+    }
+  ],
+  "conversation_to_messages": [
+    {
+      "name": "empty",
+      "payload": null,
+      "expected": []
+    },
+    {
+      "name": "user and agent",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "user_message",
+                "content": "Where is my order?"
+              },
+              {
+                "type": "agent_response",
+                "content": "It ships today."
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "human",
+          "content": "Where is my order?"
+        },
+        {
+          "type": "ai",
+          "content": "It ships today."
+        }
+      ]
+    },
+    {
+      "name": "text from variable",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "user_message",
+                "variable": {
+                  "InputValueText": "hi"
+                }
+              },
+              {
+                "type": "agent_response",
+                "variable": {
+                  "OutputValueText": "hello"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "human",
+          "content": "hi"
+        },
+        {
+          "type": "ai",
+          "content": "hello"
+        }
+      ]
+    },
+    {
+      "name": "reasoning folds into next reply",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "user_message",
+                "content": "refund?"
+              },
+              {
+                "type": "agent_reasoning",
+                "content": "check policy"
+              },
+              {
+                "type": "agent_reasoning",
+                "content": "policy allows"
+              },
+              {
+                "type": "agent_response",
+                "content": "Yes."
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "human",
+          "content": "refund?"
+        },
+        {
+          "type": "ai",
+          "content": "[reasoning] check policy\n[reasoning] policy allows\nYes."
+        }
+      ]
+    },
+    {
+      "name": "tool calls batch then result",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "user_message",
+                "content": "status of 1042"
+              },
+              {
+                "type": "agent_reasoning",
+                "content": "look it up"
+              },
+              {
+                "type": "tool_call",
+                "variable": {
+                  "Name": "lookup",
+                  "InputValueText": "{\"order\": 1042}"
+                },
+                "metadata": {
+                  "tool_call_id": "c1"
+                }
+              },
+              {
+                "type": "tool_call",
+                "variable": {
+                  "Name": "track",
+                  "InputValueText": "plain text"
+                },
+                "metadata": {
+                  "tool_call_id": "c2"
+                }
+              },
+              {
+                "type": "tool_result",
+                "variable": {
+                  "Name": "lookup",
+                  "OutputValueText": "late"
+                },
+                "metadata": {
+                  "tool_call_id": "c1"
+                }
+              },
+              {
+                "type": "tool_result",
+                "variable": {
+                  "Name": "track",
+                  "OutputValueText": "in transit"
+                },
+                "metadata": {
+                  "tool_call_id": "c2"
+                }
+              },
+              {
+                "type": "agent_response",
+                "content": "It is late but in transit."
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "human",
+          "content": "status of 1042"
+        },
+        {
+          "type": "ai",
+          "content": "[reasoning] look it up",
+          "tool_calls": [
+            {
+              "name": "lookup",
+              "args": {
+                "order": 1042
+              },
+              "id": "c1"
+            },
+            {
+              "name": "track",
+              "args": {
+                "input": "plain text"
+              },
+              "id": "c2"
+            }
+          ]
+        },
+        {
+          "type": "tool",
+          "content": "late",
+          "tool_call_id": "c1",
+          "name": "lookup"
+        },
+        {
+          "type": "tool",
+          "content": "in transit",
+          "tool_call_id": "c2",
+          "name": "track"
+        },
+        {
+          "type": "ai",
+          "content": "It is late but in transit."
+        }
+      ]
+    },
+    {
+      "name": "tool call id falls back to entry id",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "tool_call",
+                "id": "e7",
+                "variable": {
+                  "Name": "lookup",
+                  "InputValueText": "[1, 2]"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "ai",
+          "content": "",
+          "tool_calls": [
+            {
+              "name": "lookup",
+              "args": {
+                "input": [
+                  1,
+                  2
+                ]
+              },
+              "id": "e7"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "orphan tool result and unknown types dropped",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "tool_result",
+                "variable": {
+                  "OutputValueText": "x"
+                }
+              },
+              {
+                "type": "handoff",
+                "content": "ignored"
+              },
+              {
+                "type": "user_message",
+                "content": ""
+              },
+              {
+                "type": "agent_response",
+                "content": "ok"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "ai",
+          "content": "ok"
+        }
+      ]
+    },
+    {
+      "name": "trailing reasoning",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "agent_reasoning",
+                "content": "thinking"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "ai",
+          "content": "[reasoning] thinking"
+        }
+      ]
+    },
+    {
+      "name": "multiple sessions",
+      "payload": {
+        "sessions": [
+          {
+            "entries": [
+              {
+                "type": "user_message",
+                "content": "one"
+              }
+            ]
+          },
+          {
+            "entries": [
+              {
+                "type": "user_message",
+                "content": "two"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "human",
+          "content": "one"
+        },
+        {
+          "type": "human",
+          "content": "two"
+        }
+      ]
+    }
+  ],
+  "resolve_policy": [
+    {
+      "slug": null,
+      "expected": "SessionFirstPolicy"
+    },
+    {
+      "slug": "session_first",
+      "expected": "SessionFirstPolicy"
+    },
+    {
+      "slug": "every_turn",
+      "expected": "EveryTurnPolicy"
+    },
+    {
+      "slug": "time_decay",
+      "expected": "TimeDecayPolicy"
+    },
+    {
+      "slug": "topic_shift",
+      "expected": "TopicShiftPolicy"
+    },
+    {
+      "slug": "no_fetch",
+      "expected": "NoFetchPolicy"
+    }
+  ]
+}

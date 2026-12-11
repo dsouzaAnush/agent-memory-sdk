@@ -1,0 +1,313 @@
+{
+  "$comment": "Python name -> TypeScript export ({ts}) or the reason it has none ({na}). Methods default to camelCase. Checked by `npm run parity` against spec/sdk-surface.json.",
+  "packages": {
+    "agentic_context": {
+      "entry": ".",
+      "symbols": {
+        "AgentContextClient": {
+          "ts": "AgentContextClient"
+        },
+        "ApiKeyAuth": {
+          "ts": "ApiKeyAuth",
+          "methods": {
+            "attach": {
+              "na": "Python wires auth into an httpx client; TS clients take `auth` directly"
+            },
+            "detach": {
+              "na": "Python wires auth into an httpx client; TS clients take `auth` directly"
+            }
+          }
+        },
+        "AsyncIngestionClient": {
+          "na": "TypeScript is async-only; the sync class covers it"
+        },
+        "AsyncRetrievalClient": {
+          "na": "TypeScript is async-only; the sync class covers it"
+        },
+        "AsyncSessionManager": {
+          "na": "TypeScript is async-only; the sync class covers it"
+        },
+        "AuthorizationRequest": {
+          "ts": "AuthorizationRequest"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "ts": "CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_LIST_MARKER": {
+          "ts": "CONTEXT_PACK_LIST_MARKER"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "ts": "CONTEXT_PACK_TIMEOUT_MS"
+        },
+        "CONTEXT_PACK_VERSION_GUIDANCE": {
+          "ts": "CONTEXT_PACK_VERSION_GUIDANCE"
+        },
+        "Capabilities": {
+          "ts": "Capabilities"
+        },
+        "ClaudeAdapter": {
+          "na": "subpath export ./claude: importing the core never loads a framework SDK"
+        },
+        "ContextAuth": {
+          "ts": "ContextAuth",
+          "methods": {
+            "attach": {
+              "na": "Python wires auth into an httpx client; TS clients take `auth` directly"
+            },
+            "detach": {
+              "na": "Python wires auth into an httpx client; TS clients take `auth` directly"
+            }
+          }
+        },
+        "ContextSource": {
+          "ts": "ContextSource"
+        },
+        "FileLoginStateStore": {
+          "ts": "FileLoginStateStore"
+        },
+        "FileRefreshTokenStore": {
+          "ts": "FileRefreshTokenStore"
+        },
+        "FoundryAdapter": {
+          "na": "Microsoft Agent Framework has no TypeScript SDK"
+        },
+        "GoogleAdkAdapter": {
+          "na": "subpath export ./adk: importing the core never loads a framework SDK"
+        },
+        "InMemoryLoginStateStore": {
+          "ts": "InMemoryLoginStateStore"
+        },
+        "InMemoryRefreshTokenStore": {
+          "ts": "InMemoryRefreshTokenStore"
+        },
+        "IngestionCallbacks": {
+          "ts": "IngestionCallbacks"
+        },
+        "IngestionClient": {
+          "ts": "ContextClient",
+          "methods": {
+            "close": {
+              "na": "fetch has no connection pool to close"
+            }
+          }
+        },
+        "IngestionError": {
+          "ts": "IngestionError"
+        },
+        "IngestionResponse": {
+          "ts": "WriteResult"
+        },
+        "LangGraphAdapter": {
+          "na": "subpath export ./langgraph: importing the core never loads a framework SDK"
+        },
+        "LoginStateStore": {
+          "ts": "LoginStateStore"
+        },
+        "OpenAIAdapter": {
+          "na": "subpath export ./openai: importing the core never loads a framework SDK"
+        },
+        "ReauthRequired": {
+          "ts": "ReauthRequired"
+        },
+        "Record": {
+          "ts": "AceRecord"
+        },
+        "RefreshTokenStore": {
+          "ts": "RefreshTokenStore"
+        },
+        "RetrievalClient": {
+          "ts": "ContextClient",
+          "methods": {
+            "close": {
+              "na": "fetch has no connection pool to close"
+            }
+          }
+        },
+        "SYSTEM_PROMPT_TYPE_CONTEXT_PACK": {
+          "ts": "SYSTEM_PROMPT_TYPE_CONTEXT_PACK"
+        },
+        "SessionManager": {
+          "ts": "SessionManager",
+          "methods": {
+            "create_session": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient in TS"
+            },
+            "get_context": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient in TS"
+            },
+            "get_session": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient in TS"
+            },
+            "list_sessions": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient in TS"
+            }
+          }
+        },
+        "UserContextAuth": {
+          "ts": "UserContextAuth",
+          "methods": {
+            "attach": {
+              "na": "Python wires auth into an httpx client; TS clients take `auth` directly"
+            },
+            "detach": {
+              "na": "Python wires auth into an httpx client; TS clients take `auth` directly"
+            }
+          }
+        },
+        "UserLogin": {
+          "ts": "UserLogin"
+        },
+        "allocate_session_id": {
+          "ts": "allocateSessionId"
+        },
+        "patch_pack_version_in_catalog": {
+          "ts": "patchPackVersionInCatalog"
+        },
+        "version_mismatch_entry": {
+          "ts": "versionMismatchEntry"
+        }
+      }
+    },
+    "agentic_context_adk": {
+      "entry": "./adk",
+      "symbols": {
+        "GoogleAdkAdapter": {
+          "ts": "GoogleAdkAdapter",
+          "methods": {
+            "callback_kwargs": {
+              "na": "ADK JS takes a plugin (plugin()), not callback kwargs"
+            },
+            "register_shutdown": {
+              "na": "call close(); Node has no atexit"
+            },
+            "wrap_after_model": {
+              "na": "ADK JS plugins (plugin()) replace callback wrapping"
+            },
+            "wrap_after_tool": {
+              "na": "ADK JS plugins (plugin()) replace callback wrapping"
+            },
+            "wrap_before_model": {
+              "na": "ADK JS plugins (plugin()) replace callback wrapping"
+            },
+            "wrap_before_tool": {
+              "na": "ADK JS plugins (plugin()) replace callback wrapping"
+            },
+            "owner_id": "ownerOf"
+          }
+        },
+        "HttpObserver": {
+          "na": "Python debugging hook for httpx traffic; use the `fetch` option in TS"
+        }
+      }
+    },
+    "agentic_context_claude": {
+      "entry": "./claude",
+      "symbols": {
+        "ClaudeAdapter": {
+          "ts": "ClaudeAdapter",
+          "methods": {
+            "end_session_sync": {
+              "na": "TypeScript is async-only; endSession covers it"
+            },
+            "release_sync": {
+              "na": "TypeScript is async-only; release covers it"
+            }
+          }
+        }
+      }
+    },
+    "agentic_context_foundry": {
+      "na": "Microsoft Agent Framework has no TypeScript SDK"
+    },
+    "agentic_context_langgraph": {
+      "entry": "./langgraph",
+      "symbols": {
+        "ContextPolicy": {
+          "ts": "ContextPolicy",
+          "methods": {
+            "should_fetch": "shouldFetch"
+          }
+        },
+        "ErrorEvent": {
+          "na": "LangGraph Python stream events; LangChain JS callbacks carry these"
+        },
+        "EveryTurnPolicy": {
+          "ts": "EveryTurnPolicy",
+          "methods": {
+            "should_fetch": "shouldFetch"
+          }
+        },
+        "LangGraphAdapter": {
+          "ts": "LangGraphAdapter",
+          "methods": {
+            "run": {
+              "na": "LangGraph JS runs the graph; the adapter attaches as a callback handler (handler())"
+            },
+            "stream": {
+              "na": "LangGraph JS streams the graph; the adapter attaches as a callback handler (handler())"
+            },
+            "snapshot": "recordsFromMessages"
+          }
+        },
+        "NoFetchPolicy": {
+          "ts": "NoFetchPolicy",
+          "methods": {
+            "should_fetch": "shouldFetch"
+          }
+        },
+        "SessionFirstPolicy": {
+          "ts": "SessionFirstPolicy",
+          "methods": {
+            "should_fetch": "shouldFetch"
+          }
+        },
+        "TimeDecayPolicy": {
+          "ts": "TimeDecayPolicy",
+          "methods": {
+            "should_fetch": "shouldFetch"
+          }
+        },
+        "ToolEvent": {
+          "na": "LangGraph Python stream events; LangChain JS callbacks carry these"
+        },
+        "TopicShiftPolicy": {
+          "ts": "TopicShiftPolicy",
+          "methods": {
+            "should_fetch": "shouldFetch"
+          }
+        },
+        "TurnEvent": {
+          "na": "LangGraph Python stream events; LangChain JS callbacks carry these"
+        },
+        "context_to_system_message": {
+          "ts": "contextToSystemMessage"
+        },
+        "conversation_to_messages": {
+          "ts": "conversationToMessages"
+        },
+        "format_context_block": {
+          "ts": "formatContextBlock"
+        },
+        "make_context_node": {
+          "na": "LangGraph Python graph node; in TS call adapter.getContext() in your node"
+        },
+        "resolve_policy": {
+          "ts": "resolvePolicy"
+        }
+      }
+    },
+    "agentic_context_openai": {
+      "entry": "./openai",
+      "symbols": {
+        "OpenAIAdapter": {
+          "ts": "OpenAIAdapter",
+          "methods": {
+            "run_hooks": {
+              "na": "the JS Agents SDK has no model-level run hooks; ingestResult reads RunResult.newItems"
+            }
+          }
+        }
+      }
+    }
+  }
+}

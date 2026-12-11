@@ -1,0 +1,165 @@
+{
+  "description": "version_mismatch_entry and patch_pack_version_in_catalog.",
+  "version_mismatch_entry": [
+    {
+      "name": "not a dict",
+      "payload": [
+        "x"
+      ],
+      "expected": null
+    },
+    {
+      "name": "no userContext",
+      "payload": {},
+      "expected": null
+    },
+    {
+      "name": "two entries",
+      "payload": {
+        "userContext": [
+          {
+            "sourceType": "contextPack"
+          },
+          {
+            "sourceType": "contextPack"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "other source type",
+      "payload": {
+        "userContext": [
+          {
+            "sourceType": "memory",
+            "entry": "version: 4"
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "version line",
+      "payload": {
+        "userContext": [
+          {
+            "sourceType": "contextPack",
+            "entry": "id: pack_a\nversion: 4\ndescription: Orders"
+          }
+        ]
+      },
+      "expected": {
+        "entry": "id: pack_a\nversion: 4\ndescription: Orders",
+        "version": 4
+      }
+    },
+    {
+      "name": "near-miss key",
+      "payload": {
+        "userContext": [
+          {
+            "sourceType": "contextPack",
+            "entry": "versionX: 4"
+          }
+        ]
+      },
+      "expected": {
+        "entry": "versionX: 4",
+        "version": null
+      }
+    },
+    {
+      "name": "unparseable version",
+      "payload": {
+        "userContext": [
+          {
+            "sourceType": "contextPack",
+            "entry": "version: four"
+          }
+        ]
+      },
+      "expected": {
+        "entry": "version: four",
+        "version": null
+      }
+    },
+    {
+      "name": "entry not text",
+      "payload": {
+        "userContext": [
+          {
+            "sourceType": "contextPack",
+            "entry": {
+              "version": 4
+            }
+          }
+        ]
+      },
+      "expected": {
+        "entry": {
+          "version": 4
+        },
+        "version": null
+      }
+    }
+  ],
+  "patch_pack_version_in_catalog": [
+    {
+      "name": "new version",
+      "catalog": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}",
+      "pack_id": "pack_a",
+      "new_version": 5,
+      "expected": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 5, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}"
+    },
+    {
+      "name": "no current version",
+      "catalog": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}",
+      "pack_id": "pack_a",
+      "new_version": null,
+      "expected": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}"
+    },
+    {
+      "name": "bool is not a version",
+      "catalog": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}",
+      "pack_id": "pack_a",
+      "new_version": true,
+      "expected": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}"
+    },
+    {
+      "name": "adds a version",
+      "catalog": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}",
+      "pack_id": "pack_b",
+      "new_version": 1,
+      "expected": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": [], \"version\": 1}}"
+    },
+    {
+      "name": "unknown pack",
+      "catalog": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}",
+      "pack_id": "pack_z",
+      "new_version": 2,
+      "expected": "[Available context packs]\n{\"pack_a\": {\"description\": \"Orders\", \"version\": 3, \"dataNeeds\": []}, \"pack_b\": {\"description\": \"Cases\", \"dataNeeds\": []}}"
+    },
+    {
+      "name": "no marker",
+      "catalog": "packs\n{}",
+      "pack_id": "pack_a",
+      "new_version": 2,
+      "expected": "packs\n{}"
+    },
+    {
+      "name": "not json",
+      "catalog": "[Available context packs]\n{oops",
+      "pack_id": "pack_a",
+      "new_version": 2,
+      "expected": "[Available context packs]\n{oops"
+    },
+    {
+      "name": "no newline",
+      "catalog": "[Available context packs]",
+      "pack_id": "pack_a",
+      "new_version": 2,
+      "expected": "[Available context packs]"
+    }
+  ]
+}

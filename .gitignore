@@ -49,3 +49,6 @@ worktrees/
 *.key
 *.pem
 **/server.key
+
+# TypeScript SDK
+typescript/node_modules/

@@ -1,0 +1,138 @@
+# agent-context-sdk (TypeScript)
+
+The TypeScript counterpart of the Python `agent-context-sdk`: the same Context
+Service client, the same auth types, the same record shape and the same
+agent-facing tools. It has the LangGraph, OpenAI, Claude and Google ADK
+adapters; Foundry is Python-only because Microsoft Agent Framework has no
+TypeScript SDK. Names are the Python names in camelCase.
+
+> **Experimental.** Not published yet (`private: true`). Built and tested
+> against a fake Beacon; not yet exercised against a live tenant.
+
+## Layout
+
+The files mirror `src/agentic_context/` and `adapters/`:
+
+| TypeScript | Python |
+|---|---|
+| `src/auth.ts`, `pkce.ts`, `stores.ts` | `auth.py`, `_pkce.py`, `stores.py` |
+| `src/client.ts` | `client.py`, `client_async.py` (one async client for ingestion and retrieval) |
+| `src/connections.ts` | `_connections.py` |
+| `src/session.ts`, `retry.ts`, `models.ts` | `session.py`, `_retry.py`, `models.py` |
+| `src/retrieval.ts`, `tool-specs.ts` | `retrieval.py` and the tool constants |
+| `src/ace-sdk-client.ts`, `ace-sdk-tool-specs.ts` | `ace_sdk_client.py`, `ace_sdk_tool_specs.py` |
+| `src/runtime.ts` | the shared adapter base |
+| `src/langgraph/`, `adk/`, `claude/`, `openai/` | `adapters/<name>/src/agentic_context_<name>/` |
+| `src/generated/` | generated from [`spec/openapi.yaml`](spec/openapi.yaml); never hand-edited |
+
+## Auth
+
+Adapters hold no credentials. Every Beacon-facing call takes `auth` for the end
+user it is for, and runs on that auth's own connection:
+
+- `UserContextAuth`: a signed-in user. The owner is `auth.userId`.
+- `ContextAuth` / `ApiKeyAuth`: one end user, by `xid`. The owner is the `xid`.
+
+One session serves one owner. `release(auth)` ends a user's connection;
+`close()` drains deliveries at shutdown.
+
+```ts
+import { ContextAuth } from 'agent-context-sdk';
+
+const auth = new ContextAuth({
+  privateKey: readFileSync('server.key', 'utf8'),
+  consumerKey: '3MVG...',
+  subject: 'integration@example.com',
+  loginUrl: 'login.salesforce.com',
+  aid: 'support-bot',
+  xid: endUserId,
+});
+```
+
+## Adapters
+
+**LangGraph** (`agent-context-sdk/langgraph`)
+
+```ts
+const adapter = new LangGraphAdapter({ agentId: 'support-bot' });
+const tools = [...myTools, ...adapter.defaultTools(['PlanRules'])];   // once, at graph build
+await graph.invoke(input, { callbacks: [adapter.handler({ auth })], configurable: { thread_id: sessionId } });
+```
+
+**OpenAI Agents SDK** (`agent-context-sdk/openai`)
+
+```ts
+const adapter = new OpenAIAdapter({ agentId: 'support-bot' });
+const result = await adapter.run(agent, input, { sessionId, auth, validPackIds: ['PlanRules'] });
+```
+
+**Claude Agent SDK** (`agent-context-sdk/claude`)
+
+```ts
+const adapter = new ClaudeAdapter({ agentId: 'support-bot' });
+const options = adapter.applyTo({ model, systemPrompt: MY_PROMPT }, sessionId, undefined, { auth });
+for await (const message of query({ prompt, options })) { /* ... */ }
+```
+
+**Google ADK** (`agent-context-sdk/adk`)
+
+```ts
+const adapter = new GoogleAdkAdapter({ agentId: 'support-bot' });
+const agent = new LlmAgent({ name: 'support', model, tools: adapter.defaultTools() });
+const runner = new InMemoryRunner({ agent, plugins: [adapter.plugin()] });
+await adapter.bindAuth(session.id, auth);
+```
+
+**No framework**: `AgentContextClient` is the adapter-free client
+([docs/AGENT_CONTEXT_CLIENT.md](../docs/AGENT_CONTEXT_CLIENT.md)).
+
+```ts
+const ace = new AgentContextClient();
+const { system_prompt_suffix } = await ace.startConversation(undefined, { auth });
+ace.ingestCustomerMessage(userText);
+const result = await ace.callTool(call.name, call.arguments);   // ace_get_context / ace_get_context_pack
+ace.ingestAgentMessage(reply);
+```
+
+Where JavaScript frameworks differ, the adapter adapts and the reason is
+recorded in [`parity.json`](parity.json): LangGraph.js runs the graph itself,
+so the adapter is a callback handler rather than `run` / `stream`. ADK JS takes
+a plugin rather than callback kwargs. The JS Agents SDK has no model-level run
+hooks, so the OpenAI adapter reads `RunResult.newItems`.
+
+## Staying in step with Python
+
+Three checks keep this SDK from drifting:
+
+- **Transport**: `src/generated/` is generated from `spec/openapi.yaml` by
+  [Cloudflare Forge](https://github.com/cloudflare/forge). `npm run check:generated`
+  fails if it is stale.
+- **Surface**: `scripts/sdk_surface.py` lists every public Python name into
+  `spec/sdk-surface.json`. `npm run parity` fails unless each one is ported or
+  marked not applicable, with the reason, in `parity.json`.
+- **Behavior**: `scripts/build_fixtures.py` runs the Python SDK to write
+  `test/fixtures/*.json` (record → entry, tool contract, pack versions, retry
+  policy, OpenAI and Claude transcript mapping). The TypeScript tests must match
+  them byte for byte.
+
+## Development
+
+```bash
+npm install
+npm run generate                 # regenerate src/generated from spec/openapi.yaml
+npm run typecheck
+npm test
+npm run parity
+npm run scaffold -- agentic_context_<name>   # start the port of a new Python adapter
+```
+
+From the repository root, after a Python change:
+
+```bash
+uv run python typescript/scripts/sdk_surface.py      # refresh spec/sdk-surface.json
+uv run python typescript/scripts/build_fixtures.py   # refresh test/fixtures
+```
+
+`uuid` is a dev dependency only because `@google/adk` 2.5 imports it without
+declaring it. The parity check uses the TypeScript compiler API, which
+TypeScript 7 dropped, so the package pins `typescript@5.9`.

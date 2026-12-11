@@ -1,0 +1,192 @@
+{
+  "description": "Record -> Beacon entry, as SessionManager._to_beacon_entries maps it for the conversation owner `owner_id`: an entry whose participantId equals it gets role \"owner\", every other entry \"participant\".",
+  "owner_id": "alice",
+  "cases": [
+    {
+      "name": "user message defaults participantId to agent_id",
+      "record": {
+        "event_id": "msg-ses1-0",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "user_message",
+        "content": "Where is my order?",
+        "timestamp": "2026-01-01T12:00:00Z"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "user_message",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:00.000Z",
+        "category": "Message",
+        "content": "Where is my order?"
+      }
+    },
+    {
+      "name": "owner's message gets role owner",
+      "record": {
+        "event_id": "msg-ses1-9",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "user_message",
+        "participant_id": "alice",
+        "interaction_id": "turn-2",
+        "content": "Any update?",
+        "timestamp": "2026-01-01T12:05:00Z"
+      },
+      "entry": {
+        "participantId": "alice",
+        "type": "user_message",
+        "role": "owner",
+        "timestamp": "2026-01-01T12:05:00.000Z",
+        "category": "Message",
+        "interactionId": "turn-2",
+        "content": "Any update?"
+      }
+    },
+    {
+      "name": "microsecond offset timestamp truncates to milliseconds UTC with Z",
+      "record": {
+        "event_id": "msg-ses1-1",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "agent_response",
+        "participant_id": "support-bot",
+        "interaction_id": "turn-1",
+        "content": "It ships tomorrow.",
+        "timestamp": "2026-01-01T17:30:00.123456+05:30"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "agent_response",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:00.123Z",
+        "category": "Message",
+        "interactionId": "turn-1",
+        "content": "It ships tomorrow."
+      }
+    },
+    {
+      "name": "naive timestamp is treated as UTC, not local time",
+      "record": {
+        "event_id": "msg-ses1-2",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "user_message",
+        "content": "thanks",
+        "timestamp": "2026-01-01T12:00:00"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "user_message",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:00.000Z",
+        "category": "Message",
+        "content": "thanks"
+      }
+    },
+    {
+      "name": "tool call trace carries variable, no content",
+      "record": {
+        "event_id": "call_abc",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "tool_call",
+        "category": "Trace",
+        "interaction_id": "turn-1",
+        "variable": {
+          "Name": "lookup_order",
+          "InputValueText": "{\"orderId\":\"A1\"}"
+        },
+        "timestamp": "2026-01-01T12:00:01.000Z"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "tool_call",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:01.000Z",
+        "category": "Trace",
+        "interactionId": "turn-1",
+        "variable": {
+          "Name": "lookup_order",
+          "InputValueText": "{\"orderId\":\"A1\"}"
+        }
+      }
+    },
+    {
+      "name": "legacy InputValue/OutputValue keys are copied onto the Text names",
+      "record": {
+        "event_id": "call_abc-result",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "tool_result",
+        "category": "Trace",
+        "variable": {
+          "Name": "lookup_order",
+          "InputValue": "A1",
+          "OutputValue": "shipped"
+        },
+        "timestamp": "2026-01-01T12:00:02.000Z"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "tool_result",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:02.000Z",
+        "category": "Trace",
+        "variable": {
+          "Name": "lookup_order",
+          "InputValue": "A1",
+          "OutputValue": "shipped",
+          "InputValueText": "A1",
+          "OutputValueText": "shipped"
+        }
+      }
+    },
+    {
+      "name": "new trace keys win over legacy aliases",
+      "record": {
+        "event_id": "call_def-result",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "tool_result",
+        "category": "Trace",
+        "variable": {
+          "OutputValue": "old",
+          "OutputValueText": "new"
+        },
+        "timestamp": "2026-01-01T12:00:03.000Z"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "tool_result",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:03.000Z",
+        "category": "Trace",
+        "variable": {
+          "OutputValue": "old",
+          "OutputValueText": "new"
+        }
+      }
+    },
+    {
+      "name": "empty-string content is kept, empty variable is dropped",
+      "record": {
+        "event_id": "msg-ses1-3",
+        "session_id": "ses1",
+        "agent_id": "support-bot",
+        "event_type": "agent_response",
+        "content": "",
+        "variable": {},
+        "timestamp": "2026-01-01T12:00:04.000Z"
+      },
+      "entry": {
+        "participantId": "support-bot",
+        "type": "agent_response",
+        "role": "participant",
+        "timestamp": "2026-01-01T12:00:04.000Z",
+        "category": "Message",
+        "content": ""
+      }
+    }
+  ]
+}

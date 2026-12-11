@@ -1,0 +1,476 @@
+{
+  "description": "agentic_context_claude.transformer.RecordTransformer('support-bot', participant_id='default-owner'): one instance transforms every case in order.",
+  "agent_id": "support-bot",
+  "participant_id": "default-owner",
+  "session_id": "ses-1",
+  "cases": [
+    {
+      "name": "one turn with a tool call",
+      "entries": [
+        {
+          "type": "user",
+          "uuid": "u1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "user",
+            "content": "Where is order 1042?"
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "thinking",
+                "thinking": "Look it up."
+              }
+            ],
+            "id": "m1"
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a2",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Checking."
+              }
+            ],
+            "id": "m1"
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a3",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_1",
+                "name": "lookup",
+                "input": {
+                  "order": 1042
+                }
+              }
+            ],
+            "id": "m1"
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "u2",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "late"
+                  },
+                  {
+                    "type": "image"
+                  },
+                  {
+                    "type": "text",
+                    "text": "by 2 days"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a4",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "It is late."
+              }
+            ],
+            "id": "m2"
+          }
+        }
+      ],
+      "options": {
+        "owner_id": "alice",
+        "interaction_id": "turn-1"
+      },
+      "records": [
+        {
+          "event_id": "u1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "alice",
+          "content": "Where is order 1042?",
+          "category": "Message",
+          "interaction_id": "turn-1",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "a1-thinking",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "OutputValueText": "Look it up."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "a2",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "OutputValueText": "Checking."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "toolu_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_call",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "Name": "lookup",
+            "InputValueText": "{\"order\": 1042}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "u2-toolu_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "Name": "lookup",
+            "OutputValueText": "late by 2 days"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "a4",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_response",
+          "participant_id": "support-bot",
+          "content": "It is late.",
+          "category": "Message",
+          "interaction_id": "turn-1",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        }
+      ]
+    },
+    {
+      "name": "id-less assistant entries and block lists",
+      "entries": [
+        {
+          "type": "user",
+          "uuid": "u3",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              },
+              {
+                "type": "image"
+              },
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a5",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Let me see."
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a6",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_2",
+                "name": "ToolSearch",
+                "input": {}
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a7",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_3",
+                "name": "search",
+                "input": {
+                  "q": "x"
+                }
+              },
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "u4",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_3",
+                "content": {
+                  "rows": 1
+                }
+              },
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_1",
+                "content": "again"
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a8",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "owner_id": "bob"
+      },
+      "records": [
+        {
+          "event_id": "u3",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "bob",
+          "content": "a",
+          "category": "Message",
+          "interaction_id": null,
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "u3-2",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "bob",
+          "content": "b",
+          "category": "Message",
+          "interaction_id": null,
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "a5",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "OutputValueText": "Let me see."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "toolu_3",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_call",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "search",
+            "InputValueText": "{\"q\": \"x\"}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "a7-1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "OutputValueText": "after"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "u4-toolu_3",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "search",
+            "OutputValueText": "{\"rows\": 1}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "u4-toolu_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "lookup",
+            "OutputValueText": "again"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "a8",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_response",
+          "participant_id": "support-bot",
+          "content": "Done.",
+          "category": "Message",
+          "interaction_id": null,
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        }
+      ]
+    },
+    {
+      "name": "default participant and skipped entries",
+      "entries": [
+        {
+          "type": "system",
+          "uuid": "s1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "content": "x"
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "a9",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "message": {
+            "role": "assistant",
+            "content": "plain string from assistant"
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "u5",
+          "timestamp": "2026-11-04T12:00:00",
+          "message": {
+            "content": "naive"
+          }
+        }
+      ],
+      "options": {
+        "interaction_id": "turn-3"
+      },
+      "records": [
+        {
+          "event_id": "u5",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "default-owner",
+          "content": "naive",
+          "category": "Message",
+          "interaction_id": "turn-3",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+# OpenAPI Overlay for Cloudflare Forge (forge openapi overlay).
+# Forge names SDK groups and methods from `<group>.<method>` operationIds; the
+# spec keeps its published camelCase ids, so the grouping lives here instead.
+overlay: 1.0.0
+info:
+  title: Forge SDK grouping
+  version: 1.0.0
+actions:
+  - target: "$.paths['/api/v1/agentic/conversations'].post"
+    update:
+      operationId: conversations.create
+  - target: "$.paths['/api/v1/agentic/conversations'].get"
+    update:
+      operationId: conversations.list
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get"
+    update:
+      operationId: conversations.get
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/close'].post"
+    update:
+      operationId: conversations.close
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
+    update:
+      operationId: sessions.list
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].post"
+    update:
+      operationId: sessions.create
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close'].post"
+    update:
+      operationId: sessions.close
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants'].post"
+    update:
+      operationId: sessions.add_participants
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/entries'].post"
+    update:
+      operationId: conversations.add_entries
+  - target: "$.paths['/api/v1/agentic/context'].get"
+    update:
+      operationId: context.get
+  - target: "$.paths['/api/v1/agentic/context'].post"
+    update:
+      operationId: context.get_pack
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get"
+    update:
+      operationId: context.list_packs
+  - target: "$.paths['/api/v1/agentic/memory'].get"
+    update:
+      operationId: memory.list
+  - target: "$.paths['/api/v1/agentic/memory'].post"
+    update:
+      operationId: memory.write
+  - target: "$.paths['/api/v1/agentic/memory'].delete"
+    update:
+      operationId: memory.delete
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get"
+    update:
+      operationId: agents.list
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent'].post"
+    update:
+      operationId: agents.create
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].get"
+    update:
+      operationId: agents.get
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
+    update:
+      operationId: agents.delete

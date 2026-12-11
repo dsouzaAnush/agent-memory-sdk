@@ -45,6 +45,18 @@ follows [Semantic Versioning](https://semver.org/).
 - `ItemsAdapterBase.get_context_pack()` reads a named pack with the owner
   bound from `auth`.
 
+### Added — TypeScript SDK (experimental, not published)
+- **`typescript/`**: the core (`ContextAuth`, `UserContextAuth`, `ApiKeyAuth`,
+  the Context Service client, `SessionManager`, `AgentContextClient`) and the
+  LangGraph, OpenAI, Claude and Google ADK adapters, with the same per-call
+  `auth` model and Python names in camelCase. Foundry is Python-only.
+- **Kept in step with Python by three checks**: the transport is generated
+  from `typescript/spec/openapi.yaml` (Cloudflare Forge); `npm run parity`
+  fails unless every public Python name is ported or marked not applicable in
+  `typescript/parity.json`; and `typescript/scripts/build_fixtures.py` runs the
+  Python SDK to write the fixtures the TypeScript tests must match byte for
+  byte.
+
 ## [0.11.0] - 2026-12-14
 
 ### Fixed — every request retries the same transient failures

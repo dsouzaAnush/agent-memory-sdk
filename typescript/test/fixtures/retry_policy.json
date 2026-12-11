@@ -1,0 +1,58 @@
+{
+  "description": "The fixed retry policy (agentic_context._retry): which HTTP statuses retry, how many retries, and the full-jitter backoff window per attempt (uniform(0, window)).",
+  "max_retries": 3,
+  "status_codes": {
+    "retryable": [
+      408,
+      429,
+      500,
+      502,
+      503,
+      504
+    ],
+    "not_retryable": [
+      400,
+      401,
+      403,
+      404,
+      405,
+      409,
+      410,
+      413,
+      415,
+      422,
+      501,
+      505
+    ]
+  },
+  "backoff_window_seconds": [
+    {
+      "attempt": 0,
+      "window": 1.0
+    },
+    {
+      "attempt": 1,
+      "window": 2.0
+    },
+    {
+      "attempt": 2,
+      "window": 4.0
+    },
+    {
+      "attempt": 3,
+      "window": 8.0
+    },
+    {
+      "attempt": 4,
+      "window": 16.0
+    },
+    {
+      "attempt": 5,
+      "window": 30.0
+    },
+    {
+      "attempt": 6,
+      "window": 30.0
+    }
+  ]
+}

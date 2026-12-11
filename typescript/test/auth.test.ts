@@ -1,0 +1,77 @@
+// Copyright (c) 2026, Salesforce, Inc.,
+// All rights reserved.
+// For full license text, see the LICENSE.txt file
+
+import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { ContextAuth } from '../src/index.ts';
+
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const PEM = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+type Call = { url: string; form: URLSearchParams };
+
+/** Fake login + a360 endpoints. `a360` returns the body for each leg-2 call. */
+function fakeSalesforce(a360: (n: number) => Record<string, unknown>, core: Record<string, unknown> = {}) {
+  const calls: Call[] = [];
+  let a360Calls = 0;
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, form: new URLSearchParams(String(init?.body)) });
+    const body = url.endsWith('/services/oauth2/token')
+      ? { access_token: 'core-tok', instance_url: 'https://acme.my.salesforce.com', ...core }
+      : a360(a360Calls++);
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+const auth = (fetchImpl: typeof fetch, extra: Partial<ConstructorParameters<typeof ContextAuth>[0]> = {}) =>
+  new ContextAuth({ aid: 'support-bot', xid: 'alice', privateKey: PEM, consumerKey: '3MVG-key', subject: 'svc@acme.com', loginUrl: 'login.salesforce.com', fetch: fetchImpl, ...extra });
+
+const CDP = { access_token: 'cdp-tok', instance_url: 'https://acme.c360a.salesforce.com', expires_in: 7200 };
+
+describe('ContextAuth', () => {
+  it('signs an RS256 JWT, exchanges it, and discovers the Beacon base URL', async () => {
+    const sf = fakeSalesforce(() => CDP);
+    const a = auth(sf.fetchImpl, { aid: 'agent-1' });
+    expect(await a.getToken()).toBe('cdp-tok');
+    expect(await a.getBaseUrl()).toBe('https://acme.c360a.salesforce.com');
+
+    const [leg1, leg2] = sf.calls;
+    expect(leg1!.url).toBe('https://login.salesforce.com/services/oauth2/token');
+    const [h, p, sig] = leg1!.form.get('assertion')!.split('.');
+    expect(createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, Buffer.from(sig!, 'base64url'))).toBe(true);
+    expect(JSON.parse(Buffer.from(p!, 'base64url').toString())).toMatchObject({
+      sub: 'svc@acme.com', iss: '3MVG-key', aud: 'https://login.salesforce.com',
+    });
+    expect(leg2!.url).toBe('https://acme.my.salesforce.com/services/a360/token');
+    expect(Object.fromEntries(leg2!.form)).toMatchObject({ subject_token: 'core-tok', aid: 'agent-1', xid: 'alice' });
+  });
+
+  it('caches the token and re-exchanges after invalidate()', async () => {
+    const sf = fakeSalesforce(() => CDP);
+    const a = auth(sf.fetchImpl);
+    await Promise.all([a.getToken(), a.getToken(), a.getToken()]);
+    expect(sf.calls).toHaveLength(2); // one exchange shared by concurrent callers
+    a.invalidate();
+    await a.getToken();
+    expect(sf.calls).toHaveLength(4);
+  });
+
+  it('retries a 200-without-token from a360, then reports its diagnostic fields', async () => {
+    const recovers = fakeSalesforce((n) => (n === 0 ? { error: 'temporarily_unavailable' } : CDP));
+    expect(await auth(recovers.fetchImpl).getToken()).toBe('cdp-tok');
+
+    const refuses = fakeSalesforce(() => ({ error: 'access_denied', error_description: 'unknown aid' }));
+    await expect(auth(refuses.fetchImpl).getToken()).rejects.toThrow(/error="access_denied"; error_description="unknown aid"/);
+  });
+
+  it('rejects non-Salesforce hosts before sending credentials or tokens', async () => {
+    expect(() => auth(fakeSalesforce(() => CDP).fetchImpl, { loginUrl: 'evil.example.com' })).toThrow(/allowlist/);
+    const tampered = fakeSalesforce(() => ({ ...CDP, instance_url: 'https://evil.example.com' }));
+    await expect(auth(tampered.fetchImpl).getToken()).rejects.toThrow(/CDP instance_url host outside the allowlist/);
+    const downgrade = fakeSalesforce(() => CDP, { instance_url: 'http://acme.my.salesforce.com' });
+    await expect(auth(downgrade.fetchImpl).getToken()).rejects.toThrow(/insecure http/);
+  });
+});

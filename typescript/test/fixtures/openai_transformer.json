@@ -1,0 +1,558 @@
+{
+  "description": "agentic_context_openai.transformer.RecordTransformer: one instance transforms every case in order (tool names carry over between cases).",
+  "agent_id": "support-bot",
+  "session_id": "ses-1",
+  "cases": [
+    {
+      "name": "chat completions turn",
+      "entries": [
+        {
+          "role": "system",
+          "content": "You are helpful.",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "user",
+          "content": "Where is order 1042?",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "assistant",
+          "content": "Let me check.",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "tool_calls": [
+            {
+              "id": "call_1",
+              "type": "function",
+              "function": {
+                "name": "lookup_order",
+                "arguments": "{\"order\": 1042}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_1",
+          "content": "late",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "assistant",
+          "content": "It is running late.",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        }
+      ],
+      "options": {
+        "interaction_id": "turn-1"
+      },
+      "records": [
+        {
+          "event_id": "msg-ses-1-turn-1-0-u",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "",
+          "content": "Where is order 1042?",
+          "category": "Message",
+          "interaction_id": "turn-1",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-turn-1-1-a",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "OutputValueText": "Let me check."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "call_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_call",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"order\": 1042}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "call_1-out",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "late"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-turn-1-2-a",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_response",
+          "participant_id": "support-bot",
+          "content": "It is running late.",
+          "category": "Message",
+          "interaction_id": "turn-1",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        }
+      ],
+      "fallback_count": 3
+    },
+    {
+      "name": "responses items",
+      "entries": [
+        {
+          "type": "message",
+          "role": "user",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Refund?"
+            }
+          ]
+        },
+        {
+          "type": "reasoning",
+          "id": "rs_1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "summary": [
+            {
+              "type": "summary_text",
+              "text": "Check policy. "
+            },
+            {
+              "type": "summary_text",
+              "text": "Then answer."
+            }
+          ]
+        },
+        {
+          "type": "message",
+          "role": "assistant",
+          "id": "msg_1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Looking it up."
+            }
+          ]
+        },
+        {
+          "type": "function_call",
+          "call_id": "fc_1",
+          "id": "fcid_1",
+          "name": "policy",
+          "arguments": "{}",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "fc_1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "output": {
+            "allowed": true,
+            "days": 30
+          }
+        },
+        {
+          "type": "message",
+          "role": "assistant",
+          "id": "msg_2",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Yes, "
+            },
+            {
+              "type": "refusal",
+              "refusal": "within 30 days."
+            }
+          ]
+        }
+      ],
+      "options": {
+        "interaction_id": "turn-2",
+        "owner_id": "cust-9"
+      },
+      "records": [
+        {
+          "event_id": "msg-ses-1-turn-2-0-u",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "cust-9",
+          "content": "Refund?",
+          "category": "Message",
+          "interaction_id": "turn-2",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "rs_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-2",
+          "variable": {
+            "OutputValueText": "Check policy. Then answer."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-2",
+          "variable": {
+            "OutputValueText": "Looking it up."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "fc_1",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_call",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-2",
+          "variable": {
+            "Name": "policy",
+            "InputValueText": "{}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "fc_1-out",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-2",
+          "variable": {
+            "Name": "policy",
+            "OutputValueText": "{\"allowed\": true, \"days\": 30}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg_2",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_response",
+          "participant_id": "support-bot",
+          "content": "Yes, within 30 days.",
+          "category": "Message",
+          "interaction_id": "turn-2",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        }
+      ],
+      "fallback_count": 1
+    },
+    {
+      "name": "fallback ids and placeholders",
+      "entries": [
+        {
+          "role": "user",
+          "content": "hi",
+          "id": "__fake_id__",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "type": "function_call",
+          "name": "x",
+          "arguments": {
+            "a": 1
+          },
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "type": "function_call_output",
+          "output": "done",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "orphan"
+            }
+          ],
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "tool_calls": [
+            {
+              "function": {
+                "name": "y",
+                "arguments": ""
+              }
+            }
+          ]
+        },
+        {
+          "type": "reasoning",
+          "content": "legacy text",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        }
+      ],
+      "options": {},
+      "records": [
+        {
+          "event_id": "msg-ses-1-snap-0-u",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "",
+          "content": "hi",
+          "category": "Message",
+          "interaction_id": null,
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-snap-1-fc",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_call",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "x",
+            "InputValueText": "{\"a\": 1}"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-snap-2-fco",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "",
+            "OutputValueText": "done"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-snap-3-to",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_result",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "",
+            "OutputValueText": "orphan"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-snap-4-tc",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "tool_call",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "Name": "y",
+            "InputValueText": ""
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        },
+        {
+          "event_id": "msg-ses-1-snap-5-r",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": null,
+          "variable": {
+            "OutputValueText": "legacy text"
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        }
+      ],
+      "fallback_count": 6
+    },
+    {
+      "name": "skipped entries",
+      "entries": [
+        {
+          "type": "web_search_call",
+          "id": "ws_1",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "developer",
+          "content": "rules",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "x"
+              }
+            }
+          ],
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "type": "reasoning",
+          "summary": [],
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        }
+      ],
+      "options": {
+        "interaction_id": "turn-3"
+      },
+      "records": [],
+      "fallback_count": 0
+    },
+    {
+      "name": "message before a hosted tool call is reasoning",
+      "entries": [
+        {
+          "type": "message",
+          "role": "assistant",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Searching."
+            }
+          ]
+        },
+        {
+          "type": "reasoning",
+          "summary": [],
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        },
+        {
+          "type": "web_search_call",
+          "id": "ws_2",
+          "timestamp": "2026-11-04T12:00:00.250000+00:00"
+        }
+      ],
+      "options": {
+        "interaction_id": "turn-4",
+        "fallback_offset": 5
+      },
+      "records": [
+        {
+          "event_id": "msg-ses-1-turn-4-5-a",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "agent_reasoning",
+          "participant_id": "support-bot",
+          "content": null,
+          "category": "Trace",
+          "interaction_id": "turn-4",
+          "variable": {
+            "OutputValueText": "Searching."
+          },
+          "timestamp": "2026-11-04T12:00:00.250Z"
+        }
+      ],
+      "fallback_count": 6
+    },
+    {
+      "name": "naive and bad timestamps",
+      "entries": [
+        {
+          "role": "user",
+          "content": "naive",
+          "timestamp": "2026-11-04T12:00:00"
+        },
+        {
+          "role": "user",
+          "content": "zulu",
+          "timestamp": "2026-11-04T12:00:00.5Z"
+        }
+      ],
+      "options": {
+        "interaction_id": "turn-5"
+      },
+      "records": [
+        {
+          "event_id": "msg-ses-1-turn-5-0-u",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "",
+          "content": "naive",
+          "category": "Message",
+          "interaction_id": "turn-5",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.000Z"
+        },
+        {
+          "event_id": "msg-ses-1-turn-5-1-u",
+          "session_id": "ses-1",
+          "agent_id": "support-bot",
+          "event_type": "user_message",
+          "participant_id": "",
+          "content": "zulu",
+          "category": "Message",
+          "interaction_id": "turn-5",
+          "variable": null,
+          "timestamp": "2026-11-04T12:00:00.500Z"
+        }
+      ],
+      "fallback_count": 2
+    }
+  ]
+}
