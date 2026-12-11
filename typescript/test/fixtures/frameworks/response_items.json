@@ -1,0 +1,194 @@
+{
+  "description": "Responses/Conversations items -> Beacon entries (OpenAI Agents SDK, OpenAI Conversations API, Azure AI Foundry). Inputs use the Responses wire format. Run by tests/test_conformance.py and packages/typescript/test/conformance.test.ts.",
+  "args": {
+    "session_id": "ses-1",
+    "agent_id": "bot",
+    "owner_participant_id": "alice",
+    "interaction_id": "turn-1",
+    "timestamp": "2026-01-01T12:00:00Z",
+    "id_prefix": "turn-1",
+    "agent_participant_id": "bot"
+  },
+  "items": [
+    {
+      "role": "user",
+      "content": "Where is order A1?"
+    },
+    {
+      "type": "message",
+      "role": "developer",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "ignored"
+        }
+      ]
+    },
+    {
+      "type": "reasoning",
+      "id": "rs_1",
+      "summary": [
+        {
+          "type": "summary_text",
+          "text": "Look it up."
+        }
+      ]
+    },
+    {
+      "type": "function_call",
+      "id": "fc_1",
+      "call_id": "call_1",
+      "name": "lookup",
+      "arguments": "{\"id\":\"A1\"}",
+      "status": "completed"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_1",
+      "output": {
+        "status": "shipped"
+      }
+    },
+    {
+      "type": "azure_ai_search_call",
+      "id": "as_1",
+      "input": "refund policy",
+      "results": [
+        {
+          "title": "Policy"
+        }
+      ],
+      "status": "completed"
+    },
+    {
+      "type": "mcp_call",
+      "id": "mcp_1",
+      "name": "crm.lookup",
+      "server_label": "crm",
+      "arguments": "{}",
+      "output": "gold tier"
+    },
+    {
+      "type": "mcp_list_tools",
+      "id": "l1",
+      "server_label": "crm",
+      "tools": []
+    },
+    {
+      "type": "message",
+      "id": "msg_1",
+      "role": "assistant",
+      "status": "completed",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "It shipped.",
+          "annotations": []
+        }
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "participantId": "alice",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:00.000Z",
+      "category": "Message",
+      "interactionId": "turn-1",
+      "content": "Where is order A1?"
+    },
+    {
+      "participantId": "bot",
+      "type": "agent_reasoning",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.001Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "OutputValueText": "Look it up."
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.002Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "Name": "lookup",
+        "InputValueText": "{\"id\":\"A1\"}"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.003Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "Name": "lookup",
+        "OutputValueText": "{\"status\":\"shipped\"}"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.004Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "Name": "azure_ai_search_call",
+        "InputValueText": "refund policy"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.005Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "Name": "azure_ai_search_call",
+        "OutputValueText": "[{\"title\":\"Policy\"}]"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.006Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "Name": "crm.lookup",
+        "InputValueText": "{}"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.007Z",
+      "category": "Trace",
+      "interactionId": "turn-1",
+      "variable": {
+        "Name": "crm.lookup",
+        "OutputValueText": "gold tier"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.008Z",
+      "category": "Message",
+      "interactionId": "turn-1",
+      "content": "It shipped."
+    }
+  ]
+}

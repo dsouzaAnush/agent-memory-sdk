@@ -1,0 +1,250 @@
+{
+  "description": "Agentforce Agent API responses -> Beacon entries. Cases 1-4 are the captured bodies from ace-agentforce-lab/results/runtime-smoke.json (start, two messages, end; _links removed); case 5 is synthetic. args are records_from_agent_api keyword arguments (TypeScript: camelCase); timestamps are fixed for determinism (received_at earlier than sent_at clamps to sent_at). Run by adapters/agentforce/tests/test_adapter.py and packages/typescript/test/agentforce.test.ts.",
+  "cases": [
+    {
+      "name": "start: the greeting is the agent's opening turn (sequence 0)",
+      "args": {
+        "session_id": "ace-conv-lantern-731",
+        "agent_id": "support-bot",
+        "agentforce_session_id": "01a15da1-e4f4-7734-b4dd-d2da269fad5a",
+        "owner_id": "u@x.com",
+        "sequence_id": 0,
+        "sent_at": "2026-10-21T18:00:00.000Z",
+        "received_at": "2026-10-21T18:00:01.250Z"
+      },
+      "response": {
+        "sessionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a",
+        "messages": [
+          {
+            "type": "Inform",
+            "feedbackId": "",
+            "isContentSafe": true,
+            "message": "How can I help?",
+            "id": "d515de19-6592-4b5e-95e9-fed0d4fc15d1",
+            "metrics": {},
+            "planId": "",
+            "result": [],
+            "citedReferences": []
+          }
+        ]
+      },
+      "entries": [
+        {
+          "participantId": "support-bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-10-21T18:00:01.250Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-0",
+          "content": "How can I help?"
+        }
+      ]
+    },
+    {
+      "name": "message 1: recalls the seeded customer_context fact",
+      "args": {
+        "session_id": "ace-conv-lantern-731",
+        "agent_id": "support-bot",
+        "agentforce_session_id": "01a15da1-e4f4-7734-b4dd-d2da269fad5a",
+        "owner_id": "u@x.com",
+        "user_text": "For synthetic scenario LANTERN-731, what drink and sweetener does the customer prefer?",
+        "sequence_id": 1,
+        "sent_at": "2026-10-21T18:00:05.000Z",
+        "received_at": "2026-10-21T18:00:09.400Z"
+      },
+      "response": {
+        "messages": [
+          {
+            "type": "Inform",
+            "feedbackId": "c14095b2-1d13-4200-ba62-60f5db8f5f95",
+            "isContentSafe": true,
+            "message": "For synthetic scenario LANTERN-731, the customer prefers jasmine tea with no sugar. Is there anything else you would like to know about this scenario?",
+            "id": "0e246b11-a5ea-4a32-b5fb-2dfd5d3366c7",
+            "metrics": {},
+            "planId": "c14095b2-1d13-4200-ba62-60f5db8f5f95",
+            "result": [],
+            "citedReferences": []
+          }
+        ]
+      },
+      "entries": [
+        {
+          "participantId": "u@x.com",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-10-21T18:00:05.000Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-1",
+          "content": "For synthetic scenario LANTERN-731, what drink and sweetener does the customer prefer?"
+        },
+        {
+          "participantId": "support-bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-10-21T18:00:09.400Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-1",
+          "content": "For synthetic scenario LANTERN-731, the customer prefers jasmine tea with no sugar. Is there anything else you would like to know about this scenario?"
+        }
+      ]
+    },
+    {
+      "name": "message 2: does not invent an absent fact",
+      "args": {
+        "session_id": "ace-conv-lantern-731",
+        "agent_id": "support-bot",
+        "agentforce_session_id": "01a15da1-e4f4-7734-b4dd-d2da269fad5a",
+        "owner_id": "u@x.com",
+        "user_text": "What is the customer postal code? If it is absent, say you do not know.",
+        "sequence_id": 2,
+        "sent_at": "2026-10-21T18:00:12.000Z",
+        "received_at": "2026-10-21T18:00:15.800Z"
+      },
+      "response": {
+        "messages": [
+          {
+            "type": "Inform",
+            "feedbackId": "af41fe91-fbb9-43a2-bc80-3655ab177b18",
+            "isContentSafe": true,
+            "message": "I do not know the customer postal code for synthetic scenario LANTERN-731. Would you like help with anything else related to this scenario?",
+            "id": "18f8fc21-13f0-454c-8464-81bc66df5026",
+            "metrics": {},
+            "planId": "af41fe91-fbb9-43a2-bc80-3655ab177b18",
+            "result": [],
+            "citedReferences": []
+          }
+        ]
+      },
+      "entries": [
+        {
+          "participantId": "u@x.com",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-10-21T18:00:12.000Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-2",
+          "content": "What is the customer postal code? If it is absent, say you do not know."
+        },
+        {
+          "participantId": "support-bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-10-21T18:00:15.800Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-2",
+          "content": "I do not know the customer postal code for synthetic scenario LANTERN-731. Would you like help with anything else related to this scenario?"
+        }
+      ]
+    },
+    {
+      "name": "end: SessionEnded carries no conversation content",
+      "args": {
+        "session_id": "ace-conv-lantern-731",
+        "agent_id": "support-bot",
+        "agentforce_session_id": "01a15da1-e4f4-7734-b4dd-d2da269fad5a",
+        "owner_id": "u@x.com",
+        "sequence_id": 3,
+        "sent_at": "2026-10-21T18:00:20.000Z"
+      },
+      "response": {
+        "messages": [
+          {
+            "type": "SessionEnded",
+            "reason": "ClientRequest",
+            "id": "62ae45f0-89bb-4c26-a705-b304bda97892",
+            "metrics": {},
+            "feedbackId": ""
+          }
+        ]
+      },
+      "entries": []
+    },
+    {
+      "name": "synthetic (not captured): progress and unsafe messages are skipped, Inquire kept, a message without id is named by its position in the response, no owner",
+      "args": {
+        "session_id": "ace-conv-lantern-731",
+        "agent_id": "support-bot",
+        "agentforce_session_id": "01a15da1-e4f4-7734-b4dd-d2da269fad5a",
+        "owner_id": null,
+        "user_text": "Where is order A1?",
+        "sequence_id": 4,
+        "sent_at": "2026-10-21T18:00:30.000Z",
+        "received_at": "2026-10-21T18:00:29.000Z"
+      },
+      "response": {
+        "messages": [
+          {
+            "type": "ProgressIndicator",
+            "id": "5b0f4c1e-0000-4000-8000-000000000001",
+            "indicatorType": "ACTION",
+            "message": "Looking that up..."
+          },
+          {
+            "type": "Inform",
+            "id": "5b0f4c1e-0000-4000-8000-000000000002",
+            "isContentSafe": false,
+            "message": "[blocked]"
+          },
+          {
+            "type": "Inform",
+            "id": "5b0f4c1e-0000-4000-8000-000000000003",
+            "isContentSafe": true,
+            "message": "Your order A1 shipped on Monday."
+          },
+          {
+            "type": "Inquire",
+            "id": "5b0f4c1e-0000-4000-8000-000000000004",
+            "message": "Do you want the tracking link?"
+          },
+          {
+            "type": "Inform",
+            "message": "Anything else?"
+          },
+          {
+            "type": "Inform",
+            "id": "5b0f4c1e-0000-4000-8000-000000000006",
+            "message": ""
+          }
+        ]
+      },
+      "entries": [
+        {
+          "participantId": "default",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-10-21T18:00:30.000Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-4",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "support-bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-10-21T18:00:30.000Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-4",
+          "content": "Your order A1 shipped on Monday."
+        },
+        {
+          "participantId": "support-bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-10-21T18:00:30.000Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-4",
+          "content": "Do you want the tracking link?"
+        },
+        {
+          "participantId": "support-bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-10-21T18:00:30.000Z",
+          "category": "Message",
+          "interactionId": "01a15da1-e4f4-7734-b4dd-d2da269fad5a-seq-4",
+          "content": "Anything else?"
+        }
+      ]
+    }
+  ]
+}

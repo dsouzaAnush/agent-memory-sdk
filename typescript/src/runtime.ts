@@ -588,6 +588,39 @@ export class ContextRuntime {
   }
 
   /** The agent's pack list from Beacon (best-effort: `undefined` on failure). */
+  /**
+   * Run a memory tool by name, for frameworks that hand back raw tool calls
+   * (TypeScript-only adapters; Python adapters build framework tools instead).
+   * `args` is an object or JSON text. `undefined` when `name` is not a memory
+   * tool. Never throws for a bad call: every outcome is a result or a status.
+   */
+  async callTool(
+    name: string,
+    args: Record<string, unknown> | string | undefined,
+    sessionId: string | undefined,
+    call: CallOptions,
+    packs?: Partial<ContextPackToolOptions>,
+  ): Promise<Record<string, unknown> | undefined> {
+    if (name !== RECALL_TOOL_NAME && name !== CONTEXT_PACK_TOOL_NAME) return undefined;
+    let input: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = typeof args === 'string' ? JSON.parse(args || '{}') : (args ?? {});
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed as Record<string, unknown>;
+    } catch {
+      // Not JSON: no arguments.
+    }
+    if (name === RECALL_TOOL_NAME) {
+      return (await this.recall(sessionId, call, String(input.topic ?? ''), { onMiss: 'empty' })) as Record<string, unknown>;
+    }
+    return this.getContextPack(sessionId, call, String(input.context_pack_id ?? ''), {
+      params: input.params,
+      version: input.context_pack_version,
+      paramDefaults: packs?.paramDefaults,
+      timeoutMs: packs?.timeoutMs ?? CONTEXT_PACK_TIMEOUT_MS,
+      fallbackIds: packs?.validPackIds,
+    });
+  }
+
   async getContextPackList(call: CallOptions): Promise<{ contextPacks: Record<string, unknown>[] } | undefined> {
     const { conn } = await this.resolve(undefined, call, false);
     try {

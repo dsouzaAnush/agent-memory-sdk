@@ -1,0 +1,350 @@
+{
+  "description": "Claude Managed Agents session events -> Beacon entries: every event type, including multiagent thread messages, events cross-posted from a subagent thread, user.define_outcome and lifecycle/span noise. Run by adapters/claude_managed/tests/test_adapter.py and packages/typescript/test/claude-managed-agents.test.ts; both must match byte for byte.",
+  "args": {
+    "session_id": "sesn_1",
+    "agent_id": "bot",
+    "owner_participant_id": "alice",
+    "agent_participant_id": "bot",
+    "now": "2026-01-01T13:00:00Z"
+  },
+  "events": [
+    {
+      "id": "sevt_st",
+      "type": "session.status_running",
+      "processed_at": "2026-01-01T12:00:00Z"
+    },
+    {
+      "id": "sevt_o1",
+      "type": "user.define_outcome",
+      "outcome_id": "outc_1",
+      "description": "Draft a refund policy summary.",
+      "rubric": {
+        "type": "text",
+        "content": "Under 100 words."
+      },
+      "processed_at": "2026-01-01T12:00:01Z"
+    },
+    {
+      "id": "sevt_sp",
+      "type": "span.model_request_start",
+      "processed_at": "2026-01-01T12:00:02Z"
+    },
+    {
+      "id": "sevt_th",
+      "type": "agent.thinking",
+      "processed_at": "2026-01-01T12:00:03Z"
+    },
+    {
+      "id": "sevt_tc",
+      "type": "session.thread_created",
+      "session_thread_id": "sthr_r",
+      "agent_name": "researcher",
+      "processed_at": "2026-01-01T12:00:04Z"
+    },
+    {
+      "id": "sevt_ts",
+      "type": "agent.thread_message_sent",
+      "to_session_thread_id": "sthr_r",
+      "to_agent_name": "researcher",
+      "content": [
+        {
+          "type": "text",
+          "text": "Find our refund window."
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:05Z"
+    },
+    {
+      "id": "sevt_xc",
+      "type": "agent.custom_tool_use",
+      "name": "recall_customer_context",
+      "input": {
+        "topic": "refunds",
+        "query": ""
+      },
+      "session_thread_id": "sthr_r",
+      "processed_at": "2026-01-01T12:00:06Z"
+    },
+    {
+      "id": "sevt_xr",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_xc",
+      "content": [
+        {
+          "type": "text",
+          "text": "{}"
+        }
+      ],
+      "session_thread_id": "sthr_r",
+      "processed_at": "2026-01-01T12:00:07Z"
+    },
+    {
+      "id": "sevt_tr",
+      "type": "agent.thread_message_received",
+      "from_session_thread_id": "sthr_r",
+      "from_agent_name": "researcher",
+      "content": [
+        {
+          "type": "text",
+          "text": "30 days."
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:08Z"
+    },
+    {
+      "id": "sevt_tu",
+      "type": "agent.tool_use",
+      "name": "bash",
+      "input": {
+        "command": "cat policy.md"
+      },
+      "processed_at": "2026-01-01T12:00:09Z"
+    },
+    {
+      "id": "sevt_cf",
+      "type": "user.tool_confirmation",
+      "tool_use_id": "sevt_tu",
+      "result": "allow",
+      "processed_at": "2026-01-01T12:00:10Z"
+    },
+    {
+      "id": "sevt_tt",
+      "type": "agent.tool_result",
+      "tool_use_id": "sevt_tu",
+      "content": [
+        {
+          "type": "text",
+          "text": "Refunds: 30 days."
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:11Z"
+    },
+    {
+      "id": "sevt_cc",
+      "type": "agent.thread_context_compacted",
+      "processed_at": "2026-01-01T12:00:12Z"
+    },
+    {
+      "id": "sevt_a1",
+      "type": "agent.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Refunds are accepted within 30 days."
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:13Z"
+    },
+    {
+      "id": "sevt_i1",
+      "type": "session.status_idle",
+      "stop_reason": {
+        "type": "end_turn"
+      },
+      "processed_at": "2026-01-01T12:00:14Z"
+    },
+    {
+      "id": "sevt_sm",
+      "type": "system.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Wrap up."
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:15Z"
+    },
+    {
+      "id": "sevt_u2",
+      "type": "user.message",
+      "content": [
+        {
+          "type": "text",
+          "text": "Thanks, stop there."
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:16Z"
+    },
+    {
+      "id": "sevt_in",
+      "type": "user.interrupt",
+      "processed_at": "2026-01-01T12:00:17Z"
+    },
+    {
+      "id": "sevt_ct",
+      "type": "agent.custom_tool_use",
+      "name": "notify",
+      "input": {},
+      "processed_at": "2026-01-01T12:00:18Z"
+    },
+    {
+      "id": "sevt_cr",
+      "type": "user.custom_tool_result",
+      "custom_tool_use_id": "sevt_ct",
+      "content": [
+        {
+          "type": "text",
+          "text": "sent"
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:19Z"
+    },
+    {
+      "id": "sevt_mu",
+      "type": "agent.mcp_tool_use",
+      "name": "crm_log",
+      "mcp_server_name": "crm",
+      "input": {
+        "note": "done"
+      },
+      "processed_at": "2026-01-01T12:00:20Z"
+    },
+    {
+      "id": "sevt_mr",
+      "type": "agent.mcp_tool_result",
+      "mcp_tool_use_id": "sevt_mu",
+      "content": [
+        {
+          "type": "text",
+          "text": "logged"
+        }
+      ],
+      "processed_at": "2026-01-01T12:00:21Z"
+    },
+    {
+      "id": "sevt_rs",
+      "type": "session.status_rescheduled",
+      "processed_at": "2026-01-01T12:00:22Z"
+    },
+    {
+      "id": "sevt_te",
+      "type": "session.status_terminated",
+      "processed_at": "2026-01-01T12:00:23Z"
+    }
+  ],
+  "entries": [
+    {
+      "participantId": "alice",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:01.000Z",
+      "category": "Message",
+      "interactionId": "sevt_o1",
+      "content": "Draft a refund policy summary."
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:05.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_o1",
+      "variable": {
+        "Name": "researcher",
+        "InputValueText": "Find our refund window."
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:08.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_o1",
+      "variable": {
+        "Name": "researcher",
+        "OutputValueText": "30 days."
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:09.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_o1",
+      "variable": {
+        "Name": "bash",
+        "InputValueText": "{\"command\":\"cat policy.md\"}"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:11.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_o1",
+      "variable": {
+        "Name": "bash",
+        "OutputValueText": "Refunds: 30 days."
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:13.000Z",
+      "category": "Message",
+      "interactionId": "sevt_o1",
+      "content": "Refunds are accepted within 30 days."
+    },
+    {
+      "participantId": "alice",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:16.000Z",
+      "category": "Message",
+      "interactionId": "sevt_u2",
+      "content": "Thanks, stop there."
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:18.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_u2",
+      "variable": {
+        "Name": "notify",
+        "InputValueText": "{}"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:19.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_u2",
+      "variable": {
+        "Name": "notify",
+        "OutputValueText": "sent"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:20.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_u2",
+      "variable": {
+        "Name": "crm_log",
+        "InputValueText": "{\"note\":\"done\"}"
+      }
+    },
+    {
+      "participantId": "bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:21.000Z",
+      "category": "Trace",
+      "interactionId": "sevt_u2",
+      "variable": {
+        "Name": "crm_log",
+        "OutputValueText": "logged"
+      }
+    }
+  ]
+}

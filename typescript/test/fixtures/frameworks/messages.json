@@ -1,0 +1,2881 @@
+{
+  "description": "Chat-message histories from any LLM API -> Beacon entries (OpenAI Chat Completions and look-alikes, Anthropic Messages, Gemini contents, Bedrock Converse, Vercel AI SDK ModelMessage, OpenAI Responses / Conversations items, OpenAI Realtime conversation items, OpenAI Assistants thread messages and run steps). Each case runs with `args` merged over the shared args, and `format` is also what auto-detection must return for its messages. Run by tests/test_messages_conformance.py; the TypeScript port must match byte for byte.",
+  "args": {
+    "session_id": "ses-1",
+    "agent_id": "bot",
+    "owner_participant_id": "alice",
+    "agent_participant_id": "bot",
+    "interaction_id": "turn-1",
+    "timestamp": "2026-01-01T12:00:00Z",
+    "id_prefix": "turn-1",
+    "offset": 0
+  },
+  "cases": [
+    {
+      "name": "openai_chat",
+      "format": "openai_chat",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a support agent."
+        },
+        {
+          "role": "user",
+          "content": "Where is order A1?"
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "reasoning_content": "Look the order up.",
+          "tool_calls": [
+            {
+              "id": "call_1",
+              "type": "function",
+              "function": {
+                "name": "lookup_order",
+                "arguments": "{\"id\":\"A1\"}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_1",
+          "content": "{\"status\":\"shipped\"}"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "It shipped "
+            },
+            {
+              "type": "text",
+              "text": "yesterday."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Can you read this receipt?"
+            },
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "https://example.com/r.png"
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "refusal": "I can't read receipts."
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "OutputValueText": "Look the order up."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "{\"status\":\"shipped\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It shipped yesterday."
+        },
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Can you read this receipt?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "I can't read receipts."
+        }
+      ]
+    },
+    {
+      "name": "openai_chat_without_call_ids",
+      "format": "openai_chat",
+      "args": {
+        "interaction_id": null,
+        "offset": 10,
+        "id_prefix": "ses-1"
+      },
+      "messages": [
+        {
+          "role": "user",
+          "content": "Weather in Paris and Rome?"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "thinking": "Two cities.",
+          "tool_calls": [
+            {
+              "function": {
+                "name": "weather",
+                "arguments": {
+                  "city": "Paris"
+                }
+              }
+            },
+            {
+              "function": {
+                "name": "weather",
+                "arguments": {
+                  "city": "Rome"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_name": "weather",
+          "content": "18C"
+        },
+        {
+          "role": "tool",
+          "tool_name": "weather",
+          "content": "24C"
+        },
+        {
+          "role": "user",
+          "content": "And the time?"
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "function_call": {
+            "name": "get_time",
+            "arguments": "{}"
+          }
+        },
+        {
+          "role": "function",
+          "name": "get_time",
+          "content": "12:00"
+        },
+        {
+          "role": "assistant",
+          "content": "Paris 18C, Rome 24C, and it is noon."
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "ses-1-10",
+          "content": "Weather in Paris and Rome?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "ses-1-10",
+          "variable": {
+            "OutputValueText": "Two cities."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "ses-1-10",
+          "variable": {
+            "Name": "weather",
+            "InputValueText": "{\"city\":\"Paris\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "ses-1-10",
+          "variable": {
+            "Name": "weather",
+            "InputValueText": "{\"city\":\"Rome\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "ses-1-10",
+          "variable": {
+            "Name": "weather",
+            "OutputValueText": "18C"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "ses-1-10",
+          "variable": {
+            "Name": "weather",
+            "OutputValueText": "24C"
+          }
+        },
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Message",
+          "interactionId": "ses-1-14",
+          "content": "And the time?"
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Trace",
+          "interactionId": "ses-1-14",
+          "variable": {
+            "Name": "get_time",
+            "InputValueText": "{}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Trace",
+          "interactionId": "ses-1-14",
+          "variable": {
+            "Name": "get_time",
+            "OutputValueText": "12:00"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.009Z",
+          "category": "Message",
+          "interactionId": "ses-1-14",
+          "content": "Paris 18C, Rome 24C, and it is noon."
+        }
+      ]
+    },
+    {
+      "name": "anthropic",
+      "format": "anthropic",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Where is order A1?"
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "Look the order up.",
+              "signature": "sig"
+            },
+            {
+              "type": "text",
+              "text": "Checking."
+            },
+            {
+              "type": "tool_use",
+              "id": "toolu_1",
+              "name": "lookup_order",
+              "input": {
+                "id": "A1"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "toolu_1",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "shipped"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "redacted_thinking",
+              "data": "opaque"
+            },
+            {
+              "type": "server_tool_use",
+              "id": "srvtoolu_1",
+              "name": "web_search",
+              "input": {
+                "query": "carrier delays"
+              }
+            },
+            {
+              "type": "web_search_tool_result",
+              "tool_use_id": "srvtoolu_1",
+              "content": [
+                {
+                  "type": "web_search_result",
+                  "title": "No delays",
+                  "url": "https://example.com/news",
+                  "encrypted_content": "enc"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "It shipped, and "
+            },
+            {
+              "type": "text",
+              "text": "carriers report no delays.",
+              "citations": [
+                {
+                  "type": "web_search_result_location",
+                  "url": "https://example.com/news",
+                  "title": "No delays",
+                  "encrypted_index": "idx",
+                  "cited_text": "No delays"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Update my email to a@x.com."
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "mcp_tool_use",
+              "id": "mcptoolu_1",
+              "name": "update_email",
+              "server_name": "crm",
+              "input": {
+                "email": "a@x.com"
+              }
+            },
+            {
+              "type": "mcp_tool_result",
+              "tool_use_id": "mcptoolu_1",
+              "is_error": true,
+              "content": [
+                {
+                  "type": "text",
+                  "text": "permission denied"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "I couldn't update it."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "OutputValueText": "Look the order up."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Checking."
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "shipped"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "web_search",
+            "InputValueText": "{\"query\":\"carrier delays\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "web_search",
+            "OutputValueText": "[{\"type\":\"web_search_result\",\"title\":\"No delays\",\"url\":\"https://example.com/news\",\"encrypted_content\":\"enc\"}]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It shipped, and carriers report no delays."
+        },
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Update my email to a@x.com."
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.009Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "update_email",
+            "InputValueText": "{\"email\":\"a@x.com\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.010Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "update_email",
+            "OutputValueText": "permission denied"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.011Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "I couldn't update it."
+        }
+      ]
+    },
+    {
+      "name": "gemini",
+      "format": "gemini",
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Where are orders A1 and B2?"
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Look both up.",
+              "thought": true
+            },
+            {
+              "functionCall": {
+                "name": "lookup_order",
+                "args": {
+                  "id": "A1"
+                }
+              },
+              "thoughtSignature": "c2ln"
+            },
+            {
+              "functionCall": {
+                "name": "lookup_order",
+                "args": {
+                  "id": "B2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "functionResponse": {
+                "name": "lookup_order",
+                "response": {
+                  "status": "shipped"
+                }
+              }
+            },
+            {
+              "functionResponse": {
+                "name": "lookup_order",
+                "response": {
+                  "status": "pending"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "executableCode": {
+                "language": "PYTHON",
+                "code": "print(2 + 2)"
+              }
+            },
+            {
+              "codeExecutionResult": {
+                "outcome": "OUTCOME_OK",
+                "output": "4\n"
+              }
+            },
+            {
+              "text": "A1 shipped; "
+            },
+            {
+              "text": "B2 is pending."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Refund B2."
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "function_call": {
+                "id": "fc_9",
+                "name": "refund",
+                "args": {
+                  "id": "B2"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "function_response": {
+                "id": "fc_9",
+                "name": "refund",
+                "response": {
+                  "ok": true
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "text": "Refunded."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where are orders A1 and B2?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "OutputValueText": "Look both up."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"B2\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "{\"status\":\"shipped\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "{\"status\":\"pending\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "code_execution",
+            "InputValueText": "print(2 + 2)"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "code_execution",
+            "OutputValueText": "4\n"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "A1 shipped; B2 is pending."
+        },
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.009Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Refund B2."
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.010Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "refund",
+            "InputValueText": "{\"id\":\"B2\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.011Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "refund",
+            "OutputValueText": "{\"ok\":true}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.012Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Refunded."
+        }
+      ]
+    },
+    {
+      "name": "bedrock",
+      "format": "bedrock",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "text": "Where is order A1?"
+            },
+            {
+              "image": {
+                "format": "png",
+                "source": {
+                  "s3Location": {
+                    "uri": "s3://bucket/receipt.png"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "reasoningContent": {
+                "reasoningText": {
+                  "text": "Look it up.",
+                  "signature": "sig"
+                }
+              }
+            },
+            {
+              "toolUse": {
+                "toolUseId": "tooluse_1",
+                "name": "lookup_order",
+                "input": {
+                  "id": "A1"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "toolResult": {
+                "toolUseId": "tooluse_1",
+                "status": "success",
+                "content": [
+                  {
+                    "json": {
+                      "status": "shipped"
+                    }
+                  },
+                  {
+                    "text": "tracking 1Z"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "text": "It shipped."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "OutputValueText": "Look it up."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "{\"status\":\"shipped\"}\ntracking 1Z"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It shipped."
+        }
+      ]
+    },
+    {
+      "name": "vercel",
+      "format": "vercel",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Be brief."
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Where is order A1?"
+            },
+            {
+              "type": "file",
+              "data": "https://example.com/r.pdf",
+              "mediaType": "application/pdf"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "reasoning",
+              "text": "Look it up."
+            },
+            {
+              "type": "text",
+              "text": "Checking."
+            },
+            {
+              "type": "tool-call",
+              "toolCallId": "call_1",
+              "toolName": "lookup_order",
+              "input": {
+                "id": "A1"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": [
+            {
+              "type": "tool-result",
+              "toolCallId": "call_1",
+              "toolName": "lookup_order",
+              "output": {
+                "type": "json",
+                "value": {
+                  "status": "shipped"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool-call",
+              "toolCallId": "call_2",
+              "toolName": "refund",
+              "input": {
+                "id": "A1"
+              }
+            },
+            {
+              "type": "tool-call",
+              "toolCallId": "call_3",
+              "toolName": "notify",
+              "args": {
+                "channel": "email"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "content": [
+            {
+              "type": "tool-result",
+              "toolCallId": "call_2",
+              "toolName": "refund",
+              "output": {
+                "type": "error-text",
+                "value": "refund window closed"
+              }
+            },
+            {
+              "type": "tool-result",
+              "toolCallId": "call_3",
+              "toolName": "notify",
+              "result": {
+                "sent": true
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": "It shipped; the refund window has closed."
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "OutputValueText": "Look it up."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Checking."
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "{\"status\":\"shipped\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "refund",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "notify",
+            "InputValueText": "{\"channel\":\"email\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "refund",
+            "OutputValueText": "refund window closed"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "notify",
+            "OutputValueText": "{\"sent\":true}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.009Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It shipped; the refund window has closed."
+        }
+      ]
+    },
+    {
+      "name": "responses",
+      "format": "responses",
+      "args": {
+        "interaction_id": null,
+        "offset": 3,
+        "id_prefix": "ses-1"
+      },
+      "messages": [
+        {
+          "role": "user",
+          "content": "Look up A1."
+        },
+        {
+          "type": "function_call",
+          "id": "fc_1",
+          "call_id": "call_1",
+          "name": "lookup_order",
+          "arguments": "{\"id\":\"A1\"}"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "call_1",
+          "output": "shipped"
+        },
+        {
+          "type": "message",
+          "id": "msg_1",
+          "role": "assistant",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "It shipped.",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "ses-1-3",
+          "content": "Look up A1."
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "ses-1-3",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "ses-1-3",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "shipped"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Message",
+          "interactionId": "ses-1-3",
+          "content": "It shipped."
+        }
+      ]
+    },
+    {
+      "name": "openai_chat_edge_cases",
+      "format": "openai_chat",
+      "messages": [
+        {
+          "role": "developer",
+          "content": "Answer in one line."
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "What does this say? "
+            },
+            {
+              "type": "input_audio",
+              "input_audio": {
+                "data": "UklGRg==",
+                "format": "wav"
+              }
+            },
+            {
+              "type": "file",
+              "file": {
+                "file_id": "file_1"
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "function_call": {
+            "name": "transcribe",
+            "arguments": "{\"file\":\"file_1\"}"
+          }
+        },
+        {
+          "role": "function",
+          "name": "transcribe",
+          "content": "Order A1 shipped."
+        },
+        {
+          "role": "system",
+          "content": "Mid-conversation instruction: be terse."
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "refusal": null,
+          "audio": {
+            "id": "audio_1",
+            "data": "UklGRg==",
+            "expires_at": 1767268800,
+            "transcript": "It says order A1 shipped."
+          }
+        },
+        {
+          "role": "user",
+          "content": "Read me the card number too."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "refusal",
+              "refusal": "I can't read card numbers."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "What does this say? "
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "transcribe",
+            "InputValueText": "{\"file\":\"file_1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "transcribe",
+            "OutputValueText": "Order A1 shipped."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It says order A1 shipped."
+        },
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Read me the card number too."
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "I can't read card numbers."
+        }
+      ]
+    },
+    {
+      "name": "responses_builtin_tools",
+      "format": "responses",
+      "messages": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Research A1 and patch the notes."
+            }
+          ]
+        },
+        {
+          "type": "reasoning",
+          "id": "rs_1",
+          "summary": [],
+          "content": [
+            {
+              "type": "reasoning_text",
+              "text": "Search first."
+            }
+          ]
+        },
+        {
+          "type": "reasoning",
+          "id": "rs_2",
+          "summary": [],
+          "encrypted_content": "enc"
+        },
+        {
+          "type": "web_search_call",
+          "id": "ws_1",
+          "status": "completed",
+          "action": {
+            "type": "search",
+            "query": "order A1 carrier"
+          }
+        },
+        {
+          "type": "file_search_call",
+          "id": "fs_1",
+          "status": "completed",
+          "queries": [
+            "A1"
+          ],
+          "results": [
+            {
+              "file_id": "file_1",
+              "filename": "orders.md",
+              "score": 0.5,
+              "text": "A1 shipped"
+            }
+          ]
+        },
+        {
+          "type": "code_interpreter_call",
+          "id": "ci_1",
+          "status": "completed",
+          "container_id": "cntr_1",
+          "code": "print(2+2)",
+          "outputs": [
+            {
+              "type": "logs",
+              "logs": "4"
+            }
+          ]
+        },
+        {
+          "type": "computer_call",
+          "id": "cu_1",
+          "call_id": "call_cu",
+          "status": "completed",
+          "pending_safety_checks": [],
+          "action": {
+            "type": "screenshot"
+          }
+        },
+        {
+          "type": "computer_call_output",
+          "call_id": "call_cu",
+          "output": {
+            "type": "computer_screenshot",
+            "image_url": "data:image/png;base64,iVBORw0KGgo="
+          }
+        },
+        {
+          "type": "image_generation_call",
+          "id": "ig_1",
+          "status": "completed",
+          "revised_prompt": "A box on a truck",
+          "result": "iVBORw0KGgo="
+        },
+        {
+          "type": "mcp_list_tools",
+          "id": "ml_1",
+          "server_label": "crm",
+          "tools": []
+        },
+        {
+          "type": "mcp_approval_request",
+          "id": "mar_1",
+          "server_label": "crm",
+          "name": "update",
+          "arguments": "{}"
+        },
+        {
+          "type": "mcp_approval_response",
+          "id": "mres_1",
+          "approval_request_id": "mar_1",
+          "approve": true
+        },
+        {
+          "type": "mcp_call",
+          "id": "mcp_1",
+          "server_label": "crm",
+          "name": "update",
+          "arguments": "{}",
+          "approval_request_id": "mar_1",
+          "error": {
+            "type": "mcp_protocol_error",
+            "code": 1,
+            "message": "denied"
+          }
+        },
+        {
+          "type": "local_shell_call",
+          "id": "ls_1",
+          "call_id": "call_ls",
+          "status": "completed",
+          "action": {
+            "type": "exec",
+            "command": [
+              "cat",
+              "notes.md"
+            ],
+            "env": {}
+          }
+        },
+        {
+          "type": "local_shell_call_output",
+          "id": "call_ls",
+          "output": "{\"stdout\":\"notes\"}"
+        },
+        {
+          "type": "shell_call",
+          "id": "sh_1",
+          "call_id": "call_sh",
+          "status": "completed",
+          "action": {
+            "commands": [
+              "ls"
+            ]
+          }
+        },
+        {
+          "type": "shell_call_output",
+          "id": "sho_1",
+          "call_id": "call_sh",
+          "status": "completed",
+          "output": [
+            {
+              "stdout": "notes.md\n",
+              "stderr": "",
+              "outcome": {
+                "type": "exit",
+                "exit_code": 0
+              }
+            }
+          ]
+        },
+        {
+          "type": "apply_patch_call",
+          "id": "ap_1",
+          "call_id": "call_ap",
+          "status": "completed",
+          "operation": {
+            "type": "update_file",
+            "path": "notes.md",
+            "diff": "+A1 shipped"
+          }
+        },
+        {
+          "type": "apply_patch_call_output",
+          "id": "apo_1",
+          "call_id": "call_ap",
+          "status": "completed",
+          "output": "Done"
+        },
+        {
+          "type": "custom_tool_call",
+          "id": "ct_1",
+          "call_id": "call_ct",
+          "name": "grammar",
+          "input": "SELECT 1"
+        },
+        {
+          "type": "custom_tool_call_output",
+          "call_id": "call_ct",
+          "output": [
+            {
+              "type": "input_text",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "type": "tool_search_call",
+          "id": "ts_1",
+          "status": "completed",
+          "execution": "server",
+          "arguments": {
+            "query": "billing"
+          }
+        },
+        {
+          "type": "tool_search_output",
+          "id": "tso_1",
+          "status": "completed",
+          "execution": "server",
+          "tools": [
+            {
+              "type": "function",
+              "name": "refund",
+              "parameters": {},
+              "strict": true
+            }
+          ]
+        },
+        {
+          "type": "program",
+          "id": "pg_1",
+          "call_id": "call_pg",
+          "code": "await refund()",
+          "fingerprint": "fp"
+        },
+        {
+          "type": "program_output",
+          "id": "pgo_1",
+          "call_id": "call_pg",
+          "result": "refunded",
+          "status": "completed"
+        },
+        {
+          "type": "function_call",
+          "id": "fc_1",
+          "call_id": "call_fn",
+          "name": "lookup",
+          "arguments": "{}"
+        },
+        {
+          "type": "function_call_output",
+          "call_id": "call_fn",
+          "output": [
+            {
+              "type": "input_text",
+              "text": "shipped"
+            },
+            {
+              "type": "input_text",
+              "text": "on time"
+            }
+          ]
+        },
+        {
+          "type": "compaction",
+          "id": "cmp_1",
+          "encrypted_content": "enc"
+        },
+        {
+          "type": "message",
+          "id": "msg_1",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "Done: A1 shipped.",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Research A1 and patch the notes."
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_reasoning",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "OutputValueText": "Search first."
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "web_search_call",
+            "InputValueText": "{\"type\":\"search\",\"query\":\"order A1 carrier\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "file_search_call",
+            "InputValueText": "[\"A1\"]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "file_search_call",
+            "OutputValueText": "[{\"file_id\":\"file_1\",\"filename\":\"orders.md\",\"score\":0.5,\"text\":\"A1 shipped\"}]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "code_interpreter_call",
+            "InputValueText": "print(2+2)"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "code_interpreter_call",
+            "OutputValueText": "[{\"type\":\"logs\",\"logs\":\"4\"}]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "computer_call",
+            "InputValueText": "{\"type\":\"screenshot\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "computer_call",
+            "OutputValueText": "[image]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.009Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "image_generation_call",
+            "InputValueText": "A box on a truck"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.010Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "image_generation_call",
+            "OutputValueText": "[image]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.011Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "update",
+            "InputValueText": "{}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.012Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "update",
+            "OutputValueText": "{\"type\":\"mcp_protocol_error\",\"code\":1,\"message\":\"denied\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.013Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "local_shell_call",
+            "InputValueText": "{\"type\":\"exec\",\"command\":[\"cat\",\"notes.md\"],\"env\":{}}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.014Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "local_shell_call",
+            "OutputValueText": "{\"stdout\":\"notes\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.015Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "shell_call",
+            "InputValueText": "{\"commands\":[\"ls\"]}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.016Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "shell_call",
+            "OutputValueText": "[{\"stdout\":\"notes.md\\n\",\"stderr\":\"\",\"outcome\":{\"type\":\"exit\",\"exit_code\":0}}]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.017Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "apply_patch_call",
+            "InputValueText": "{\"type\":\"update_file\",\"path\":\"notes.md\",\"diff\":\"+A1 shipped\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.018Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "apply_patch_call",
+            "OutputValueText": "Done"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.019Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "grammar",
+            "InputValueText": "SELECT 1"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.020Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "grammar",
+            "OutputValueText": "1"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.021Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "tool_search_call",
+            "InputValueText": "{\"query\":\"billing\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.022Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "tool_search_call",
+            "OutputValueText": "[\"refund\"]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.023Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "program",
+            "InputValueText": "await refund()"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.024Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "program",
+            "OutputValueText": "refunded"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.025Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup",
+            "InputValueText": "{}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.026Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup",
+            "OutputValueText": "shipped\non time"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.027Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Done: A1 shipped."
+        }
+      ]
+    },
+    {
+      "name": "realtime",
+      "format": "realtime",
+      "messages": [
+        {
+          "id": "item_sys",
+          "object": "realtime.item",
+          "type": "message",
+          "role": "system",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Be brief."
+            }
+          ]
+        },
+        {
+          "id": "item_1",
+          "object": "realtime.item",
+          "type": "message",
+          "role": "user",
+          "status": "completed",
+          "content": [
+            {
+              "type": "input_audio",
+              "transcript": "Where is order A1?"
+            }
+          ]
+        },
+        {
+          "id": "item_2",
+          "object": "realtime.item",
+          "type": "function_call",
+          "status": "completed",
+          "call_id": "call_1",
+          "name": "lookup_order",
+          "arguments": "{\"id\":\"A1\"}"
+        },
+        {
+          "id": "item_3",
+          "object": "realtime.item",
+          "type": "function_call_output",
+          "call_id": "call_1",
+          "output": "{\"status\":\"shipped\"}"
+        },
+        {
+          "id": "item_4",
+          "object": "realtime.item",
+          "type": "message",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_audio",
+              "transcript": "It shipped yesterday."
+            }
+          ]
+        },
+        {
+          "id": "item_5",
+          "object": "realtime.item",
+          "type": "message",
+          "role": "user",
+          "status": "completed",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Thanks!"
+            }
+          ]
+        },
+        {
+          "id": "item_6",
+          "type": "message",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "audio",
+              "transcript": "Anytime."
+            },
+            {
+              "type": "output_text",
+              "text": ""
+            }
+          ]
+        },
+        {
+          "id": "item_7",
+          "object": "realtime.item",
+          "type": "message",
+          "role": "user",
+          "status": "completed",
+          "content": [
+            {
+              "type": "input_audio",
+              "transcript": null
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "{\"status\":\"shipped\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It shipped yesterday."
+        },
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Thanks!"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Anytime."
+        }
+      ]
+    },
+    {
+      "name": "assistants",
+      "format": "assistants",
+      "messages": [
+        {
+          "id": "msg_u1",
+          "object": "thread.message",
+          "created_at": 1767268800,
+          "thread_id": "thread_1",
+          "role": "user",
+          "status": "completed",
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "value": "Where is order A1?",
+                "annotations": []
+              }
+            },
+            {
+              "type": "image_file",
+              "image_file": {
+                "file_id": "file_1"
+              }
+            }
+          ]
+        },
+        {
+          "id": "step_1",
+          "object": "thread.run.step",
+          "created_at": 1767268801,
+          "thread_id": "thread_1",
+          "run_id": "run_1",
+          "assistant_id": "asst_1",
+          "status": "completed",
+          "type": "tool_calls",
+          "step_details": {
+            "type": "tool_calls",
+            "tool_calls": [
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "lookup_order",
+                  "arguments": "{\"id\":\"A1\"}",
+                  "output": "shipped"
+                }
+              },
+              {
+                "id": "call_2",
+                "type": "code_interpreter",
+                "code_interpreter": {
+                  "input": "print(1)",
+                  "outputs": [
+                    {
+                      "type": "logs",
+                      "logs": "1"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "call_3",
+                "type": "file_search",
+                "file_search": {
+                  "results": [
+                    {
+                      "file_id": "file_2",
+                      "file_name": "faq.md",
+                      "score": 0.5
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "call_4",
+                "type": "function",
+                "function": {
+                  "name": "notify",
+                  "arguments": "{}",
+                  "output": null
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "step_2",
+          "object": "thread.run.step",
+          "created_at": 1767268802,
+          "thread_id": "thread_1",
+          "run_id": "run_1",
+          "assistant_id": "asst_1",
+          "status": "completed",
+          "type": "message_creation",
+          "step_details": {
+            "type": "message_creation",
+            "message_creation": {
+              "message_id": "msg_a1"
+            }
+          }
+        },
+        {
+          "id": "msg_a1",
+          "object": "thread.message",
+          "created_at": 1767268802,
+          "thread_id": "thread_1",
+          "role": "assistant",
+          "assistant_id": "asst_1",
+          "run_id": "run_1",
+          "status": "completed",
+          "content": [
+            {
+              "type": "text",
+              "text": {
+                "value": "It shipped.",
+                "annotations": []
+              }
+            },
+            {
+              "type": "refusal",
+              "refusal": " I can't share the address."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "InputValueText": "{\"id\":\"A1\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "lookup_order",
+            "OutputValueText": "shipped"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "code_interpreter",
+            "InputValueText": "print(1)"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "code_interpreter",
+            "OutputValueText": "[{\"type\":\"logs\",\"logs\":\"1\"}]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "file_search",
+            "InputValueText": ""
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "file_search",
+            "OutputValueText": "[{\"file_id\":\"file_2\",\"file_name\":\"faq.md\",\"score\":0.5}]"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "notify",
+            "InputValueText": "{}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "It shipped. I can't share the address."
+        }
+      ]
+    },
+    {
+      "name": "anthropic_server_tools",
+      "format": "anthropic",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "Fetch the carrier page and summarize the attached policy."
+            },
+            {
+              "type": "document",
+              "source": {
+                "type": "text",
+                "media_type": "text/plain",
+                "data": "30-day returns"
+              }
+            },
+            {
+              "type": "image",
+              "source": {
+                "type": "url",
+                "url": "https://example.com/label.png"
+              }
+            },
+            {
+              "type": "search_result",
+              "source": "kb://returns",
+              "title": "Returns",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "30 days"
+                }
+              ]
+            },
+            {
+              "type": "container_upload",
+              "file_id": "file_1"
+            }
+          ]
+        },
+        {
+          "role": "system",
+          "content": "Mid-conversation: cite sources."
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "thinking",
+              "thinking": "",
+              "signature": "sig-omitted"
+            },
+            {
+              "type": "redacted_thinking",
+              "data": "opaque"
+            },
+            {
+              "type": "server_tool_use",
+              "id": "srvtoolu_f",
+              "name": "web_fetch",
+              "input": {
+                "url": "https://example.com/carrier"
+              }
+            },
+            {
+              "type": "web_fetch_tool_result",
+              "tool_use_id": "srvtoolu_f",
+              "content": {
+                "type": "web_fetch_result",
+                "url": "https://example.com/carrier",
+                "retrieved_at": "2026-01-01T00:00:00Z",
+                "content": {
+                  "type": "document",
+                  "source": {
+                    "type": "text",
+                    "media_type": "text/plain",
+                    "data": "No delays"
+                  }
+                }
+              }
+            },
+            {
+              "type": "server_tool_use",
+              "id": "srvtoolu_b",
+              "name": "bash_code_execution",
+              "input": {
+                "command": "wc -w policy.txt"
+              }
+            },
+            {
+              "type": "bash_code_execution_tool_result",
+              "tool_use_id": "srvtoolu_b",
+              "content": {
+                "type": "bash_code_execution_result",
+                "stdout": "3 policy.txt",
+                "stderr": "",
+                "return_code": 0,
+                "content": []
+              }
+            },
+            {
+              "type": "server_tool_use",
+              "id": "srvtoolu_e",
+              "name": "text_editor_code_execution",
+              "input": {
+                "command": "view",
+                "path": "policy.txt"
+              }
+            },
+            {
+              "type": "text_editor_code_execution_tool_result",
+              "tool_use_id": "srvtoolu_e",
+              "content": {
+                "type": "text_editor_code_execution_view_result",
+                "file_type": "text",
+                "content": "30-day returns"
+              }
+            },
+            {
+              "type": "server_tool_use",
+              "id": "srvtoolu_s",
+              "name": "tool_search_tool_regex",
+              "input": {
+                "pattern": "refund"
+              }
+            },
+            {
+              "type": "tool_search_tool_result",
+              "tool_use_id": "srvtoolu_s",
+              "content": {
+                "type": "tool_search_tool_search_result",
+                "tool_references": [
+                  {
+                    "type": "tool_reference",
+                    "tool_name": "refund"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "compaction",
+              "content": "Earlier: user asked about A1."
+            },
+            {
+              "type": "text",
+              "text": "No carrier delays; returns are accepted for 30 days."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Fetch the carrier page and summarize the attached policy."
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "web_fetch",
+            "InputValueText": "{\"url\":\"https://example.com/carrier\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "web_fetch",
+            "OutputValueText": "{\"type\":\"web_fetch_result\",\"url\":\"https://example.com/carrier\",\"retrieved_at\":\"2026-01-01T00:00:00Z\",\"content\":{\"type\":\"document\",\"source\":{\"type\":\"text\",\"media_type\":\"text/plain\",\"data\":\"No delays\"}}}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "bash_code_execution",
+            "InputValueText": "{\"command\":\"wc -w policy.txt\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.004Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "bash_code_execution",
+            "OutputValueText": "{\"type\":\"bash_code_execution_result\",\"stdout\":\"3 policy.txt\",\"stderr\":\"\",\"return_code\":0,\"content\":[]}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.005Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "text_editor_code_execution",
+            "InputValueText": "{\"command\":\"view\",\"path\":\"policy.txt\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.006Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "text_editor_code_execution",
+            "OutputValueText": "{\"type\":\"text_editor_code_execution_view_result\",\"file_type\":\"text\",\"content\":\"30-day returns\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.007Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "tool_search_tool_regex",
+            "InputValueText": "{\"pattern\":\"refund\"}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.008Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "tool_search_tool_regex",
+            "OutputValueText": "{\"type\":\"tool_search_tool_search_result\",\"tool_references\":[{\"type\":\"tool_reference\",\"tool_name\":\"refund\"}]}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.009Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "No carrier delays; returns are accepted for 30 days."
+        }
+      ]
+    },
+    {
+      "name": "gemini_server_tools",
+      "format": "gemini",
+      "messages": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Any delays for order A1's carrier today?"
+            }
+          ]
+        },
+        {
+          "role": "model",
+          "parts": [
+            {
+              "toolCall": {
+                "id": "gs-1",
+                "toolType": "GOOGLE_SEARCH_WEB",
+                "args": {
+                  "queries": [
+                    "carrier delays today"
+                  ]
+                }
+              }
+            },
+            {
+              "toolResponse": {
+                "id": "gs-1",
+                "toolType": "GOOGLE_SEARCH_WEB",
+                "response": {
+                  "results": [
+                    {
+                      "title": "No delays reported"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "text": "No delays are reported today."
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Any delays for order A1's carrier today?"
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_call",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "GOOGLE_SEARCH_WEB",
+            "InputValueText": "{\"queries\":[\"carrier delays today\"]}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "tool_result",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.002Z",
+          "category": "Trace",
+          "interactionId": "turn-1",
+          "variable": {
+            "Name": "GOOGLE_SEARCH_WEB",
+            "OutputValueText": "{\"results\":[{\"title\":\"No delays reported\"}]}"
+          }
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.003Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "No delays are reported today."
+        }
+      ]
+    },
+    {
+      "name": "bedrock_citations_and_guardrails",
+      "format": "bedrock",
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "guardContent": {
+                "text": {
+                  "text": "Where is order A1?"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "citationsContent": {
+                "content": [
+                  {
+                    "text": "Order A1 shipped "
+                  },
+                  {
+                    "text": "yesterday."
+                  }
+                ],
+                "citations": [
+                  {
+                    "title": "orders.pdf",
+                    "sourceContent": [
+                      {
+                        "text": "A1 shipped"
+                      }
+                    ],
+                    "location": {
+                      "documentPage": {
+                        "documentIndex": 0,
+                        "start": 1,
+                        "end": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "participantId": "alice",
+          "type": "user_message",
+          "role": "owner",
+          "timestamp": "2026-01-01T12:00:00.000Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Where is order A1?"
+        },
+        {
+          "participantId": "bot",
+          "type": "agent_response",
+          "role": "participant",
+          "timestamp": "2026-01-01T12:00:00.001Z",
+          "category": "Message",
+          "interactionId": "turn-1",
+          "content": "Order A1 shipped yesterday."
+        }
+      ]
+    }
+  ]
+}

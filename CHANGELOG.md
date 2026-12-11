@@ -56,6 +56,12 @@ follows [Semantic Versioning](https://semver.org/).
   `typescript/parity.json`; and `typescript/scripts/build_fixtures.py` runs the
   Python SDK to write the fixtures the TypeScript tests must match byte for
   byte.
+- **TypeScript-only adapters**: Vercel AI SDK (`./vercel-ai`), eve memory
+  provider (`./eve`), any LLM API's chat messages (`./messages`),
+  OpenTelemetry GenAI spans (`./otel`), Strands, Bedrock Agents, Azure AI
+  Foundry Agent Service, Claude Managed Agents, Codex, Agentforce and
+  ElevenLabs. All use per-call `auth`; the frameworks are optional peer
+  dependencies.
 
 ## [0.11.0] - 2026-12-14
 

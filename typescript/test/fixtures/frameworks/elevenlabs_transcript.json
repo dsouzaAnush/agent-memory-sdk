@@ -1,0 +1,405 @@
+{
+  "description": "ElevenLabs post_call_transcription webhook -> Beacon entries. The webhook data and the GET /v1/convai/conversations/{id} body share this shape (the JS client returns it camelCased). update_email's object result_value is defensive: tool payloads that are not strings render as compact JSON in both languages. Run by adapters/elevenlabs/tests/test_adapter.py and packages/typescript/test/elevenlabs.test.ts.",
+  "args": {
+    "agent_id": "support-bot",
+    "owner_id": "u@x.com"
+  },
+  "payload": {
+    "type": "post_call_transcription",
+    "event_timestamp": 1767268900,
+    "data": {
+      "agent_id": "agent_01jz8k3v2qexample",
+      "agent_name": "Acme Support",
+      "conversation_id": "conv_01jz8m4w7nexample",
+      "status": "done",
+      "user_id": "caller-4471",
+      "transcript": [
+        {
+          "role": "agent",
+          "message": "Hi, this is Acme support. How can I help?",
+          "time_in_call_secs": 0,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "user",
+          "message": "Where is order A1?",
+          "time_in_call_secs": 5,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "agent",
+          "message": "Let me check that for you.",
+          "time_in_call_secs": 7,
+          "tool_calls": [
+            {
+              "type": "webhook",
+              "request_id": "toolu_01",
+              "tool_name": "lookup_order",
+              "params_as_json": "{\"orderId\":\"A1\"}",
+              "tool_has_been_called": true,
+              "tool_details": null
+            }
+          ],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio",
+          "reasoning": [
+            {
+              "summary": "Caller wants order status; call lookup_order.",
+              "provider_redact": false
+            }
+          ]
+        },
+        {
+          "role": "agent",
+          "message": null,
+          "time_in_call_secs": 9,
+          "tool_calls": [],
+          "tool_results": [
+            {
+              "type": "webhook",
+              "request_id": "toolu_01",
+              "tool_name": "lookup_order",
+              "result_value": "{\"status\":\"shipped\",\"eta\":\"2026-01-02\"}",
+              "is_error": false,
+              "tool_has_been_called": true,
+              "tool_latency_secs": 0.42
+            }
+          ],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "agent",
+          "message": "It shipped and arrives tomorrow.",
+          "time_in_call_secs": 11,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "user",
+          "message": "Great. Can you also change my email",
+          "time_in_call_secs": 15,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": true,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "user",
+          "message": "to new@example.com?",
+          "time_in_call_secs": 17,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "agent",
+          "message": null,
+          "time_in_call_secs": 19,
+          "tool_calls": [
+            {
+              "type": "client",
+              "request_id": "toolu_02",
+              "tool_name": "update_email",
+              "params_as_json": "{\"email\":\"new@example.com\"}",
+              "tool_has_been_called": true,
+              "tool_details": null
+            }
+          ],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "agent",
+          "message": null,
+          "time_in_call_secs": 21,
+          "tool_calls": [],
+          "tool_results": [
+            {
+              "type": "client",
+              "request_id": "toolu_02",
+              "tool_name": "update_email",
+              "result_value": {
+                "updated": true,
+                "email": "new@example.com",
+                "note": "verificación ✓"
+              },
+              "is_error": false,
+              "tool_has_been_called": true,
+              "tool_latency_secs": 0.42
+            }
+          ],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "agent",
+          "message": "Done — your email is now new@example.com.",
+          "time_in_call_secs": 23,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "user",
+          "message": "Thanks, bye.",
+          "time_in_call_secs": 27,
+          "tool_calls": [],
+          "tool_results": [],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        },
+        {
+          "role": "agent",
+          "message": null,
+          "time_in_call_secs": 28,
+          "tool_calls": [
+            {
+              "type": "system",
+              "request_id": "toolu_03",
+              "tool_name": "end_call",
+              "params_as_json": "{\"reason\":\"caller said goodbye\"}",
+              "tool_has_been_called": true,
+              "tool_details": null
+            }
+          ],
+          "tool_results": [
+            {
+              "type": "system",
+              "request_id": "toolu_03",
+              "tool_name": "end_call",
+              "result_value": "",
+              "is_error": false,
+              "tool_has_been_called": true,
+              "tool_latency_secs": 0.42
+            }
+          ],
+          "feedback": null,
+          "llm_override": null,
+          "interrupted": false,
+          "original_message": null,
+          "source_medium": "audio"
+        }
+      ],
+      "metadata": {
+        "start_time_unix_secs": 1767268800,
+        "call_duration_secs": 29,
+        "cost": 312,
+        "termination_reason": "end_call tool was called.",
+        "main_language": "en",
+        "phone_call": null
+      },
+      "analysis": {
+        "call_successful": "success",
+        "transcript_summary": "Caller checked order A1 and updated their email."
+      },
+      "conversation_initiation_client_data": {
+        "dynamic_variables": {
+          "customer_name": "Sam"
+        }
+      }
+    }
+  },
+  "entries": [
+    {
+      "participantId": "support-bot",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:00.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-0",
+      "content": "Hi, this is Acme support. How can I help?"
+    },
+    {
+      "participantId": "u@x.com",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:05.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-1",
+      "content": "Where is order A1?"
+    },
+    {
+      "participantId": "support-bot",
+      "type": "agent_reasoning",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:07.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-1",
+      "variable": {
+        "OutputValueText": "Caller wants order status; call lookup_order."
+      }
+    },
+    {
+      "participantId": "support-bot",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:07.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-1",
+      "content": "Let me check that for you."
+    },
+    {
+      "participantId": "support-bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:07.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-1",
+      "variable": {
+        "Name": "lookup_order",
+        "InputValueText": "{\"orderId\":\"A1\"}"
+      }
+    },
+    {
+      "participantId": "support-bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:09.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-1",
+      "variable": {
+        "Name": "lookup_order",
+        "OutputValueText": "{\"status\":\"shipped\",\"eta\":\"2026-01-02\"}"
+      }
+    },
+    {
+      "participantId": "support-bot",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:11.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-1",
+      "content": "It shipped and arrives tomorrow."
+    },
+    {
+      "participantId": "u@x.com",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:15.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-2",
+      "content": "Great. Can you also change my email"
+    },
+    {
+      "participantId": "u@x.com",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:17.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-2",
+      "content": "to new@example.com?"
+    },
+    {
+      "participantId": "support-bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:19.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-2",
+      "variable": {
+        "Name": "update_email",
+        "InputValueText": "{\"email\":\"new@example.com\"}"
+      }
+    },
+    {
+      "participantId": "support-bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:21.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-2",
+      "variable": {
+        "Name": "update_email",
+        "OutputValueText": "{\"updated\":true,\"email\":\"new@example.com\",\"note\":\"verificación ✓\"}"
+      }
+    },
+    {
+      "participantId": "support-bot",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:23.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-2",
+      "content": "Done — your email is now new@example.com."
+    },
+    {
+      "participantId": "u@x.com",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-01-01T12:00:27.000Z",
+      "category": "Message",
+      "interactionId": "conv_01jz8m4w7nexample-turn-3",
+      "content": "Thanks, bye."
+    },
+    {
+      "participantId": "support-bot",
+      "type": "tool_call",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:28.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-3",
+      "variable": {
+        "Name": "end_call",
+        "InputValueText": "{\"reason\":\"caller said goodbye\"}"
+      }
+    },
+    {
+      "participantId": "support-bot",
+      "type": "tool_result",
+      "role": "participant",
+      "timestamp": "2026-01-01T12:00:28.000Z",
+      "category": "Trace",
+      "interactionId": "conv_01jz8m4w7nexample-turn-3",
+      "variable": {
+        "Name": "end_call",
+        "OutputValueText": ""
+      }
+    }
+  ]
+}

@@ -68,12 +68,14 @@ export {
   type MemoryUpdate,
   type WriteResult,
 } from './client.ts';
+export type { PerCallAuth } from './connections.ts';
 export { toAceTimestamp, toEntries, type AceRecord, type Capabilities, type ContextSource } from './models.ts';
 export { IngestionError } from './retry.ts';
 export {
   ContextRuntime,
   defaultContextFormatter,
   type AdapterOptions,
+  type CallOptions,
   type ContextFormatter,
   type ContextMode,
   type ContextPackResult,

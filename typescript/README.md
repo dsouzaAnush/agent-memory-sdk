@@ -4,7 +4,9 @@ The TypeScript counterpart of the Python `agent-context-sdk`: the same Context
 Service client, the same auth types, the same record shape and the same
 agent-facing tools. It has the LangGraph, OpenAI, Claude and Google ADK
 adapters; Foundry is Python-only because Microsoft Agent Framework has no
-TypeScript SDK. Names are the Python names in camelCase.
+TypeScript SDK. Names are the Python names in camelCase. It also has adapters
+for JavaScript frameworks Python doesn't cover, such as the Vercel AI SDK and
+eve.
 
 > **Experimental.** Not published yet (`private: true`). Built and tested
 > against a fake Beacon; not yet exercised against a live tenant.
@@ -23,6 +25,8 @@ The files mirror `src/agentic_context/` and `adapters/`:
 | `src/ace-sdk-client.ts`, `ace-sdk-tool-specs.ts` | `ace_sdk_client.py`, `ace_sdk_tool_specs.py` |
 | `src/runtime.ts` | the shared adapter base |
 | `src/langgraph/`, `adk/`, `claude/`, `openai/` | `adapters/<name>/src/agentic_context_<name>/` |
+| `src/vercel-ai/`, `eve/`, `messages/`, `otel/`, … | none: TypeScript-only adapters (below) |
+| `src/mappers/` | none: chat-message, Responses-item and OTel span mappers for those adapters |
 | `src/generated/` | generated from [`spec/openapi.yaml`](spec/openapi.yaml); never hand-edited |
 
 ## Auth
@@ -93,6 +97,49 @@ ace.ingestCustomerMessage(userText);
 const result = await ace.callTool(call.name, call.arguments);   // ace_get_context / ace_get_context_pack
 ace.ingestAgentMessage(reply);
 ```
+
+### TypeScript-only adapters
+
+Same per-call `auth` model; no Python counterpart, so `parity.json` doesn't
+list them. Each is pinned by its own tests, and the mappers by
+`test/fixtures/frameworks/*.json`.
+
+**Vercel AI SDK** (`agent-context-sdk/vercel-ai`)
+
+```ts
+const adapter = new VercelAiAdapter({ agentId: 'support-bot' });
+const result = await generateText({
+  model,
+  system: `${BASE}\n\n${await adapter.seedContext(sessionId, { auth })}`,
+  tools: { ...myTools, ...adapter.tools(sessionId, { auth, validPackIds: ['PlanRules'] }) },
+  prompt,
+  onFinish: adapter.onFinish({ sessionId, auth, userMessage: prompt }),
+});
+```
+
+**eve** (`agent-context-sdk/eve`): a memory provider, so agent code doesn't change.
+
+```ts
+export default defineMemory({
+  description: 'What this customer told us in earlier conversations.',
+  provider: adapter.memoryProvider({ auth: ({ session }) => authFor(session.auth.current?.principalId) }),
+  scope: byPrincipal,
+});
+```
+
+| Entry | Framework | Shape |
+|---|---|---|
+| `./messages` | Any LLM API: Chat Completions and look-alikes, Anthropic, Gemini, Bedrock Converse, Responses, Realtime, Assistants, batches | `tools(format)`, `callTool`, `ingestMessages` |
+| `./otel` | Anything emitting OpenTelemetry GenAI spans | `spanProcessor()`; `auth` resolves each conversation's user |
+| `./strands` | AWS Strands Agents | `plugin(sessionId, { auth })` |
+| `./bedrock-agents` | Amazon Bedrock Agents (`InvokeAgent`) | `invoke(text, { sessionId, auth })` |
+| `./azure` | Azure AI Foundry Agent Service (Responses API) | `respond(input, { conversationId, agentName, auth })` |
+| `./claude-managed-agents` | Claude Managed Agents | `answerToolUse`, `ingestSession`, `handleWebhook` |
+| `./codex` | OpenAI Codex SDK and `codex exec --json` | `run(thread, prompt, { auth })` |
+| `./agentforce` | Salesforce Agent API | `openSession({ auth })`, `sendMessage` |
+| `./elevenlabs` | ElevenLabs Agents | `handleWebhook(body, signature, secret, { auth })` |
+
+Each framework is an optional peer dependency: install only the ones you use.
 
 Where JavaScript frameworks differ, the adapter adapts and the reason is
 recorded in [`parity.json`](parity.json): LangGraph.js runs the graph itself,
