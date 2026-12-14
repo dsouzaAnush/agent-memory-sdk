@@ -5,6 +5,8 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14
+
 ### Fixed — every request retries the same transient failures
 - Beacon reads (`get_context`, `get_context_pack_list`, `get_conversation`,
   `list_conversations`, `list_memory`, `delete_memory`, `get_context_pack`)
