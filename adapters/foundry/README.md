@@ -63,4 +63,5 @@ Rules:
   `release(auth)` is final for that auth object — it drops the sessions bound
   to it, and a user who signs in again passes a new auth. `close()` releases
   everyone.
-- The context-pack catalog is per agent, shared by all users.
+- The context-pack catalog is per agent and per org, shared by the users in
+  each org.

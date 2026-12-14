@@ -813,8 +813,9 @@ async def test_api_key_auth_works_as_a_per_call_auth(beacon) -> None:
 
 
 async def test_context_pack_catalog_is_per_agent() -> None:
-    """One catalog per adapter, shared by every user: whichever session opens
-    fetches it, and every user's turns and tool allowlist read the same one."""
+    """Users on the same org (same server address; here the mocks carry none,
+    so one shared key) share one catalog: whichever session opens fetches it,
+    and every user's turns and tool allowlist read the same one."""
     from unittest.mock import AsyncMock
 
     from .conftest import register_auth
@@ -840,13 +841,13 @@ async def test_context_pack_catalog_is_per_agent() -> None:
 
     ra, rb = req(), req()
     await a._inject_context_pack_list(ra, True, "s-a")
-    # Bob's fetch fails: the agent's catalog is kept, not cleared.
+    # Bob's fetch fails: the org's catalog is kept, not cleared.
     await a._inject_context_pack_list(rb, True, "s-b")
     alice_rc.get_context_pack_list.assert_awaited_once()
     bob_rc.get_context_pack_list.assert_awaited_once()
     assert "Claims" in ra.config.system_instruction
     assert "Claims" in rb.config.system_instruction
-    assert a._pack_catalog.ids == {"Claims"}
+    assert a._org_packs_for(None).catalog.ids == {"Claims"}
 
     with warnings.catch_warnings():
         for w in _ADK_WARNINGS:
@@ -856,9 +857,9 @@ async def test_context_pack_catalog_is_per_agent() -> None:
     bob_claims = await in_turn("s-b", lambda: tool.func(context_pack_id="Claims"))
     assert bob_claims["status"] == "ok"
 
-    # Ending a session leaves the agent's catalog in place.
+    # Ending a session leaves the org's catalog in place.
     await a.end_session("s-a")
-    assert a._pack_catalog.ids == {"Claims"}
+    assert a._org_packs_for(None).catalog.ids == {"Claims"}
     await a.close()
 
 

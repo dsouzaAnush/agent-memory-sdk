@@ -381,6 +381,158 @@ class TestTurnGrouping:
         assert turn[-1].content == "Let me look you up."
 
 
+# ─── Turn boundaries ─────────────────────────────────────────────────────────
+
+def _user(uuid: str, text: str) -> dict:
+    return {"type": "user", "uuid": uuid, "timestamp": "2026-06-08T20:00:00Z",
+            "message": {"role": "user", "content": text}}
+
+
+def _assistant(uuid: str, text: str) -> dict:
+    return {"type": "assistant", "uuid": uuid, "timestamp": "2026-06-08T20:00:01Z",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+
+
+def _append(path, *entries: dict) -> None:
+    with open(path, "a") as f:
+        for e in entries:
+            f.write(json.dumps(e) + "\n")
+
+
+def _user_texts(records) -> list:
+    return [r.content for r in records if r.event_type == "user_message"]
+
+
+class TestTurnBoundaries:
+    """Each Stop reads exactly its own turn, whatever ran before it."""
+
+    def test_interleaved_conversations_do_not_resend(self, mock_clients, tmp_path) -> None:
+        # A -> B -> A on one shared adapter: A's second turn is only A2.
+        adapter = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        a, b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
+        _append(a, _user("A1", "a one"), _assistant("A1r", "ok"))
+        _append(b, _user("B1", "b one"), _assistant("B1r", "ok"))
+
+        assert _user_texts(adapter._extract_turn(str(a), "ses-a", "ok")) == ["a one"]
+        assert _user_texts(adapter._extract_turn(str(b), "ses-b", "ok")) == ["b one"]
+        _append(a, _user("A2", "a two"), _assistant("A2r", "ok"))
+        turn = adapter._extract_turn(str(a), "ses-a", "ok")
+        assert _user_texts(turn) == ["a two"]
+        assert {r.interaction_id for r in turn} == {"turn-ses-a-A2"}
+
+    def test_fresh_adapter_on_resumed_transcript_sends_one_turn(self, mock_clients, tmp_path) -> None:
+        # A new process (pod, restart) resuming a saved transcript.
+        path = tmp_path / "t.jsonl"
+        _append(path, _user("u1", "one"), _assistant("a1", "r1"),
+                _user("u2", "two"), _assistant("a2", "r2"),
+                _user("u3", "three"), _assistant("a3", "r3"))
+        fresh = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        turn = fresh._extract_turn(str(path), "ses-1", "r3")
+        assert _user_texts(turn) == ["three"]
+        assert [r.content for r in turn if r.event_type == "agent_response"] == ["r3"]
+        assert {r.interaction_id for r in turn} == {"turn-ses-1-u3"}
+
+    def test_two_processes_derive_the_same_turn(self, mock_clients, tmp_path) -> None:
+        path = tmp_path / "t.jsonl"
+        _append(path, _user("u1", "one"), _assistant("a1", "r1"),
+                _user("u2", "two"), _assistant("a2", "r2"))
+        pod_a = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        pod_b = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        ta = pod_a._extract_turn(str(path), "ses-1", "r2")
+        tb = pod_b._extract_turn(str(path), "ses-1", "r2")
+        def shape(rs):
+            return [(r.event_type, r.content, r.interaction_id) for r in rs]
+
+        assert shape(ta) == shape(tb)
+
+    def test_concurrent_stops_neither_lose_nor_mix(self, mock_clients, tmp_path) -> None:
+        # Many threads extracting turns from many transcripts at once.
+        from concurrent.futures import ThreadPoolExecutor
+
+        adapter = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        paths = []
+        for n in range(20):
+            p = tmp_path / f"c{n}.jsonl"
+            _append(p, _user(f"c{n}-u1", f"c{n} old"), _assistant(f"c{n}-a1", "r"),
+                    _user(f"c{n}-u2", f"c{n} new"), _assistant(f"c{n}-a2", "r"))
+            paths.append(p)
+
+        def run(n: int):
+            return n, adapter._extract_turn(str(paths[n % 20]), f"ses-{n % 20}", "r")
+
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            results = list(pool.map(run, range(200)))
+        # Each transcript's turn is sent exactly once, whole and unmixed;
+        # repeat reads of the same turn add nothing.
+        sent: dict[int, list] = {}
+        for n, turn in results:
+            if turn:
+                assert n % 20 not in sent
+                sent[n % 20] = _user_texts(turn)
+        assert sent == {c: [f"c{c} new"] for c in range(20)}
+
+    def test_stop_again_in_same_turn_sends_only_new_entries(self, mock_clients, tmp_path) -> None:
+        # A Stop hook returned "block": the model continued and Stop fired again.
+        adapter = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        path = tmp_path / "t.jsonl"
+        tool_use = {"type": "assistant", "uuid": "a2", "timestamp": "2026-06-08T20:00:02Z",
+                    "message": {"role": "assistant", "content": [
+                        {"type": "tool_use", "id": "t1", "name": "lookup", "input": {}}]}}
+        tool_result = {"type": "user", "uuid": "u2", "timestamp": "2026-06-08T20:00:03Z",
+                       "message": {"role": "user", "content": [
+                           {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}}
+        _append(path, _user("u1", "hi"), tool_use)
+
+        first = adapter._extract_turn(str(path), "ses-1", "Checking.")
+        assert [r.event_type for r in first] == ["user_message", "tool_call", "agent_response"]
+
+        _append(path, tool_result, _assistant("a3", "Done."))
+        second = adapter._extract_turn(str(path), "ses-1", "Done.")
+        assert [r.event_type for r in second] == ["tool_result", "agent_response"]
+        # The tool name still resolves from the earlier, already-sent entry.
+        assert second[0].variable["Name"] == "lookup"
+        assert {r.interaction_id for r in first + second} == {"turn-ses-1-u1"}
+
+    def test_stop_again_with_nothing_new_sends_nothing(self, mock_clients, tmp_path) -> None:
+        adapter = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        path = tmp_path / "t.jsonl"
+        _append(path, _user("u1", "hi"), _assistant("a1", "Hello."))
+        assert adapter._extract_turn(str(path), "ses-1", "Hello.")
+        assert adapter._extract_turn(str(path), "ses-1", "Hello.") == []
+
+    def test_text_nobody_typed(self, mock_clients, tmp_path) -> None:
+        # Inside a turn: a CLI insert and a compaction summary are skipped; a
+        # subagent's prompt and reply reach Beacon as agent Traces. Only the
+        # typed prompt is the user speaking; the reply comes from the Stop hook.
+        adapter = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        path = tmp_path / "t.jsonl"
+        _append(path, _user("u1", "find my orders"),
+                {**_user("m1", "<cli insert>"), "isMeta": True},
+                {**_user("s1", "subagent: search orders"), "isSidechain": True},
+                {**_assistant("s2", "found 3 orders"), "isSidechain": True},
+                {**_user("c1", "summary of the conversation"), "isCompactSummary": True},
+                _assistant("a1", "You have 3 orders."))
+        turn = adapter._extract_turn(str(path), "ses-1", "You have 3 orders.", owner_id="alice")
+        assert [(r.event_type, r.participant_id) for r in turn] == [
+            ("user_message", "alice"),
+            ("agent_reasoning", "agent-support"),
+            ("agent_reasoning", "agent-support"),
+            ("agent_response", "agent-support"),
+        ]
+        assert [r.variable["OutputValueText"] for r in turn[1:3]] == [
+            "subagent: search orders", "found 3 orders",
+        ]
+
+    def test_next_turn_after_continuation_starts_fresh(self, mock_clients, tmp_path) -> None:
+        adapter = ClaudeAdapter(agent_id="agent-support", use_async=False)
+        path = tmp_path / "t.jsonl"
+        _append(path, _user("u1", "hi"), _assistant("a1", "Hello."))
+        adapter._extract_turn(str(path), "ses-1", "Hello.")
+        _append(path, _user("u2", "again"), _assistant("a2", "Hello."))
+        turn = adapter._extract_turn(str(path), "ses-1", "Hello.")
+        assert [r.event_type for r in turn] == ["user_message", "agent_response"]
+
+
 # ─── Beacon Wire Format ──────────────────────────────────────────────────────
 
 class TestBeaconWireFormat:

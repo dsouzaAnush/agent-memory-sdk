@@ -16,7 +16,7 @@ from urllib.parse import quote
 import httpx
 
 from .auth import ContextAuth
-from .client import IngestionError, _json_or_empty, _sanitize_header
+from .client import _json_or_empty, _sanitize_header, _status_error
 from .models import to_ace_timestamp
 
 logger = logging.getLogger(__name__)
@@ -280,7 +280,7 @@ class AsyncIngestionClient:
                 headers=self._headers(owner_id, agent_id),
             )
         if resp.status_code >= 400:
-            raise IngestionError(resp.status_code, resp.text)
+            raise _status_error(resp)
         return _json_or_empty(
             resp.status_code, resp.text, resp.json, resp.headers.get("content-type", "")
         )

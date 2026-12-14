@@ -18,6 +18,7 @@ from __future__ import annotations
 import importlib
 import json as _json
 import sys
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -103,7 +104,10 @@ class _Harness:
         # A TTL is set so load_catalog can force a refresh past conversation-open.
         self.real = _make_adapter(context_mode="manual", context_pack_catalog_ttl_s=900.0)
         self.adapter = self.real
-        self.catalog = self.real._pack_catalog
+        self.catalog = self.real._catalog_for(None)
+        # Tests set pack ids directly: stand in for a catalog already fetched,
+        # so the tool doesn't load one of its own.
+        self.catalog.fetched_at = time.monotonic()
         hooks = self.real.hooks(self.conversation_id, self.owner_id, auth=AUTH)
         self._on_prompt = hooks["UserPromptSubmit"][0].hooks[0]
 
@@ -111,13 +115,14 @@ class _Harness:
         self.retrieval.get_context_pack = AsyncMock(return_value=return_value, side_effect=raises)
 
     def pack_versions(self) -> dict[str, int]:
-        return self.real._pack_catalog.pack_versions
+        return self.real._catalog_for(None).pack_versions
 
     def catalog_block(self) -> str:
-        return self.real._pack_catalog.pack_list
+        return self.real._catalog_for(None).pack_list
 
     def make_tool(self, pack_ids):
         self.catalog.pack_ids = set(pack_ids)
+        self.catalog.loaded = True   # a catalog with known ids has loaded
         return self.real.make_get_context_pack_tool(self.conversation_id, self.owner_id, auth=AUTH)
 
     async def invoke(self, tool, **args) -> dict:

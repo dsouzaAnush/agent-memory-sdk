@@ -5,6 +5,160 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed — every request retries the same transient failures
+- Beacon reads (`get_context`, `get_context_pack_list`, `get_conversation`,
+  `list_conversations`, `list_memory`, `delete_memory`, `get_context_pack`)
+  now retry a request that timed out or whose connection was refused or
+  dropped. They used to retry only 408/429/5xx responses, so a read that hung
+  failed after one attempt. A context-pack read still doesn't retry a read
+  timeout: each of its attempts can take 60 seconds, including a timeout
+  while reading the response body.
+- A connection the server dropped (a stale kept-alive connection) is retried
+  on every request, ingestion and token exchange included.
+- `SessionManager` retries creating the conversation, session and
+  participants, as `AsyncSessionManager` does. A transient failure there used
+  to fail the batch at once.
+- Ingestion and token-exchange retries wait for a response's `Retry-After`,
+  as Beacon reads already did. `IngestionError` has a new `retry_after`
+  attribute (seconds, or `None`).
+- When `SessionManager.ingest` splits a large batch across requests and one
+  fails, the error it raises has a new `records_sent` attribute: how many of
+  the records, from the start, Beacon already accepted.
+
+### Fixed — Claude adapter catch-up after a failed send
+- A Stop that sends a batch too large for one request, where part was
+  accepted before a request failed, no longer has the next Stop send that
+  part again.
+- A failed send is caught up even when another Stop on the same transcript
+  ran while it was sending. The next Stop used to skip it, so its entries
+  were never sent. Entries the other Stop sent meanwhile may be sent again.
+- A tool result whose call was sent before the failed send keeps the tool's
+  name when it is caught up. It used to go out with an empty name, so a
+  `record_filter` that matches on the name could drop it.
+- Checking whether a user message is only slash-command tags no longer slows
+  down sharply on text with many tags (a message of about 700 characters
+  could block the hook for seconds).
+
+### Fixed — Claude adapter sends each turn exactly once
+- The Stop hook no longer sends earlier turns again. It used to keep one read
+  position for every conversation, so a turn that followed another
+  conversation's turn, or the first turn a new process handled for a resumed
+  conversation, re-read the transcript from the start. Re-sent entries were
+  written to Beacon again, all grouped under the oldest turn's
+  `interaction_id`.
+- Stop hooks running at the same time on different threads no longer drop or
+  mix entries.
+- Each turn is now read from the transcript's own content (the last user
+  prompt and everything after it), so the adapter works when one process
+  serves many conversations and when consecutive turns run in different
+  processes. If a Stop hook returns `"block"` and Stop fires again in the same
+  turn, only what came after is sent.
+- Text the user didn't type is no longer sent as the user speaking. Text the
+  CLI inserts (skill instructions, system reminders, image placeholders) and
+  compaction summaries are no longer sent: they aren't conversation, and a
+  summary only repeats turns already sent. A subagent's prompts are now
+  `agent_reasoning` Traces from the agent, and its replies, which were
+  dropped, are kept as `agent_reasoning` Traces too.
+
+### Fixed — Claude adapter review fixes
+- Interrupt notices (`[Request interrupted by user]`), slash-command and
+  local-command output, and hook feedback are no longer sent as user
+  messages or taken as the start of a turn. A notice no longer hides the
+  prompt and tool calls before it, and CLI-written entries between queued
+  prompts no longer drop the earlier prompt.
+- If a turn's send fails, the next Stop in the same process sends it too.
+  This doesn't cover a process restart, or a failure during async
+  background delivery after `ingest()` has returned.
+- Stop hooks for one conversation running at the same time can no longer
+  move its progress backwards or send entries twice.
+- A reply with the same text as the previous one is sent when the model
+  produced it anew (after a blocked Stop).
+- A context-pack catalog is attached again when a different catalog has
+  replaced it in the conversation since.
+- `record_filter` is skipped only for the SDK tools on the server this
+  adapter built; a same-named tool on another MCP server is filtered.
+- A `record_filter` error raises from `push()` and `ingest()` (nothing is
+  sent); hooks still log it and drop the batch.
+- `get_context_pack` answers `not_ready` while the catalog hasn't loaded,
+  instead of `invalid_pack`.
+
+### Fixed — Claude adapter across processes and slow reads
+- A conversation whose turns run in different processes (pods behind a load
+  balancer, or a resumed transcript) is no longer treated as new on each
+  process. The UserPromptSubmit hook reads the transcript: memory context is
+  seeded only on the conversation's real first turn, and the context-pack
+  instruction and catalog aren't attached again when the transcript already
+  has them.
+- An empty catalog placeholder is no longer attached when no catalog fetch has
+  succeeded; it told the model there were no packs.
+- In async mode, the UserPromptSubmit hook spends at most 5 seconds on Beacon
+  reads; a read that doesn't answer in time is skipped for the turn and
+  logged. The turn that seeds memory context waits up to 50 seconds, so its
+  read gets every retry (four 10-second attempts with backoff). A first-turn
+  memory read that times out is tried again on the next turn. After the context-pack instruction read times out, the bundled (or
+  already pinned) instruction is used for 10 seconds without asking the
+  server again. The hook's Claude Agent SDK timeout is 60 seconds.
+- The `get_context_pack` tool loads the catalog itself when no hook has, so
+  it works without `hooks()`.
+- In async mode, the UserPromptSubmit hook's reads (memory context, pack
+  catalog, context-pack instruction) run in parallel, so the wait before the
+  first token is the slowest read rather than their sum. Until a catalog has
+  loaded, the instruction is fetched alongside it, so an agent with no packs
+  makes one extra instruction read per process.
+- The context-pack catalog is kept per org. It was one copy for the whole
+  adapter, so when one adapter served users from several orgs, a user could
+  be shown another org's packs, and `get_context_pack` could answer
+  `invalid_pack` for one of their own.
+
+### Fixed — ADK, Foundry, LangGraph and OpenAI keep the pack catalog per org
+- Same fix as the Claude adapter: the context-pack catalog and the
+  context-pack instruction are kept per org. They were one copy for the whole
+  adapter, so when one adapter served users from several orgs, a user could
+  be shown another org's packs, and `get_context_pack` could answer
+  `invalid_pack` for one of their own.
+- The reads before each turn (memory context, pack catalog, context-pack
+  instruction) run in parallel, so the wait before the first token is the
+  slowest read rather than their sum. Until an org's catalog has loaded, the
+  instruction is fetched alongside it, so an agent with no packs makes an
+  extra instruction read for each session that opens before the org's
+  catalog first loads. A read that fails still fails the turn as before, once
+  the other reads finish.
+- A pack tool called with no connection for the session answers
+  `not_ready` again, instead of `invalid_pack`.
+- An org whose catalog hasn't loaded (it failed, or was dropped from the
+  cache) fetches it again on a later turn instead of showing no packs.
+
+### Added — Claude adapter `record_filter`
+- `ClaudeAdapter(record_filter=...)` is called with every batch of records
+  before it is sent (the Stop hook, `push`, `ingest`) and returns the records
+  to send, for redaction. If it raises or returns something other than a list
+  of `Record`, none of the records it was given are sent.
+- Calls to and results from the SDK's own tools (`recall_customer_context`,
+  `get_context_pack`) skip the filter and are always sent in their place in the
+  turn, so a filter written for the app's tools can't drop them.
+- The result of the Claude SDK's internal `ToolSearch` tool is no longer sent.
+  Its call was already skipped; the result went out with an empty tool name.
+  Both skips are logged at debug level.
+
+### Docs — the Claude adapter's one-owner check is per process
+- The README says the session-owner check is kept in memory, so it doesn't
+  hold across processes.
+- The docs say that multi-process apps should continue each conversation with
+  `resume`, that nothing deduplicates entries, and that pods should call
+  `close()` on SIGTERM.
+
+### Fixed — Claude adapter memory on long-lived processes
+- The record of which sessions have had their first turn keeps the 10,000 most
+  recent sessions instead of growing until `end_session`. A session that drops
+  out is checked against its transcript, so its memory context isn't seeded
+  again.
+
+### Fixed — ADK adapter no longer re-sends an earlier prompt
+- A turn whose newest user content is a tool response (for example, resuming
+  after a long-running tool) no longer sends the previous turn's prompt again
+  as a `user_message`. Only the newest user content is read; if it has no
+  text, the turn has no user message.
+
 ## [0.10.0] - 2026-12-11
 
 ### Docs — check the installed version

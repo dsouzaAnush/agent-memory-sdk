@@ -107,6 +107,7 @@ import math
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -114,7 +115,7 @@ import httpx
 import requests
 
 from . import _retry
-from .client import IngestionError, _json_or_raise, _sanitize_header
+from .client import IngestionError, _json_or_raise, _parse_retry_after, _sanitize_header
 
 if TYPE_CHECKING:
     from .auth import ContextAuth
@@ -675,6 +676,9 @@ class RetrievalClient:
             headers=self._context_headers(agent_id),
             json=body,
             timeout=timeout,
+            # A deep read: a retry after a read timeout would wait the whole
+            # (long) pack timeout again. Other transient failures are retried.
+            retry_read_timeout=False,
         )
 
     def get_context_pack_list(
@@ -929,6 +933,32 @@ class RetrievalClient:
 
     # ── Internal ──────────────────────────────────────────────────────────────
 
+    def _try_send(
+        self,
+        attempt: int,
+        what: str,
+        send: Callable[[], requests.Response],
+        *,
+        retry_read_timeout: bool = True,
+    ) -> requests.Response | None:
+        """One attempt: the response, or ``None`` after sleeping when the
+        request failed transiently (timeout, refused or dropped connection)
+        and a retry is left. Otherwise the error propagates."""
+        try:
+            return send()
+        except Exception as exc:
+            if not _retry.is_retryable(exc) or attempt >= _retry._MAX_RETRIES or (
+                not retry_read_timeout and _retry.is_read_timeout(exc)
+            ):
+                raise
+            delay = _retry.backoff(attempt)
+            logger.warning(
+                "%s transport error (%s); retry %d/%d in %.2fs",
+                what, exc, attempt + 1, _retry._MAX_RETRIES, delay,
+            )
+            time.sleep(delay)
+            return None
+
     def _get(
         self,
         path: str,
@@ -942,22 +972,27 @@ class RetrievalClient:
         # single transient 500 from the Context Service surfaced as "no context"
         # (a blank, non-personalised greeting). 401 still triggers one in-loop
         # re-auth (not counted as a retry attempt); non-retryable 4xx raise at once.
+        what = f"context read {path}"
         for attempt in range(_retry._MAX_RETRIES + 1):
-            resp = self._session.get(
+            resp = self._try_send(attempt, what, lambda headers=headers: self._session.get(
                 self.base_url + path,
                 params=params,
                 headers=headers,
                 timeout=self.timeout,
-            )
+            ))
+            if resp is None:
+                continue
             if resp.status_code == 401 and self._auth is not None:
                 self._refresh_token_if_stale(headers.get("Authorization", ""))
                 headers = {**headers, "Authorization": f"Bearer {self.api_key}"}
-                resp = self._session.get(
+                resp = self._try_send(attempt, what, lambda headers=headers: self._session.get(
                     self.base_url + path,
                     params=params,
                     headers=headers,
                     timeout=self.timeout,
-                )
+                ))
+                if resp is None:
+                    continue
             if resp.ok:
                 return _json_or_raise(
                     resp.status_code, resp.text, resp.json,
@@ -984,35 +1019,43 @@ class RetrievalClient:
         params: dict[str, str] | None = None,
         json: dict[str, Any] | None = None,
         timeout: float | None = None,
+        retry_read_timeout: bool = True,
     ) -> dict[str, Any]:
         """Method-generic sibling of :meth:`_get` (any verb, optional JSON body).
 
         Same transient-retry + single 401 re-auth policy as ``_get``. ``timeout``
         overrides the client's default for this one call (the pack POST needs a
         longer budget than the fast read); ``None`` uses ``self.timeout``.
+        ``retry_read_timeout=False``: a request that times out waiting for the
+        answer is not retried (other transient failures still are).
         """
         eff_timeout = timeout if timeout is not None else self.timeout
         error: IngestionError | None = None
+        what = f"context {method} {path}"
         for attempt in range(_retry._MAX_RETRIES + 1):
-            resp = self._session.request(
+            resp = self._try_send(attempt, what, lambda headers=headers: self._session.request(
                 method,
                 self.base_url + path,
                 params=params,
                 headers=headers,
                 json=json,
                 timeout=eff_timeout,
-            )
+            ), retry_read_timeout=retry_read_timeout)
+            if resp is None:
+                continue
             if resp.status_code == 401 and self._auth is not None:
                 self._refresh_token_if_stale(headers.get("Authorization", ""))
                 headers = {**headers, "Authorization": f"Bearer {self.api_key}"}
-                resp = self._session.request(
+                resp = self._try_send(attempt, what, lambda headers=headers: self._session.request(
                     method,
                     self.base_url + path,
                     params=params,
                     headers=headers,
                     json=json,
                     timeout=eff_timeout,
-                )
+                ), retry_read_timeout=retry_read_timeout)
+                if resp is None:
+                    continue
             if resp.ok:
                 return _json_or_raise(
                     resp.status_code, resp.text, resp.json,
@@ -1197,11 +1240,7 @@ class AsyncRetrievalClient:
                     self.base_url + path, headers=headers, timeout=self.timeout,
                 )
             except Exception as exc:  # noqa: BLE001 — transport failure path
-                # httpx.ReadError / RemoteProtocolError (keep-alive resets) are
-                # not OSErrors, unlike their requests twins; this GET is
-                # idempotent, so retry every transport error like the sync path.
-                retryable = _retry.is_retryable(exc) or isinstance(exc, httpx.TransportError)
-                if retryable and attempt < _retry._MAX_RETRIES:
+                if _retry.is_retryable(exc) and attempt < _retry._MAX_RETRIES:
                     delay = _retry.backoff(attempt)
                     logger.warning(
                         "system prompt %s transport error (%s); retry %d/%d in %.2fs",
@@ -1480,6 +1519,9 @@ class AsyncRetrievalClient:
             headers=self._context_headers(agent_id),
             json=body,
             timeout=timeout,
+            # A deep read: a retry after a read timeout would wait the whole
+            # (long) pack timeout again. Other transient failures are retried.
+            retry_read_timeout=False,
         )
 
     # ── Headers ───────────────────────────────────────────────────────────────
@@ -1509,6 +1551,30 @@ class AsyncRetrievalClient:
 
     # ── Internal ──────────────────────────────────────────────────────────────
 
+    async def _try_send(
+        self,
+        attempt: int,
+        what: str,
+        send: Callable[[], Any],
+        *,
+        retry_read_timeout: bool = True,
+    ) -> httpx.Response | None:
+        """Async twin of :meth:`RetrievalClient._try_send`."""
+        try:
+            return await send()
+        except Exception as exc:
+            if not _retry.is_retryable(exc) or attempt >= _retry._MAX_RETRIES or (
+                not retry_read_timeout and _retry.is_read_timeout(exc)
+            ):
+                raise
+            delay = _retry.backoff(attempt)
+            logger.warning(
+                "%s transport error (%s); retry %d/%d in %.2fs",
+                what, exc, attempt + 1, _retry._MAX_RETRIES, delay,
+            )
+            await asyncio.sleep(delay)
+            return None
+
     async def _get(
         self,
         path: str,
@@ -1523,22 +1589,27 @@ class AsyncRetrievalClient:
         # from the Context Service surfaced as "no context" (a blank, non-
         # personalised greeting). 401 still triggers one in-loop re-auth (not
         # counted as a retry attempt); non-retryable 4xx raise at once.
+        what = f"context read {path}"
         for attempt in range(_retry._MAX_RETRIES + 1):
-            resp = await self._client.get(
+            resp = await self._try_send(attempt, what, lambda headers=headers: self._client.get(
                 self.base_url + path,
                 params=params,
                 headers=headers,
                 timeout=self.timeout,
-            )
+            ))
+            if resp is None:
+                continue
             if resp.status_code == 401 and self._auth is not None:
                 await self._refresh_token_if_stale(headers.get("Authorization", ""))
                 headers = {**headers, "Authorization": f"Bearer {self.api_key}"}
-                resp = await self._client.get(
+                resp = await self._try_send(attempt, what, lambda headers=headers: self._client.get(
                     self.base_url + path,
                     params=params,
                     headers=headers,
                     timeout=self.timeout,
-                )
+                ))
+                if resp is None:
+                    continue
             if resp.status_code < 400:
                 return _json_or_raise(
                     resp.status_code, resp.text, resp.json,
@@ -1565,6 +1636,7 @@ class AsyncRetrievalClient:
         params: dict[str, str] | None = None,
         json: dict[str, Any] | None = None,
         timeout: float | None = None,
+        retry_read_timeout: bool = True,
     ) -> dict[str, Any]:
         """Method-generic sibling of :meth:`_get` for the memory + pack endpoints.
 
@@ -1574,29 +1646,36 @@ class AsyncRetrievalClient:
         overrides the client's default for this one call (the pack POST needs a
         longer budget than the fast read); ``None`` uses ``self.timeout``. 401
         re-auth is not counted as a retry attempt; non-retryable 4xx raise at once.
+        ``retry_read_timeout=False``: a request that times out waiting for the
+        answer is not retried (other transient failures still are).
         """
         eff_timeout = timeout if timeout is not None else self.timeout
         error: IngestionError | None = None
+        what = f"context {method} {path}"
         for attempt in range(_retry._MAX_RETRIES + 1):
-            resp = await self._client.request(
+            resp = await self._try_send(attempt, what, lambda headers=headers: self._client.request(
                 method,
                 self.base_url + path,
                 params=params,
                 headers=headers,
                 json=json,
                 timeout=eff_timeout,
-            )
+            ), retry_read_timeout=retry_read_timeout)
+            if resp is None:
+                continue
             if resp.status_code == 401 and self._auth is not None:
                 await self._refresh_token_if_stale(headers.get("Authorization", ""))
                 headers = {**headers, "Authorization": f"Bearer {self.api_key}"}
-                resp = await self._client.request(
+                resp = await self._try_send(attempt, what, lambda headers=headers: self._client.request(
                     method,
                     self.base_url + path,
                     params=params,
                     headers=headers,
                     json=json,
                     timeout=eff_timeout,
-                )
+                ), retry_read_timeout=retry_read_timeout)
+                if resp is None:
+                    continue
             if resp.status_code < 400:
                 return _json_or_raise(
                     resp.status_code, resp.text, resp.json,
@@ -1682,22 +1761,6 @@ SYSTEM_PROMPT_TYPE_CONTEXT_PACK = "context_pack_instruction"
 # 403, 429, 5xx, HTML-200, 204/empty-200) is either transient or an auth race
 # we re-try.
 _CACHEABLE_MISS_STATUSES = frozenset({404, 410})
-
-
-def _parse_retry_after(value: str | None) -> float | None:
-    """Parse an integer ``Retry-After`` header into non-negative seconds.
-
-    HTTP-date form (RFC 9110) is intentionally not supported — it is
-    very rare in practice and a pathological value would fall through
-    to the normal exponential backoff, which is the right behaviour.
-    """
-    if not value:
-        return None
-    try:
-        secs = int(value.strip())
-    except ValueError:
-        return None
-    return max(secs, 0.0)
 
 
 def _resolve_backoff(attempt: int, headers: Any) -> float:

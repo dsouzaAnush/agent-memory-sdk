@@ -24,7 +24,7 @@ from agentic_context import CONTEXT_PACK_INSTRUCTION, ContextAuth
 from agentic_context._connections import owner_of_request
 from agentic_context_foundry.adapter import FoundryAdapter
 
-from ._auth import api_key_auth, ctx_auth, rc, signed_in
+from ._auth import api_key_auth, conn_of, ctx_auth, rc, signed_in
 from .test_per_user_auth import _Agent, _ProviderAgent, _Stream
 
 ALICE = "005000000000001AAA"
@@ -200,13 +200,13 @@ async def test_catalog_is_per_agent(adapter, beacon) -> None:
     agent = _ProviderAgent([adapter.context_provider()])
     await _run(adapter, "sa", agent, auth=alice)
     await _run(adapter, "sb", agent, auth=bob)
-    assert adapter._pack_catalog.pack_ids == {"AgentPack"}
+    assert adapter._catalog_for(await conn_of(adapter, alice)).pack_ids == {"AgentPack"}
     (await rc(adapter, bob)).get_context_pack = AsyncMock(return_value={"x": 1})
     hit = await adapter.get_context_pack("AgentPack", session_id="sb", auth=bob)
     assert hit["status"] == "ok"
     # release doesn't drop the agent's catalog.
     await adapter.release(alice)
-    assert adapter._pack_catalog.pack_ids == {"AgentPack"}
+    assert adapter._catalog_for(await conn_of(adapter, bob)).pack_ids == {"AgentPack"}
 
 
 async def test_get_context_pack_on_another_owners_session_reads_nothing(adapter, beacon) -> None:

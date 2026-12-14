@@ -210,6 +210,10 @@ class SessionManager:
 
         Creates lifecycle objects (conversation + session) if needed on first
         call, then POSTs entries with automatic retry for transient failures.
+
+        A batch too large for one request is sent in several. If one fails,
+        the error raised has ``records_sent``: how many of ``records``, from
+        the start, Beacon already accepted.
         """
         if self._closed:
             raise RuntimeError(_ERR_SESSION_CLOSED)
@@ -222,11 +226,16 @@ class SessionManager:
         self._session_id = session_id
         entries = self._to_beacon_entries(records, self._owner_id)
         chunks = _chunk_entries(entries)
-        self._ensure_lifecycle()
 
+        delivered = 0  # records in the chunks Beacon accepted
         for chunk in chunks:
             for attempt in range(_retry._MAX_RETRIES + 1):
                 try:
+                    # Inside the attempt, as in the async manager: a transient
+                    # lifecycle failure is retried and reported like one on
+                    # add_entries. Flag-guarded and 409-tolerant, so a no-op
+                    # once the session exists.
+                    self._ensure_lifecycle()
                     self._client.add_entries(
                         self._session_id, self._session_id, chunk,
                         owner_id=self._owner_id, agent_id=self._agent_id,
@@ -234,12 +243,17 @@ class SessionManager:
                     break
                 except Exception as e:
                     if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                        delay = _retry.backoff(attempt)
+                        delay = _retry.retry_delay(attempt, e)
                         self._safe_callback("on_retry", records, e, attempt, delay)
                         time.sleep(delay)
                     else:
                         self._safe_callback("on_error", records, e, attempt + 1)
+                        # A batch too large for one request is split: say
+                        # how many records (from the start) were accepted,
+                        # so a caller resending can skip them.
+                        e.records_sent = delivered  # type: ignore[attr-defined]
                         raise
+            delivered += len(chunk)
 
         self._safe_callback("on_success", records, 202)
 
@@ -898,7 +912,7 @@ class AsyncSessionManager:
                     raise
                 except Exception as e:
                     if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                        delay = _retry.backoff(attempt)
+                        delay = _retry.retry_delay(attempt, e)
                         self._safe_callback("on_retry", records, e, attempt, delay)
                         try:
                             await asyncio.sleep(delay)

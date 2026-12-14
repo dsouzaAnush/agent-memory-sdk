@@ -273,7 +273,7 @@ async def test_pack_tool_built_with_a_released_auth_stays_closed(beacon):
     adapter = user_only()
     a = user_auth(ALICE)
     pack = adapter.make_get_context_pack_tool("sa", auth=a)
-    adapter._pack_catalog.pack_ids = {"x"}
+    adapter._catalog_for(None).pack_ids = {"x"}
     await adapter.start_session("sa", auth=a)
     await adapter.release(a)
     before, exchanges = len(beacon.calls), a.exchanges
@@ -705,14 +705,15 @@ async def _pack_status(adapter, sid, auth, pid) -> str:
 
 
 @needs_sdk
-async def test_the_catalog_is_per_agent_and_fetched_on_the_callers_connection(catalog_beacon):
-    """One catalog per adapter, shared by every user; each fetch still runs on
-    the calling user's own connection, and a failed fetch keeps the last one."""
+async def test_the_catalog_is_per_org_and_fetched_on_the_callers_connection(catalog_beacon):
+    """Users of one org share its catalog; each fetch runs on the calling
+    user's own connection, and a failed fetch keeps the last one."""
     router, packs, _ = catalog_beacon
     packs[ALICE], packs[BOB] = [_pack("SharedPack")], 400
     adapter = user_only()
     a, b = user_auth(ALICE), user_auth(BOB)
     assert "SharedPack" in await _turn(adapter, "sa", a)
+    [catalog] = adapter._all_catalogs()              # same org: one catalog
     assert "SharedPack" in await _turn(adapter, "sb", b)  # Bob's fetch failed: kept
     assert await _pack_status(adapter, "sb", b, "SharedPack") != "invalid_pack"
     pack_calls = [c for c in router.calls if c.request.url.path.endswith("/runtime-context-packs")]

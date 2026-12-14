@@ -77,6 +77,7 @@ same service-account credentials share the JWT login.
 """
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import importlib
 import importlib.util
@@ -88,8 +89,10 @@ import time
 import warnings
 from collections import OrderedDict
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 from uuid import uuid4
+
+import httpx
 
 from agentic_context import (
     CONTEXT_PACK_INSTRUCTION,
@@ -127,7 +130,7 @@ from agentic_context._connections import (
     shared_http_client,
 )
 
-from .parser import TranscriptParser
+from .parser import History, is_cli_entry, is_prompt, read_history, read_turn
 from .transformer import RecordTransformer
 
 logger = logging.getLogger(__name__)
@@ -136,15 +139,76 @@ logger = logging.getLogger(__name__)
 _EMPTY_PACK_LIST = f"{CONTEXT_PACK_LIST_MARKER}\n{{}}"
 
 
+class _RecentSet:
+    """A thread-safe set that keeps only the ``limit`` most recently added keys.
+
+    For per-session bookkeeping on a long-lived process whose app may never
+    call ``end_session``: the oldest key is dropped instead of growing forever.
+    """
+
+    def __init__(self, limit: int) -> None:
+        self._limit = limit
+        self._keys: OrderedDict[str, None] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def add(self, key: str) -> None:
+        with self._lock:
+            self._keys[key] = None
+            self._keys.move_to_end(key)
+            while len(self._keys) > self._limit:
+                self._keys.popitem(last=False)
+
+    def discard(self, key: str) -> None:
+        with self._lock:
+            self._keys.pop(key, None)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._keys.clear()
+
+    def __contains__(self, key: object) -> bool:
+        with self._lock:
+            return key in self._keys
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._keys)
+
+
+@dataclasses.dataclass(frozen=True)
+class _TurnProgress:
+    """What this process last sent for one transcript.
+
+    ``prompt_uuid``: the uuid of the sent turn's prompt; ``last_uuid``: the
+    last entry sent; ``reply``: the reply sent. ``pending``: set when a send
+    failed — the uuid of the last entry sent before it, so the next Stop
+    sends everything after it. ``sent_ids``: with ``pending``, the event ids
+    of records after it that Beacon accepted anyway (part of a batch split
+    across requests), so the next Stop doesn't send them again. ``seq``:
+    the order of the claim that set this progress; ``pending_seq``: of the
+    claim whose failed send set ``pending`` (an earlier one's range starts
+    earlier, so covers a later one's).
+    """
+
+    prompt_uuid: str | None
+    last_uuid: str | None
+    reply: str
+    pending: str | None = None
+    sent_ids: frozenset[str] = frozenset()
+    seq: int = 0
+    pending_seq: int = 0
+
+
 @dataclasses.dataclass(eq=False)
 class _PackCatalog:
-    """The adapter's context-pack state: the catalog the last fetch returned
+    """One org's context-pack state: the catalog the last fetch returned
     (allowed ids, the rendered block, pack versions) and the pinned
     context-pack instruction (per session, with its fetch cooldown).
 
-    Per agent by design: the catalog is the same for every user, so one
-    adapter-wide copy is shared by all of them. Each fetch still runs on the
-    calling user's connection.
+    Per agent and org: the adapter keeps one per org its users connect to
+    (see ``ClaudeAdapter._catalog_for``), because the same agent id can be
+    registered in several orgs with different packs. Within an org it is
+    the same for every user, so their conversations share it.
     """
 
     prompt: SessionPrompt = dataclasses.field(
@@ -159,6 +223,14 @@ class _PackCatalog:
     removed_pack_ids: set[str] = dataclasses.field(default_factory=set)
     # Monotonic time of the last catalog fetch attempt (None = never).
     fetched_at: float | None = None
+    # A fetch has succeeded at least once. Until then pack_list is only the
+    # empty placeholder, which must not be attached: in a conversation that
+    # already carries a real catalog it would tell the model there are none.
+    loaded: bool = False
+    # Monotonic time an instruction read last ran out of the hook's time
+    # (None = never). A cancelled read doesn't start SessionPrompt's own
+    # failure cooldown, so the hook keeps this one.
+    instruction_timeout_at: float | None = None
 
     def is_stale(self, ttl_s: float | None) -> bool:
         """True when a mid-session refetch is due (never when ``ttl_s`` is None)."""
@@ -180,6 +252,7 @@ class _PackCatalog:
         self.pack_ids = pack_ids
         self.pack_list = pack_list
         self.pack_versions = pack_versions
+        self.loaded = True
 
     def forget(self, pack_id: str) -> None:
         """Drop a pack the server reported gone (404/410) from the catalog."""
@@ -228,6 +301,57 @@ def _require_sdk(method: str) -> None:
 # phases). May be sync or async — the adapter awaits it if it returns an
 # awaitable. It must never raise (the adapter swallows exceptions defensively).
 HttpObserver = Callable[[dict], Any]
+
+# Redacts or drops records before they are sent (see ClaudeAdapter's
+# ``record_filter``).
+RecordFilter = Callable[[list[Record]], list[Record]]
+
+
+def _ingest_sync(manager: Any, records: list[Record]) -> None:
+    """``manager.ingest(records)``; if it fails after accepting some of them
+    (a batch split across requests), the error says which: ``sent_event_ids``."""
+    try:
+        manager.ingest(records)
+    except Exception as e:
+        sent = getattr(e, "records_sent", 0)
+        if isinstance(sent, int) and sent > 0:
+            e.sent_event_ids = [r.event_id for r in records[:sent]]  # type: ignore[attr-defined]
+        raise
+
+
+def _noop(sent_ids: Iterable[str] = ()) -> None:
+    return None
+
+
+# _TurnProgress.pending when nothing before the failed send was sent: catch
+# up from the transcript's first entry.
+_FROM_START = "\x00from-start"
+
+
+def _has_catalog_block(text: str) -> bool:
+    """``text`` (one hook attachment) carries a pack catalog block. The
+    instruction quotes the marker mid-line; a block starts a line with it."""
+    return any(line.startswith(CONTEXT_PACK_LIST_MARKER) for line in text.splitlines())
+
+
+def _is_conversation_message(entry: dict) -> bool:
+    """A main-conversation user or assistant entry the CLI didn't write."""
+    return (
+        entry.get("type") in ("user", "assistant")
+        and not entry.get("isSidechain")
+        and not is_cli_entry(entry)
+    )
+
+
+def _is_assistant_message(entry: dict) -> bool:
+    return entry.get("type") == "assistant" and not entry.get("isSidechain")
+
+
+# The SDK's own tools. Their tool_call / tool_result records, on a server this
+# adapter installed, bypass ``record_filter`` and are always sent; the filter
+# only sees the app's records.
+_SDK_TOOL_NAMES = frozenset({"recall_customer_context", "get_context_pack"})
+
 
 _NAME = "ClaudeAdapter"
 
@@ -299,6 +423,17 @@ class ClaudeAdapter:
         context_pack_catalog_ttl_s: Seconds the context-pack catalog is
             reused before a mid-session refetch. ``None`` (default) fetches
             it only when a session opens; ``0`` refetches every turn.
+            The catalog is kept per org.
+        record_filter: Optional ``callable(records) -> records``, called with
+            every batch before it is sent (the Stop hook, :meth:`push` and
+            :meth:`ingest`) — the place to redact or drop records. Records
+            are immutable; return changed copies
+            (``r.model_copy(update={"content": ...})``). Return ``[]`` to
+            send none of them. If it raises or returns anything but a list
+            of ``Record``, none of them are sent (an error is logged). Calls
+            to and results from the SDK's own tools
+            (``recall_customer_context``, ``get_context_pack``) skip the
+            filter and are always sent, in their original position.
     """
 
     capabilities = Capabilities(working=True, persistent=False)
@@ -322,8 +457,14 @@ class ClaudeAdapter:
         # refetch (seconds). None (default) turns the refresh off: the catalog is
         # fetched only when a session opens. 0 refetches every turn.
         context_pack_catalog_ttl_s: float | None = None,
+        # Called with every batch of records before it is sent; returns the
+        # records to send. See the class docstring.
+        record_filter: RecordFilter | None = None,
     ) -> None:
         self.agent_id = agent_id
+        if record_filter is not None and not callable(record_filter):
+            raise TypeError("record_filter must be callable")
+        self._record_filter = record_filter
         # Full-override for Beacon's AiAgentParticipant block; None = this
         # runtime's label (see _resolve_agent_participant_variable).
         self._agent_participant_variable = (
@@ -357,17 +498,23 @@ class ClaudeAdapter:
         # _should_inject_fast_context). A UserPromptSubmit hook is bound to one
         # session_id, so this set is keyed on that id. A session is marked
         # only once its turn resolved a connection, so a failed turn doesn't
-        # use up the seed.
-        self._sessions_opened: set[str] = set()
+        # use up the seed. Bounded like _attached_blocks: a session dropped
+        # from it falls back to the transcript check (_needs_history), which
+        # still sees the earlier reply, so it isn't seeded again.
+        self._sessions_opened = _RecentSet(self._MAX_TRACKED_CONVERSATIONS)
+        # Sessions whose conversation-open memory read ran out of time: the
+        # next turn reads again, so a slow first read doesn't use up the seed.
+        self._seed_retry = _RecentSet(self._MAX_TRACKED_CONVERSATIONS)
         # One session serves one owner: session_id → the owner that first used
         # it. A different owner on a known session raises (check_session_owner).
         self._session_owners: dict[str, str] = {}
         # session_id → owner, in write order (moved to the end on every
         # write): session_id=None calls go to the owner's latest entry.
         self._written: OrderedDict[str, str] = OrderedDict()
-        # Adapter-wide (per agent) context-pack state: catalog + pinned
-        # server-side context_pack_instruction; see _PackCatalog.
-        self._pack_catalog = _PackCatalog()
+        # Context-pack state (catalog + pinned server-side
+        # context_pack_instruction), one per org; see _catalog_for.
+        self._catalogs: OrderedDict[str, _PackCatalog] = OrderedDict()
+        self._catalogs_lock = threading.Lock()
         # Hook additionalContext stays in Claude's history, so the instruction
         # and pack catalog are attached once per Claude conversation (keyed on
         # the hook input's session_id), not every turn. Maps conversation id →
@@ -380,11 +527,20 @@ class ClaudeAdapter:
         # _PackCatalog; the hook refetches at each conversation's open, and on
         # any turn once it is older than context_pack_catalog_ttl_s (when set).
         self._catalog_ttl_s = validate_catalog_ttl(context_pack_catalog_ttl_s)
-        # Claude-specific: transcript parsing. The end-user owner is threaded
-        # per turn via _extract_turn(owner_id=...), so each user's messages are
-        # attributed to them.
-        self._parser = TranscriptParser()
-        self._transformer = RecordTransformer(agent_id, "")
+        # Claude-specific: transcript reading. Each Stop hook reads its turn
+        # from the transcript itself (parser.read_turn), so no read position
+        # is shared between conversations or needs to outlive the process.
+        # The only state is what this process sent last per transcript: a
+        # Stop hook that returns "block" makes the model continue and Stop
+        # fire again, in the same process, so the next Stop sends only what
+        # came after; and a turn whose send failed is caught up by the next
+        # Stop. Maps transcript path → _TurnProgress.
+        self._turn_progress: OrderedDict[str, _TurnProgress] = OrderedDict()
+        self._turn_lock = threading.Lock()
+        self._claim_seq = 0  # orders claims (under _turn_lock)
+        # Names of the MCP servers mcp_server() built: only their tool
+        # records skip record_filter.
+        self._own_servers = _RecentSet(self._MAX_TRACKED_CONVERSATIONS)
 
         # Session managers, keyed (session_id, owner, connection key), in
         # first-use order; kept until end_session() / release() / close().
@@ -587,9 +743,11 @@ class ClaudeAdapter:
         ``_MAX_TRACKED_CONVERSATIONS``.
         """
         self._sessions_opened.discard(session_id)
+        self._seed_retry.discard(session_id)
         self._written.pop(session_id, None)
         self._session_owners.pop(session_id, None)
-        self._pack_catalog.prompt.forget(session_id)
+        for catalog in self._all_catalogs():
+            catalog.prompt.forget(session_id)
         keys = [k for k in self._sessions if k[0] == session_id]
         return [self._sessions.pop(k) for k in keys]
 
@@ -841,12 +999,112 @@ class ClaudeAdapter:
 
     def _turn_records(
         self, session_id: str, input_data: dict, owner: str,
-    ) -> list[Record]:
+    ) -> tuple[list[Record], Callable[[], None]]:
         # Callers check _has_transcript(input_data) first.
-        return self._extract_turn(
+        return self._claim_turn(
             input_data["transcript_path"], session_id,
             input_data.get("last_assistant_message", ""), owner_id=owner,
         )
+
+    async def _send_turn(
+        self, manager: Any, session_id: str, input_data: dict, owner: str,
+        *, strict: bool = False,
+    ) -> None:
+        """Send the unsent part of the transcript; on failure, leave it for
+        the next Stop to send."""
+        records, failed = self._turn_records(session_id, input_data, owner)
+        try:
+            await self._send(manager, records, strict=strict)
+        except BaseException as e:
+            failed(getattr(e, "sent_event_ids", ()))
+            raise
+
+    def _send_turn_sync(
+        self, manager: Any, session_id: str, input_data: dict, owner: str,
+    ) -> None:
+        records, failed = self._turn_records(session_id, input_data, owner)
+        try:
+            self._send_sync(manager, records)
+        except BaseException as e:
+            failed(getattr(e, "sent_event_ids", ()))
+            raise
+
+    def _is_sdk_tool_record(self, record: Record) -> bool:
+        """A call to, or result of, one of this adapter's own tools on a
+        server it installed (see :meth:`mcp_server`): the wire name is
+        ``mcp__<server>__<tool>``."""
+        name = (record.variable or {}).get("Name") or ""
+        if record.event_type not in ("tool_call", "tool_result") \
+                or not name.startswith("mcp__"):
+            return False
+        server, sep, tool = name[len("mcp__"):].rpartition("__")
+        return bool(sep) and tool in _SDK_TOOL_NAMES and server in self._own_servers
+
+    def _filtered(self, records: list[Record], *, strict: bool = False) -> list[Record]:
+        """``records`` after ``record_filter``.
+
+        The SDK's own tool records skip the filter and keep their place in
+        the batch. The filter sees the rest; if it fails, none of those are
+        sent (fails closed: it may be what keeps data out of Beacon) and,
+        when ``strict``, the error is raised.
+        """
+        if self._record_filter is None or not records:
+            return records
+        own = [i for i, r in enumerate(records) if self._is_sdk_tool_record(r)]
+        theirs = [r for r in records if not self._is_sdk_tool_record(r)]
+        kept = self._apply_filter(theirs, strict=strict) if theirs else []
+        if not own:
+            return kept
+        # Put the SDK records back in order. A filtered record keeps the
+        # position of its original (matched on event_id); a record the
+        # filter added follows the record before it.
+        pos = {r.event_id: i for i, r in enumerate(records)}
+        keyed: list[tuple[int, int, Record]] = []
+        last = -1
+        for n, r in enumerate(kept):
+            last = pos.get(r.event_id, last)
+            keyed.append((last, n, r))
+        keyed.extend((i, -1, records[i]) for i in own)
+        return [r for _, _, r in sorted(keyed, key=lambda k: (k[0], k[1]))]
+
+    def _apply_filter(self, records: list[Record], *, strict: bool = False) -> list[Record]:
+        """Run ``record_filter`` on ``records``; ``[]`` if it fails (raises
+        instead when ``strict``)."""
+        try:
+            out = self._record_filter(list(records))
+        except Exception as e:  # noqa: BLE001 — never send an unfiltered batch
+            logger.error(
+                "record_filter raised; not sending %d record(s): %s: %s",
+                len(records), type(e).__name__, e,
+            )
+            if strict:
+                raise
+            return []
+        if not isinstance(out, list) or not all(isinstance(r, Record) for r in out):
+            logger.error(
+                "record_filter must return a list of Record (got %s); not sending %d record(s)",
+                type(out).__name__, len(records),
+            )
+            if strict:
+                raise TypeError(
+                    f"record_filter must return a list of Record, got {type(out).__name__}"
+                )
+            return []
+        return out
+
+    async def _send(self, manager: Any, records: list[Record], *, strict: bool = False) -> None:
+        """Filter ``records`` and hand what's left to the session manager."""
+        records = self._filtered(records, strict=strict)
+        if records:
+            if self._use_async:
+                await manager.ingest(records)
+            else:
+                _ingest_sync(manager, records)
+
+    def _send_sync(self, manager: Any, records: list[Record]) -> None:
+        records = self._filtered(records)
+        if records:
+            _ingest_sync(manager, records)
 
     async def push(
         self,
@@ -877,12 +1135,7 @@ class ClaudeAdapter:
         manager = self._get_or_create_manager(sid, owner, conn)
         self._note_write(sid, owner)
         # Attribute user messages to the owner this call resolved.
-        records = self._turn_records(sid, input_data, owner)
-        if records:
-            if self._use_async:
-                await manager.ingest(records)
-            else:
-                manager.ingest(records)
+        await self._send_turn(manager, sid, input_data, owner, strict=True)
 
     async def ingest(
         self,
@@ -904,10 +1157,7 @@ class ClaudeAdapter:
         sid, owner, conn = await self._resolve(session_id, owner_id, auth)
         manager = self._get_or_create_manager(sid, owner, conn)
         self._note_write(sid, owner)
-        if self._use_async:
-            await manager.ingest(records)
-        else:
-            manager.ingest(records)
+        await self._send(manager, records, strict=True)
 
     # ─── Public API: Context mode ──────────────────────────────────
 
@@ -948,12 +1198,18 @@ class ClaudeAdapter:
 
     def _blocks_to_attach(
         self, input_data: Any, blocks: list[tuple[str, str]],
+        history: History | None = None,
     ) -> list[str]:
         """Return the texts in ``blocks`` this Claude conversation hasn't seen.
 
         ``blocks`` is ``[(name, text), ...]`` in attach order. A block counts
         as seen only once the turn that carried it reached Stop (see
         ``_confirm_attached_blocks``); until then each turn attaches it again.
+        The first time this process sees a conversation, a block whose text
+        is already in the transcript's hook context (``history``, since the
+        last compaction) counts as seen: another process attached it. The
+        catalog counts only if it is in the newest attachment carrying a
+        catalog.
         Without a conversation id in the hook input there is nothing to key
         on, so every block is attached (the pre-dedup behaviour).
         """
@@ -966,6 +1222,19 @@ class ClaudeAdapter:
                 seen = self._attached_blocks[conversation_id] = {}
                 while len(self._attached_blocks) > self._MAX_TRACKED_CONVERSATIONS:
                     self._attached_blocks.popitem(last=False)
+                if history is not None:
+                    # The catalog the model holds is the newest one attached:
+                    # an older copy doesn't count once another replaced it.
+                    newest_catalog = next(
+                        (p for p in history.attached if _has_catalog_block(p)), None,
+                    )
+                    for name, text in blocks:
+                        if name == "catalog":
+                            held = newest_catalog is not None and text in newest_catalog
+                        else:
+                            held = any(text in prior for prior in history.attached)
+                        if held:
+                            seen[name] = (hash(text), True)
             else:
                 self._attached_blocks.move_to_end(conversation_id)
             out = []
@@ -993,6 +1262,162 @@ class ClaudeAdapter:
         if conversation_id:
             with self._attached_lock:
                 self._attached_blocks.pop(conversation_id, None)
+
+    def _needs_history(self, session_id: str, input_data: Any) -> bool:
+        """True when this process hasn't seen the session or the conversation:
+        the transcript is the only record of what it already holds."""
+        if session_id not in self._sessions_opened:
+            return True
+        conversation_id = self._conversation_id(input_data)
+        with self._attached_lock:
+            return bool(conversation_id) and conversation_id not in self._attached_blocks
+
+    @staticmethod
+    def _read_history(input_data: Any) -> History | None:
+        """The hook input's transcript history, or None when there isn't one
+        to read (then only this process's own state counts)."""
+        path = input_data.get("transcript_path") if isinstance(input_data, dict) else None
+        if not path:
+            return None
+        try:
+            return read_history(path)
+        except OSError as e:
+            logger.warning("Could not read transcript history: %s: %s", type(e).__name__, e)
+            return None
+
+    def _open_turn(self, session_id: str, history: History | None) -> bool:
+        """Mark ``session_id`` opened; True if this turn opens it.
+
+        A session opens on its first turn in this process unless the
+        transcript shows the model has already answered (the conversation
+        began elsewhere: a resumed transcript, another pod).
+        """
+        is_open = session_id not in self._sessions_opened
+        self._sessions_opened.add(session_id)
+        return is_open and not (history is not None and history.replied)
+
+    # At most this many orgs' catalogs are kept; the least recently used is
+    # dropped and simply fetched again.
+    _MAX_CATALOGS = 1_000
+
+    def _catalog_for(self, conn: Connection | None) -> _PackCatalog:
+        """The context-pack state for ``conn``'s org (created on first use).
+
+        Keyed on the connection's server address: each org has its own, and
+        the agent id and dataspace are fixed for the adapter.
+        """
+        url = getattr(getattr(conn, "retrieval", None), "base_url", None)
+        key = url if isinstance(url, str) else ""
+        with self._catalogs_lock:
+            catalog = self._catalogs.get(key)
+            if catalog is None:
+                catalog = self._catalogs[key] = _PackCatalog()
+                while len(self._catalogs) > self._MAX_CATALOGS:
+                    self._catalogs.popitem(last=False)
+            else:
+                self._catalogs.move_to_end(key)
+            return catalog
+
+    def _all_catalogs(self) -> list[_PackCatalog]:
+        with self._catalogs_lock:
+            return list(self._catalogs.values())
+
+    # While no catalog has ever loaded, how often a hook or the tool tries
+    # again (a failed or timed-out first fetch leaves nothing to validate
+    # pack ids against).
+    _CATALOG_RETRY_S = 30.0
+
+    def _catalog_missing(self, catalog: _PackCatalog) -> bool:
+        """No catalog has loaded and a retry is due."""
+        return not catalog.loaded and (
+            catalog.fetched_at is None
+            or time.monotonic() - catalog.fetched_at >= self._CATALOG_RETRY_S
+        )
+
+    def _catalog_due(self, catalog: _PackCatalog, is_open: bool) -> bool:
+        """Fetch the catalog: at a session's open, while none has loaded (see
+        ``_CATALOG_RETRY_S``), and once it is older than the TTL (when set)."""
+        return (
+            is_open or self._catalog_missing(catalog)
+            or catalog.is_stale(self._catalog_ttl_s)
+        )
+
+    def _store_catalog(self, catalog: _PackCatalog, fetched: Any, session_id: str) -> None:
+        try:
+            catalog.apply(fetched)
+        except Exception as e:
+            self._log_catalog_failure(e, session_id)
+
+    @staticmethod
+    def _log_catalog_failure(e: BaseException, session_id: str) -> None:
+        logger.warning(
+            "context pack list fetch failed [session=%s]: %s: %s",
+            session_id[:8], type(e).__name__, e,
+        )
+
+    async def _load_catalog(
+        self, conn: Connection, session_id: str, budget: Any = None,
+    ) -> None:
+        """Fetch ``conn``'s org catalog on ``conn`` (async). A failure is
+        logged, and the catalog stays as it was."""
+        catalog = self._catalog_for(conn)
+        catalog.fetched_at = time.monotonic()
+        try:
+            fetch = conn.retrieval.get_context_pack_list(agent_id=self.agent_id)
+            fetched = await (budget(fetch, "context pack list") if budget else fetch)
+        except Exception as e:
+            self._log_catalog_failure(e, session_id)
+            return
+        self._store_catalog(catalog, fetched, session_id)
+
+    def _load_catalog_sync(self, conn: Connection, session_id: str) -> None:
+        catalog = self._catalog_for(conn)
+        catalog.fetched_at = time.monotonic()
+        try:
+            fetched = conn.retrieval.get_context_pack_list(agent_id=self.agent_id)
+        except Exception as e:
+            self._log_catalog_failure(e, session_id)
+            return
+        self._store_catalog(catalog, fetched, session_id)
+
+    # Total time the async UserPromptSubmit hook spends on Beacon reads
+    # (memory context, pack catalog, instruction) before the model sees the
+    # prompt. A read that doesn't fit is skipped for this turn and logged.
+    _HOOK_READ_BUDGET_S = 5.0
+    # The budget on a turn that seeds memory context (in "auto" mode, the
+    # conversation's first turn, or the retry after it timed out): the seed
+    # is what the model greets the user with, so the read gets its full
+    # retry policy — 4 attempts of 10 s plus up to 7 s of backoff, 47 s at
+    # worst. The budget is a backstop above that (a long Retry-After).
+    _HOOK_SEED_READ_BUDGET_S = 50.0
+    # Claude Agent SDK hook timeout for UserPromptSubmit (its default, 60 s).
+    # Above the seed budget, leaving room to connect and read the
+    # transcript; a backstop for sync mode, whose reads the budget can't bound.
+    _HOOK_TIMEOUT_S = 60.0
+
+    def _read_budget(self, seconds: float | None = None) -> Callable[[Any, str], Any]:
+        """Return ``bounded(awaitable, what)``: awaits it within what is left
+        of one budget (``seconds``, default ``_HOOK_READ_BUDGET_S``) shared by
+        every read of this turn, raising ``asyncio.TimeoutError`` when it
+        doesn't fit."""
+        budget = self._HOOK_READ_BUDGET_S if seconds is None else seconds
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + budget
+
+        async def bounded(awaitable: Any, what: str) -> Any:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                if inspect.iscoroutine(awaitable):
+                    awaitable.close()
+                raise asyncio.TimeoutError(f"{what}: hook read budget spent")
+            try:
+                return await asyncio.wait_for(awaitable, remaining)
+            except asyncio.TimeoutError:
+                raise asyncio.TimeoutError(
+                    f"{what}: no answer within the {budget:g}s hook read budget"
+                ) from None
+
+        return bounded
 
     def _should_inject_fast_context(self, session_id: str, *, is_open: bool) -> bool:
         """Decide whether to inject context on this turn.
@@ -1166,7 +1591,7 @@ class ClaudeAdapter:
         The tool is best-effort: it NEVER raises. Beyond ``invalid_pack`` it
         returns ``{"status": "ok", "context": {...}}`` on success, or
         ``{"status": "not_ready", "detail": ...}`` on any failure (endpoint not
-        deployed, sync mode, auth/init failure, timeout) — matching the PREVIEW
+        deployed, sync mode, auth/init failure, timeout, catalog not loaded) — matching the PREVIEW
         contract in :data:`agentic_context.CONTEXT_PACK_INSTRUCTION` so the agent
         degrades instead of failing.
         """
@@ -1284,8 +1709,8 @@ class ClaudeAdapter:
 
             # Resolve this turn's conversation/owner/connection the same way
             # recall_customer_context does; any missing piece → best-effort
-            # not_ready. The pack id is checked against the adapter's
-            # (per-agent) catalog.
+            # not_ready. The pack id is checked against the catalog of this
+            # connection's org.
             try:
                 sid, owner, conn = await adapter._resolve(
                     bound_session, bound_owner, bound_auth,
@@ -1297,7 +1722,12 @@ class ClaudeAdapter:
                 return wrap(not_ready(f"no connection for this turn: {type(e).__name__}"))
             if not sid:
                 return wrap(not_ready("no active conversation for this turn"))
-            catalog = adapter._pack_catalog
+            catalog = adapter._catalog_for(conn)
+            if adapter._catalog_missing(catalog):
+                # No catalog has loaded in this process (the tool is used
+                # without hooks(), or the hook's fetch failed): load it, so
+                # known ids validate.
+                await adapter._load_catalog(conn, sid)
 
             # Enforce CONTEXT_PACK_VERSION_GUIDANCE at the SDK boundary: when the
             # model omits ``context_pack_version``, or echoes one older than the
@@ -1313,6 +1743,10 @@ class ClaudeAdapter:
                     context_pack_id, allowed - catalog.removed_pack_ids,
                 ))
 
+            if context_pack_id not in allowed and not catalog.loaded:
+                # The catalog couldn't load, so the id can't be checked:
+                # a retryable not_ready, not a verdict on the id.
+                return wrap(not_ready("context pack catalog not loaded"))
             if context_pack_id not in allowed:
                 logger.info("[Claude] get_context_pack: invalid pack id %r", context_pack_id)
                 return wrap({
@@ -1427,7 +1861,8 @@ class ClaudeAdapter:
           (enrollments, dependents, handbook passages, etc.) that the recall
           read doesn't surface. Its allowed pack ids are populated at runtime
           from the server-advertised catalog (fetched by the UserPromptSubmit
-          hook); calls made before the catalog arrives return ``invalid_pack``.
+          hook, or by the tool itself when no hook has); while the catalog
+          can't load, calls return ``not_ready``.
 
         Kept separate from :meth:`mcp_server` so integrators can compose their
         own MCP server alongside their tools if they prefer. ``auth=``
@@ -1459,10 +1894,13 @@ class ClaudeAdapter:
 
         The exposed tool name on the wire is ``mcp__<name>__recall_customer_context``
         (default ``name="context"``). ``auth=`` (required) binds the tools to
-        one end user (see :meth:`make_context_retrieval_tool`).
+        one end user (see :meth:`make_context_retrieval_tool`). Use ``name`` as
+        the ``mcp_servers`` key too: the tools' records skip ``record_filter``
+        only under a server name this method built.
         """
         _require_sdk("mcp_server")
         from claude_agent_sdk import create_sdk_mcp_server
+        self._own_servers.add(name)
         server = create_sdk_mcp_server(
             name=name,
             version="1.0.0",
@@ -1675,7 +2113,7 @@ class ClaudeAdapter:
             return CONTEXT_PACK_INSTRUCTION
         owner = known_owner(auth)
         self._claim(session_id, owner)
-        return await self._pack_catalog.prompt.get(session_id, conn.retrieval)
+        return await self._catalog_for(conn).prompt.get(session_id, conn.retrieval)
 
     # ─── Public API: Hooks ────────────────────────────────────────
 
@@ -1696,7 +2134,10 @@ class ClaudeAdapter:
         - **UserPromptSubmit**: get_context() → inject memory as additionalContext,
           plus the context-pack instruction and pack catalog. Those two are
           attached once per Claude conversation (they stay in its history) and
-          again only if their text changes or after a compaction.
+          again only if their text changes or after a compaction. A process
+          new to the conversation reads its transcript to tell, so turns can
+          run in different processes. Async reads share a 5 s budget (50 s
+          on a turn that seeds memory context, enough for its retries).
         - **Stop**: push() → ingest transcript to Beacon (fire-and-forget)
         - **PreCompact**: marks the conversation so the next turn re-attaches
           the instruction and catalog that compaction summarised away.
@@ -1795,7 +2236,7 @@ class ClaudeAdapter:
             blocks: list[tuple[str, str]] = []
             if instruction is not None and not catalog.prompt.present_in(prompt_text, instruction):
                 blocks.append(("instruction", instruction))
-            if catalog.pack_list:
+            if catalog.loaded:
                 blocks.append(("catalog", catalog.pack_list))
             return blocks
 
@@ -1823,8 +2264,16 @@ class ClaudeAdapter:
                 and there only at conversation-open. ``"manual"`` never injects
                 from the adapter.
 
-                Pack catalog is refreshed at every conversation-open, and on
-                any turn once the cached copy is older than
+                The first time this process sees the session or the Claude
+                conversation, the transcript says whether this is really the
+                conversation's first turn and what it already carries. The
+                reads run in parallel and share ``_HOOK_READ_BUDGET_S``
+                (``_HOOK_SEED_READ_BUDGET_S`` on a turn that seeds memory
+                context); one that doesn't fit is skipped.
+
+                Pack catalog (one per org) is refreshed at every
+                conversation-open, the first time this process needs it, and
+                on any turn once the cached copy is older than
                 context_pack_catalog_ttl_s (when set). The
                 context-pack instruction and catalog are attached once per
                 Claude conversation and again only when their text changes or
@@ -1840,41 +2289,117 @@ class ClaudeAdapter:
                         session_id[:8], e,
                     )
                     return {}
+                # What the conversation already holds, when this process
+                # hasn't seen it: from the transcript (read off the loop).
+                history = (
+                    await asyncio.to_thread(self._read_history, input_data)
+                    if self._needs_history(session_id, input_data) else None
+                )
                 # Snapshot conversation-open state, then mark this session opened
                 # so the "auto" cadence seeds context exactly once.
-                is_open = session_id not in self._sessions_opened
-                self._sessions_opened.add(session_id)
-                catalog = self._pack_catalog
+                is_open = self._open_turn(session_id, history)
+                catalog = self._catalog_for(conn)
+                seed = self._should_inject_fast_context(session_id, is_open=is_open) or (
+                    self._context_mode == "auto" and session_id in self._seed_retry
+                )
+                # Started after the transcript read, so only Beacon reads
+                # count against it.
+                bounded = self._read_budget(
+                    self._HOOK_SEED_READ_BUDGET_S if seed else None
+                )
 
-                parts: list[str] = []
-                try:
-                    if self._should_inject_fast_context(session_id, is_open=is_open):
-                        ctx = await manager.get_context()
-                        if ctx:
-                            additional = formatter(ctx)
-                            if additional:
-                                parts.append(additional)
-                except Exception as e:
-                    logger.warning(
-                        "hooks.UserPromptSubmit context fetch failed [session=%s]: %s",
-                        session_id[:8], e,
-                    )
-                if is_open or catalog.is_stale(self._catalog_ttl_s):
-                    catalog.fetched_at = time.monotonic()
+                async def memory_context() -> str | None:
+                    if not seed:
+                        return None
+                    if conn.retrieval is None:
+                        return None
                     try:
-                        catalog.apply(
-                            await conn.retrieval.get_context_pack_list(agent_id=self.agent_id)
+                        # The client, not manager.get_context(): that returns
+                        # None on any error, and a timeout has to be told
+                        # apart from a failure to seed again next turn.
+                        ctx = await bounded(conn.retrieval.get_context(
+                            manager.session_id, manager.owner_id, self.agent_id,
+                            owner_type=conn.owner_type,
+                        ), "memory context")
+                    except (asyncio.TimeoutError, httpx.TimeoutException) as e:
+                        # Too slow for this turn (the budget ran out, or every
+                        # attempt timed out): seed on the next one.
+                        self._seed_retry.add(session_id)
+                        logger.warning(
+                            "hooks.UserPromptSubmit context fetch timed out [session=%s]: %s",
+                            session_id[:8], e,
                         )
+                        return None
+                    except Exception as e:
+                        self._seed_retry.discard(session_id)
+                        logger.warning(
+                            "hooks.UserPromptSubmit context fetch failed [session=%s]: %s",
+                            session_id[:8], e,
+                        )
+                        return None
+                    self._seed_retry.discard(session_id)
+                    try:
+                        return formatter(ctx) if ctx else None
                     except Exception as e:
                         logger.warning(
-                            "hooks.UserPromptSubmit context pack list fetch failed [session=%s]: %s: %s",
-                            session_id[:8], type(e).__name__, e,
+                            "hooks.UserPromptSubmit context fetch failed [session=%s]: %s",
+                            session_id[:8], e,
                         )
-                instruction = (
-                    await catalog.prompt.get(session_id, conn.retrieval)
-                    if wants_instruction(catalog) else None
+                        return None
+
+                async def get_instruction() -> str | None:
+                    timed_out = catalog.instruction_timeout_at
+                    if timed_out is not None and \
+                            time.monotonic() - timed_out < SessionPrompt.FAILURE_COOLDOWN_S:
+                        # A read just ran out of time: don't wait again yet.
+                        # No client: the pinned text, or the bundled one unpinned.
+                        return await catalog.prompt.get(session_id, None)
+                    try:
+                        return await bounded(
+                            catalog.prompt.get(session_id, conn.retrieval),
+                            "context pack instruction",
+                        )
+                    except asyncio.TimeoutError as e:
+                        catalog.instruction_timeout_at = time.monotonic()
+                        logger.warning(
+                            "hooks.UserPromptSubmit instruction timed out [session=%s]: %s",
+                            session_id[:8], e,
+                        )
+                        return None
+                    except Exception as e:
+                        # Not pinned: the next turn fetches it again.
+                        logger.warning(
+                            "hooks.UserPromptSubmit instruction skipped [session=%s]: %s",
+                            session_id[:8], e,
+                        )
+                        return None
+
+                async def no_read() -> None:
+                    return None
+
+                # The three reads run at the same time, so the wait is the
+                # slowest one rather than their sum. The instruction is only
+                # wanted when the catalog lists a pack: it is fetched alongside
+                # the catalog unless the last catalog is known to list none.
+                catalog_due = self._catalog_due(catalog, is_open)
+                fetch_instruction_early = inject_context_pack_instruction and (
+                    bool(catalog.pack_ids) or (catalog_due and not catalog.loaded)
                 )
-                parts.extend(self._blocks_to_attach(input_data, blocks_for(catalog, instruction)))
+                context_text, _, instruction = await asyncio.gather(
+                    memory_context(),
+                    self._load_catalog(conn, session_id, bounded) if catalog_due else no_read(),
+                    get_instruction() if fetch_instruction_early else no_read(),
+                )
+                if not wants_instruction(catalog):
+                    instruction = None
+                elif not fetch_instruction_early:
+                    # The refreshed catalog now lists packs; the last one didn't.
+                    instruction = await get_instruction()
+
+                parts: list[str] = [context_text] if context_text else []
+                parts.extend(self._blocks_to_attach(
+                    input_data, blocks_for(catalog, instruction), history,
+                ))
                 return hook_output(parts)
 
             async def on_stop(input_data, tool_use_id, context):
@@ -1883,9 +2408,7 @@ class ClaudeAdapter:
                 try:
                     if self._has_transcript(input_data):
                         manager, _, owner = await hook_manager(write=True)
-                        records = self._turn_records(session_id, input_data, owner)
-                        if records:
-                            await manager.ingest(records)
+                        await self._send_turn(manager, session_id, input_data, owner)
                 except Exception as e:
                     logger.warning(
                         "hooks.Stop push failed [session=%s]: %s",
@@ -1908,9 +2431,12 @@ class ClaudeAdapter:
                         session_id[:8], e,
                     )
                     return {}
-                is_open = session_id not in self._sessions_opened
-                self._sessions_opened.add(session_id)
-                catalog = self._pack_catalog
+                history = (
+                    self._read_history(input_data)
+                    if self._needs_history(session_id, input_data) else None
+                )
+                is_open = self._open_turn(session_id, history)
+                catalog = self._catalog_for(conn)
 
                 parts: list[str] = []
                 try:
@@ -1925,22 +2451,15 @@ class ClaudeAdapter:
                         "hooks.UserPromptSubmit failed [session=%s]: %s",
                         session_id[:8], e,
                     )
-                if is_open or catalog.is_stale(self._catalog_ttl_s):
-                    catalog.fetched_at = time.monotonic()
-                    try:
-                        catalog.apply(
-                            conn.retrieval.get_context_pack_list(agent_id=self.agent_id)
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            "hooks.UserPromptSubmit context pack list fetch failed [session=%s]: %s: %s",
-                            session_id[:8], type(e).__name__, e,
-                        )
+                if self._catalog_due(catalog, is_open):
+                    self._load_catalog_sync(conn, session_id)
                 instruction = (
                     catalog.prompt.get_sync(session_id, conn.retrieval)
                     if wants_instruction(catalog) else None
                 )
-                parts.extend(self._blocks_to_attach(input_data, blocks_for(catalog, instruction)))
+                parts.extend(self._blocks_to_attach(
+                    input_data, blocks_for(catalog, instruction), history,
+                ))
                 return hook_output(parts)
 
             def on_stop(input_data, tool_use_id, context):
@@ -1949,9 +2468,7 @@ class ClaudeAdapter:
                 try:
                     if self._has_transcript(input_data):
                         manager, _, owner = hook_manager_sync(write=True)
-                        records = self._turn_records(session_id, input_data, owner)
-                        if records:
-                            manager.ingest(records)
+                        self._send_turn_sync(manager, session_id, input_data, owner)
                 except Exception as e:
                     logger.warning(
                         "hooks.Stop push failed [session=%s]: %s",
@@ -1975,10 +2492,14 @@ class ClaudeAdapter:
         for fn in (on_user_prompt_submit, on_stop, on_pre_compact):
             fn._agentic_context_adapter = self  # type: ignore[attr-defined]
 
+        try:
+            prompt_matcher = HookMatcher(
+                matcher=".*", hooks=[on_user_prompt_submit], timeout=self._HOOK_TIMEOUT_S,
+            )
+        except TypeError:  # a claude-agent-sdk without per-matcher timeouts
+            prompt_matcher = HookMatcher(matcher=".*", hooks=[on_user_prompt_submit])
         memory_hooks = {
-            "UserPromptSubmit": [
-                HookMatcher(matcher=".*", hooks=[on_user_prompt_submit]),
-            ],
+            "UserPromptSubmit": [prompt_matcher],
             "Stop": [
                 HookMatcher(matcher=".*", hooks=[on_stop]),
             ],
@@ -2026,7 +2547,8 @@ class ClaudeAdapter:
         Idempotent. Later calls on the adapter raise ``RuntimeError``.
         """
         def prepare() -> None:
-            self._pack_catalog.prompt.clear()
+            for catalog in self._all_catalogs():
+                catalog.prompt.clear()
             with self._attached_lock:
                 self._attached_blocks.clear()
 
@@ -2037,6 +2559,7 @@ class ClaudeAdapter:
             self._session_owners.clear()
             self._written.clear()
             self._sessions_opened.clear()
+            self._seed_retry.clear()
             if self._use_async:
                 await self._close_managers(managers)
             else:
@@ -2047,6 +2570,8 @@ class ClaudeAdapter:
 
     # ─── Internal ─────────────────────────────────────────────────
 
+    _CLAIM_ATTEMPTS = 3
+
     def _extract_turn(
         self,
         transcript_path: str,
@@ -2055,32 +2580,104 @@ class ClaudeAdapter:
         *,
         owner_id: str | None = None,
     ) -> list[Record]:
-        """Extract records for the current turn from transcript.
+        """Extract records for the current turn from transcript (and mark
+        them sent; see :meth:`_claim_turn`)."""
+        return self._claim_turn(
+            transcript_path, session_id, last_assistant_message, owner_id=owner_id,
+        )[0]
+
+    def _claim_turn(
+        self,
+        transcript_path: str,
+        session_id: str,
+        last_assistant_message: str,
+        *,
+        owner_id: str | None = None,
+    ) -> tuple[list[Record], Callable[[Iterable[str]], None]]:
+        """Read the records not yet sent for this transcript and mark them sent.
+
+        Returns ``(records, failed)``: call ``failed(sent_ids)`` when sending
+        them fails, so the next Stop in this process sends them again, except
+        the records (by event id) Beacon accepted before the failure.
+
+        Normally that is the current turn. When Stop fires again in the same
+        turn (a Stop hook returned "block"), only what came after the last
+        send. After a failed send, everything after the last entry sent.
 
         ``owner_id`` is stamped as the participant on user messages, so each
         user's transcript is attributed to the right owner in a shared,
         multi-user adapter (falls back to the adapter default when omitted).
         """
-        entries = self._parser.read_incremental(transcript_path)
-        # One Stop hook = one turn: every record shares one interaction_id.
-        # Derived from the turn's first transcript entry so a re-read is stable.
-        first_uuid = next((e.get("uuid") for e in entries if e.get("uuid")), None)
-        interaction_id = f"turn-{session_id}-{first_uuid or uuid4().hex[:12]}"
-        records = self._transformer.transform(
-            entries, session_id, owner_id=owner_id, interaction_id=interaction_id,
+        for _ in range(self._CLAIM_ATTEMPTS):
+            with self._turn_lock:
+                seen = self._turn_progress.get(transcript_path)
+            if seen and seen.pending:
+                turn = read_turn(
+                    transcript_path, catch_up=True,
+                    after_uuid=None if seen.pending == _FROM_START else seen.pending,
+                )
+            else:
+                turn = read_turn(
+                    transcript_path, after_uuid=seen.last_uuid if seen else None,
+                )
+            entries, emit_from = turn.entries, turn.emit_from
+            ids, prompt_uuid = self._turn_ids(entries, seen)
+            if seen and not seen.pending and not turn.after_found \
+                    and prompt_uuid and seen.prompt_uuid == prompt_uuid:
+                # An older read of a turn already sent further: nothing new.
+                return [], _noop
+            last_uuid = next(
+                (e.get("uuid") for e in reversed(entries) if e.get("uuid")), None,
+            )
+            reply = last_assistant_message
+            reply_sent = bool(
+                reply and seen and seen.prompt_uuid == prompt_uuid
+                and reply == seen.reply
+                and not any(_is_assistant_message(e) for e in entries[emit_from:])
+            )
+            with self._turn_lock:
+                if self._turn_progress.get(transcript_path) is not seen:
+                    continue  # another Stop claimed meanwhile: read again
+                claimed = None
+                if last_uuid:
+                    self._claim_seq += 1
+                    claimed = _TurnProgress(prompt_uuid, last_uuid, reply, seq=self._claim_seq)
+                    self._turn_progress[transcript_path] = claimed
+                    self._turn_progress.move_to_end(transcript_path)
+                    while len(self._turn_progress) > self._MAX_TRACKED_CONVERSATIONS:
+                        self._turn_progress.popitem(last=False)
+            break
+        else:
+            logger.debug("[Claude] Stop for %s: other Stops kept claiming; skipping", transcript_path)
+            return [], _noop
+
+        interaction_ids = [f"turn-{session_id}-{i}" for i in ids]
+        current = interaction_ids[-1] if interaction_ids else f"turn-{session_id}-{uuid4().hex[:12]}"
+        # A transformer per read: its tool-name map only needs these entries.
+        records = RecordTransformer(self.agent_id, "").transform(
+            entries, session_id, owner_id=owner_id,
+            emit_from=emit_from, interaction_ids=interaction_ids,
         )
+        # Records a failed send got accepted anyway: not sent again.
+        skip = seen.sent_ids if seen and seen.pending else frozenset()
+        if skip:
+            records = [r for r in records if r.event_id not in skip]
+        # The current turn's reply comes from the Stop hook input (the
+        # transcript's may be incomplete: flush race). A caught-up turn's
+        # reply only exists in the transcript.
+        records = [
+            r for r in records
+            if not (r.event_type == "agent_response" and r.interaction_id == current)
+        ]
 
-        # Remove agent_response from transcript (may be incomplete due to flush race)
-        records = [r for r in records if r.event_type != "agent_response"]
-
-        # Add agent response from reliable source (Stop hook input_data)
-        if last_assistant_message:
+        if last_assistant_message and not reply_sent:
             # A turn that stopped on a tool call (interrupt, max_turns, denied
             # permission) reports that call's text as its last message: keep
             # it once, as the reply, not also as the reasoning before it.
             last_step = next(
                 (i for i in range(len(records) - 1, -1, -1)
-                 if records[i].event_type == "agent_reasoning"),
+                 if records[i].event_type == "agent_reasoning"
+                 and records[i].interaction_id == current),
                 None,
             )
             if last_step is not None and (records[last_step].variable or {}).get(
@@ -2095,11 +2692,64 @@ class ClaudeAdapter:
                 participant_id=self.agent_id,
                 content=last_assistant_message,
                 category="Message",
-                interaction_id=interaction_id,
+                interaction_id=current,
                 timestamp=datetime.now(timezone.utc),
             ))
 
-        return records
+        if claimed is None:
+            return records, _noop
+        sent_before = next(
+            (e.get("uuid") for e in reversed(entries[:emit_from]) if e.get("uuid")),
+            None,
+        ) or (seen.pending if seen and seen.pending else turn.before_uuid)
+
+        def failed(sent_ids: Iterable[str] = ()) -> None:
+            # Mark the next Stop to catch up from what was sent before.
+            accepted = skip | frozenset(sent_ids)
+            with self._turn_lock:
+                current = self._turn_progress.get(transcript_path)
+                if current is claimed or current is None:
+                    # No Stop claimed since: back to what was sent before.
+                    base = seen or _TurnProgress(None, None, "")
+                elif current.pending and current.pending_seq <= claimed.seq:
+                    return  # an earlier failed send's catch-up covers this one
+                else:
+                    # A later Stop claimed while this one was sending: keep
+                    # its progress, but catch up from here (what it sent
+                    # meanwhile may be sent again; nothing is lost).
+                    base = current
+                    accepted |= current.sent_ids
+                self._turn_progress[transcript_path] = dataclasses.replace(
+                    base, pending=sent_before or _FROM_START,
+                    pending_seq=claimed.seq, sent_ids=accepted,
+                )
+
+        return records, failed
+
+    @staticmethod
+    def _turn_ids(
+        entries: list[dict], seen: _TurnProgress | None,
+    ) -> tuple[list[str], str | None]:
+        """Per entry, the uuid of its turn's first prompt; and the last turn's.
+
+        A turn starts at a prompt whose previous message (CLI entries aside)
+        isn't a prompt. Entries before the first prompt belong to the turn
+        last sent (or, with none, to the first entry's)."""
+        current = (seen.prompt_uuid if seen else None) or next(
+            (e.get("uuid") for e in entries if e.get("uuid")), None,
+        )
+        prompt_uuid = seen.prompt_uuid if seen else None
+        ids: list[str] = []
+        prev_is_prompt = False
+        for entry in entries:
+            if is_prompt(entry):
+                if not prev_is_prompt and entry.get("uuid"):
+                    current = prompt_uuid = entry["uuid"]
+                prev_is_prompt = True
+            elif _is_conversation_message(entry):
+                prev_is_prompt = False
+            ids.append(current or uuid4().hex[:12])
+        return ids, prompt_uuid
 
 
 # ─── Module-level helpers ──────────────────────────────────────────────

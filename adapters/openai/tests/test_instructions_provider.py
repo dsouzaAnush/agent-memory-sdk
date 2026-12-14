@@ -63,7 +63,7 @@ async def test_fetches_on_first_turn_and_appends_block(mock_async_clients) -> No
         session_id="conv-1",
         auth=AUTH,
     )
-    assert adapter._catalog.allowed_ids == set()  # empty until first fire
+    assert adapter._catalog_for(None).allowed_ids == set()  # empty until first fire
 
     out = await provider(run_context=None, agent=None)
 
@@ -75,7 +75,7 @@ async def test_fetches_on_first_turn_and_appends_block(mock_async_clients) -> No
     tail = out.split(CONTEXT_PACK_LIST_MARKER + "\n", 1)[1]
     parsed = json.loads(tail)
     assert set(parsed) == {"PlanRules", "Claims"}
-    assert adapter._catalog.allowed_ids == {"PlanRules", "Claims"}
+    assert adapter._catalog_for(None).allowed_ids == {"PlanRules", "Claims"}
 
     out2 = await provider(run_context=None, agent=None)
     out3 = await provider(run_context=None, agent=None)
@@ -148,7 +148,7 @@ async def test_degraded_catalog_falls_back_to_pinned(
     assert json.loads(tail) == expected_block
     if not expected_block:
         assert out == f"BASE\n\n{CONTEXT_PACK_LIST_MARKER}\n{{}}"
-    assert adapter._catalog.allowed_ids == expected_ids
+    assert adapter._catalog_for(None).allowed_ids == expected_ids
 
 
 @pytest.mark.asyncio
@@ -175,7 +175,7 @@ async def test_fetch_failure_marks_session_opened_no_retry(mock_async_clients) -
     assert fetch.await_count == 1
     assert out1 == out2 == out3
     assert out1 == f"BASE\n\n{CONTEXT_PACK_LIST_MARKER}\n{{}}"
-    assert adapter._catalog.allowed_ids == set()
+    assert adapter._catalog_for(None).allowed_ids == set()
     assert "conv-1" in adapter._catalog_fetched_sessions
 
 
@@ -199,7 +199,7 @@ async def test_push_before_provider_does_not_suppress_catalog_fetch(
 
     rc.get_context_pack_list.assert_awaited_once_with(agent_id="agent-A")
     assert CONTEXT_PACK_LIST_MARKER in out
-    assert adapter._catalog.allowed_ids == {"PlanRules", "Claims"}
+    assert adapter._catalog_for(None).allowed_ids == {"PlanRules", "Claims"}
 
 
 @pytest.mark.asyncio
@@ -327,12 +327,12 @@ async def test_catalog_refetched_mid_session_once_ttl_expires(mock_async_clients
     retrieval.get_context_pack_list.return_value = {"contextPacks": [
         {"contextPackId": "Claims", "description": "d"},
     ]}
-    adapter._catalog.fetched_at -= _TTL
+    adapter._catalog_for(None).fetched_at -= _TTL
     out = await provider(run_context=None, agent=None)
 
     assert retrieval.get_context_pack_list.await_count == 2
     assert '"Claims"' in out and '"PlanRules"' not in out
-    assert adapter._catalog.removed == {"PlanRules"}
+    assert adapter._catalog_for(None).removed == {"PlanRules"}
 
 
 @pytest.mark.asyncio
@@ -348,17 +348,17 @@ async def test_empty_refresh_after_server_catalog_does_not_restore_pinned(mock_a
     ]})
     provider = adapter.instructions_provider(base="BASE", session_id="conv-empty", auth=AUTH)
     await provider(run_context=None, agent=None)
-    assert adapter._catalog.allowed_ids == {"PlanRules"}
+    assert adapter._catalog_for(None).allowed_ids == {"PlanRules"}
 
     retrieval.get_context_pack_list.return_value = {"contextPacks": []}
-    adapter._catalog.fetched_at -= _TTL
+    adapter._catalog_for(None).fetched_at -= _TTL
     out = await provider(run_context=None, agent=None)
 
     assert retrieval.get_context_pack_list.await_count == 2
     assert out.endswith(f"{CONTEXT_PACK_LIST_MARKER}\n{{}}")
-    assert adapter._catalog.allowed_ids == set()
+    assert adapter._catalog_for(None).allowed_ids == set()
     # Claims was pinned but never server-listed, so it was already removed.
-    assert adapter._catalog.removed == {"PlanRules", "Claims"}
+    assert adapter._catalog_for(None).removed == {"PlanRules", "Claims"}
 
 
 async def _server_listed_then_emptied(adapter, retrieval, session_id: str):
@@ -371,9 +371,9 @@ async def _server_listed_then_emptied(adapter, retrieval, session_id: str):
     provider = adapter.instructions_provider(base="BASE", session_id=session_id, auth=AUTH)
     await provider(run_context=None, agent=None)
     retrieval.get_context_pack_list.return_value = {"contextPacks": []}
-    adapter._catalog.fetched_at -= _TTL
+    adapter._catalog_for(None).fetched_at -= _TTL
     await provider(run_context=None, agent=None)
-    assert adapter._catalog.allowed_ids == set()
+    assert adapter._catalog_for(None).allowed_ids == set()
     return provider
 
 
@@ -384,11 +384,11 @@ async def test_fetch_failure_after_empty_refresh_keeps_empty_view(mock_async_cli
     provider = await _server_listed_then_emptied(adapter, retrieval, "conv-fail")
 
     retrieval.get_context_pack_list.side_effect = RuntimeError("503")
-    adapter._catalog.fetched_at -= _TTL
+    adapter._catalog_for(None).fetched_at -= _TTL
     out = await provider(run_context=None, agent=None)
 
     assert retrieval.get_context_pack_list.await_count == 3
-    assert adapter._catalog.allowed_ids == set()
+    assert adapter._catalog_for(None).allowed_ids == set()
     assert out.endswith(f"{CONTEXT_PACK_LIST_MARKER}\n{{}}")
 
 
@@ -400,8 +400,8 @@ async def test_new_pack_tool_after_empty_refresh_does_not_republish_pinned(mock_
 
     adapter.make_get_context_pack_tool(["PlanRules", "Claims"], session_id="conv-b", auth=AUTH)
 
-    assert adapter._catalog.allowed_ids == set()
-    assert adapter._catalog.block == f"{CONTEXT_PACK_LIST_MARKER}\n{{}}"
+    assert adapter._catalog_for(None).allowed_ids == set()
+    assert adapter._catalog_for(None).block == f"{CONTEXT_PACK_LIST_MARKER}\n{{}}"
 
 
 @pytest.mark.asyncio
@@ -414,14 +414,14 @@ async def test_removed_pinned_pack_stays_removed_on_empty_refresh(mock_async_cli
     retrieval.get_context_pack_list = AsyncMock(return_value={"contextPacks": []})
     provider = adapter.instructions_provider(base="BASE", session_id="conv-rm", auth=AUTH)
     await provider(run_context=None, agent=None)
-    assert adapter._catalog.allowed_ids == {"PlanRules", "Claims"}
+    assert adapter._catalog_for(None).allowed_ids == {"PlanRules", "Claims"}
 
-    adapter._forget_pack("Claims")
-    adapter._catalog.fetched_at -= _TTL
+    adapter._forget_pack(adapter._catalog_for(None), "Claims")
+    adapter._catalog_for(None).fetched_at -= _TTL
     out = await provider(run_context=None, agent=None)
 
-    assert adapter._catalog.allowed_ids == {"PlanRules"}
-    assert "Claims" in adapter._catalog.removed
+    assert adapter._catalog_for(None).allowed_ids == {"PlanRules"}
+    assert "Claims" in adapter._catalog_for(None).removed
     assert '"Claims"' not in out
 
 
@@ -437,7 +437,7 @@ async def test_catalog_ttl_opt_out_fetches_only_at_session_open(mock_async_clien
     provider = adapter.instructions_provider(base="BASE", session_id="conv-ttl-off", auth=AUTH)
 
     await provider(run_context=None, agent=None)
-    adapter._catalog.fetched_at -= 10 * _TTL
+    adapter._catalog_for(None).fetched_at -= 10 * _TTL
     await provider(run_context=None, agent=None)
 
     retrieval.get_context_pack_list.assert_awaited_once()

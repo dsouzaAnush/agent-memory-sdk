@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 from agent_framework import AgentSession, Content, Message, SessionContext
 
-from agentic_context_foundry.adapter import FoundryAdapter, _PackCatalog
+from agentic_context_foundry.adapter import FoundryAdapter
 from agentic_context_foundry.transformer import RecordTransformer, stream_tool_args_ready
 
 from ._auth import conn_of, ctx_auth, rc, signed_in
@@ -243,7 +243,7 @@ async def test_pack_list_and_invalid_pack() -> None:
     (await rc(adapter, AUTH)).get_context_pack_list = AsyncMock(return_value=_pack_payload())
     listed = await adapter.get_context_pack_list(auth=AUTH)
     assert listed["contextPacks"][0]["contextPackId"] == "PlanRules"
-    adapter._pack_catalog = _PackCatalog(pack_ids={"PlanRules"})
+    adapter._catalog_for(await conn_of(adapter, AUTH)).pack_ids = {"PlanRules"}
     invalid = await adapter.get_context_pack("Nope", session_id="ses-1", auth=AUTH)
     assert invalid["status"] == "invalid_pack"
     await adapter.close()
@@ -254,13 +254,13 @@ async def test_pack_catalog_refreshes_only_on_session_start() -> None:
     adapter = _adapter()
     (await rc(adapter, AUTH)).get_context_pack_list = AsyncMock(return_value=_pack_payload())
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=True)
-    assert adapter._pack_catalog.pack_ids == {"PlanRules"}
+    assert adapter._catalog_for(await conn_of(adapter, AUTH)).pack_ids == {"PlanRules"}
     (await rc(adapter, AUTH)).get_context_pack_list.assert_awaited_once_with(agent_id="bot")
 
     (await rc(adapter, AUTH)).get_context_pack_list.reset_mock()
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=False)
     (await rc(adapter, AUTH)).get_context_pack_list.assert_not_awaited()
-    assert adapter._pack_catalog.pack_ids == {"PlanRules"}
+    assert adapter._catalog_for(await conn_of(adapter, AUTH)).pack_ids == {"PlanRules"}
     await adapter.close()
 
 
@@ -269,7 +269,7 @@ async def test_pack_catalog_refreshes_mid_session_once_ttl_expires() -> None:
     adapter = _adapter(context_pack_catalog_ttl_s=_TTL)
     (await rc(adapter, AUTH)).get_context_pack_list = AsyncMock(return_value=_pack_payload())
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=True)
-    adapter._catalog_fetched_at -= _TTL
+    adapter._catalog_for(await conn_of(adapter, AUTH)).fetched_at -= _TTL
 
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=False)
 
@@ -282,7 +282,7 @@ async def test_pack_catalog_ttl_opt_out_fetches_only_at_session_open() -> None:
     adapter = _adapter()
     (await rc(adapter, AUTH)).get_context_pack_list = AsyncMock(return_value=_pack_payload())
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=True)
-    adapter._catalog_fetched_at -= 10 * _TTL
+    adapter._catalog_for(await conn_of(adapter, AUTH)).fetched_at -= 10 * _TTL
 
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=False)
 
@@ -300,13 +300,13 @@ async def test_pack_catalog_unchanged_on_api_failure() -> None:
     adapter = _adapter()
     (await rc(adapter, AUTH)).get_context_pack_list = AsyncMock(return_value=_pack_payload())
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=True)
-    assert adapter._pack_catalog.pack_ids == {"PlanRules"}
-    previous_list = adapter._pack_catalog.block
+    assert adapter._catalog_for(await conn_of(adapter, AUTH)).pack_ids == {"PlanRules"}
+    previous_list = adapter._catalog_for(await conn_of(adapter, AUTH)).block
 
     (await rc(adapter, AUTH)).get_context_pack_list = AsyncMock(side_effect=RuntimeError("down"))
     await adapter._maybe_inject_context_pack_list(await conn_of(adapter, AUTH), is_open=True)
-    assert adapter._pack_catalog.pack_ids == {"PlanRules"}
-    assert adapter._pack_catalog.block == previous_list
+    assert adapter._catalog_for(await conn_of(adapter, AUTH)).pack_ids == {"PlanRules"}
+    assert adapter._catalog_for(await conn_of(adapter, AUTH)).block == previous_list
     await adapter.close()
 
 

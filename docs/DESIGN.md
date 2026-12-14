@@ -240,7 +240,7 @@ The core SDK provides **two parallel transport stacks** — sync and async — s
 | **Google ADK** | Async (`AsyncSessionManager` + `AsyncIngestionClient`) | `Runner.run_async()` drives the event loop. Callbacks fire inside it — blocking HTTP stalls the agent. |
 | **Test scripts** | Sync (`SessionManager` + `IngestionClient`) | Blocking is fine for tests. Simple to assert results immediately. |
 
-> **Note:** All production adapters use `AsyncSessionManager` for non-blocking delivery. Retries: 3 retries (4 attempts) with full-jitter exponential backoff, capped at 30 s, on HTTP 408/429/500/502/503/504, `ConnectionError` and `TimeoutError`; other statuses fail after one attempt. The policy lives in `src/agentic_context/_retry.py` and is not configurable.
+> **Note:** All production adapters use `AsyncSessionManager` for non-blocking delivery. Retries: 3 retries (4 attempts) with full-jitter exponential backoff, capped at 30 s, on HTTP 408/429/500/502/503/504 and on any request that got no response (connect or read timeout, refused or dropped connection); a `Retry-After` replaces the backoff; other statuses fail after one attempt. The policy lives in `src/agentic_context/_retry.py` and is not configurable.
 
 The two stacks share:
 - Same lifecycle state machine (`Configured → Lifecycled → Closed`)
@@ -660,7 +660,7 @@ The manager is stateless and dumb. The adapter is smart about timing.
 - **Does not generate ids.** Caller-supplied; defaults documented above.
 - **Does not import any framework.** Stays in core; consumes only `Record`.
 
-> **Note:** Retries: 3 retries (4 attempts) with full-jitter exponential backoff, capped at 30 s, on HTTP 408/429/500/502/503/504, `ConnectionError` and `TimeoutError`; other statuses fail after one attempt. The policy lives in `src/agentic_context/_retry.py` and is not configurable. `AsyncSessionManager.ingest()` schedules delivery with `asyncio.create_task` and returns immediately; `close()` drains pending tasks with a 30 s budget, then cancels the rest.
+> **Note:** Retries: 3 retries (4 attempts) with full-jitter exponential backoff, capped at 30 s, on HTTP 408/429/500/502/503/504 and on any request that got no response (connect or read timeout, refused or dropped connection); a `Retry-After` replaces the backoff; other statuses fail after one attempt. The policy lives in `src/agentic_context/_retry.py` and is not configurable. `AsyncSessionManager.ingest()` schedules delivery with `asyncio.create_task` and returns immediately; `close()` drains pending tasks with a 30 s budget, then cancels the rest.
 
 #### 2.4.6 Async Flow Diagram (Non-Blocking — Production Implementation)
 
@@ -873,7 +873,7 @@ adapters/claude/
 ├── src/agentic_context_claude/
 │   ├── __init__.py           # Exports: ClaudeAdapter (only public symbol), __version__
 │   ├── adapter.py            # ClaudeAdapter — one-instance-many-sessions, lazy lifecycle, hooks()
-│   ├── parser.py             # TranscriptParser (internal)
+│   ├── parser.py             # read_last_turn, read_history (internal)
 │   └── transformer.py        # RecordTransformer (internal)
 └── tests/
     ├── __init__.py
@@ -916,7 +916,7 @@ ClaudeAdapter (one per agent process)        ← Customer's ONLY touchpoint
 ├── .release(auth)                           ← Close one auth's connection (final for that object)
 ├── .close()                                 ← Shutdown: close all sessions + connections
 │
-├── TranscriptParser                         ← Internal (shared): reads JSONL incrementally
+├── read_last_turn                           ← Internal (stateless): reads the transcript's last turn
 ├── RecordTransformer                        ← Internal (shared): entry → Record
 ├── _default_context_formatter               ← Internal: Beacon context → string
 │
@@ -934,7 +934,7 @@ ClaudeAdapter (one per agent process)        ← Customer's ONLY touchpoint
 
 **Dependency direction:** `ClaudeAdapter → SessionManager → Client → Beacon` (one-directional, never backwards).
 
-**What the customer NEVER touches:** SessionManager, IngestionClient, RetrievalClient, TranscriptParser, RecordTransformer. All internal.
+**What the customer NEVER touches:** SessionManager, IngestionClient, RetrievalClient, the transcript parser, RecordTransformer. All internal.
 
 **Why one pool, per-auth clients:** HTTP connection pooling is shared by every user; each auth's clients carry that auth's token and are `attach()`-ed to it, so a refresh reaches them in place. Per-session isolation lives in the `SessionManager` (owner/session binding) and the session → owner check.
 
@@ -1065,23 +1065,37 @@ adapter.agent_id        # the Beacon agent ID (used by the seed module, etc.)
 # adapter.session_id was removed — there is no single session on a shared adapter.
 ```
 
-### 5.7 TranscriptParser
+### 5.7 Transcript parser
 
-**Purpose:** Efficiently read new data from the Claude transcript JSONL file.
+**Purpose:** Read the current turn from the Claude transcript JSONL file.
 
-The Claude Agent SDK writes one JSON line per event to an append-only file. The parser tracks byte offset to read only new lines since the last call — O(new_data) per turn regardless of total transcript size.
+The Claude Agent SDK writes one JSON line per event to an append-only file. The turn boundary comes from the file's content, not from a read position kept between calls: the turn is the last user prompt and every entry after it. A prompt is a main-conversation `user` entry that isn't a tool result, injected text (`isMeta`), a compaction summary (`isCompactSummary`) or a subagent's (`isSidechain`). Prompts with no model output between them are one turn.
+
+Nothing is shared between conversations and nothing has to outlive the process, so interleaved conversations, a new process resuming a saved transcript, and concurrent Stop hooks each read exactly one turn. The file is read backwards in chunks and only as far as the prompt, so the cost tracks the turn's size, not the transcript's.
 
 ```python
-class TranscriptParser:
-    def read_incremental(self, path: str) -> list[dict]:
-        """Read lines added since last call. Resets offset on path change."""
+def read_last_turn(path: str) -> list[dict]:
+    """The transcript's last turn: its prompt and every entry after it."""
 
-    def read_all(self, path: str) -> list[dict]:
-        """Read entire transcript (e.g. for a full re-ingest)."""
+def read_all(path: str) -> list[dict]:
+    """Read the entire transcript (e.g. for a full re-ingest)."""
 
-    def reset(self) -> None:
-        """Reset parser state."""
+def read_history(path: str) -> History:
+    """Whether the model has replied before, and the hook additionalContext
+    since the last compaction (newest first). Missing file = empty."""
 ```
+
+`read_history` serves the UserPromptSubmit hook the first time a process sees a session or a Claude conversation (another pod, a resumed transcript). A transcript with an earlier main-conversation reply, or a compaction, means this is not the conversation's first turn, so `"auto"` mode doesn't seed memory context again. A context-pack instruction or catalog whose exact text is already in a `hook_additional_context` attachment since the last `compact_boundary` counts as attached and isn't repeated. After that first look the process uses its own in-memory record. Only lines containing a few markers are parsed as JSON.
+
+This relies on the hook's `transcript_path` holding the conversation's earlier turns, which is true when each process continues the conversation with `resume=<session_id>` (the SDK loads the same file). An app that rebuilds history itself in a new SDK session gets a near-empty transcript, and the hook falls back to treating the conversation as new: memory is seeded and the instruction and catalog attached again. `read_last_turn` (the Stop hook) doesn't depend on earlier turns, so sending each turn once holds either way.
+
+The catalog itself is still fetched once per process (the `get_context_pack` tool needs the ids to validate against); a catalog that has never loaded is not attached, since the empty placeholder would tell the model there are no packs. The tool loads the catalog itself when no hook has.
+
+**Hook latency.** In async mode the hook's Beacon reads (memory context, catalog, instruction) share one 5 s budget (`_HOOK_READ_BUDGET_S`), or 50 s (`_HOOK_SEED_READ_BUDGET_S`) on a turn that seeds memory context: the seed is what the model greets the user with, so its read gets the full retry policy (4 attempts of 10 s plus up to 7 s of backoff, 47 s at worst), and a seed whose every attempt timed out is tried again on the next turn; the budget starts after the transcript read, so only Beacon reads count against it; a read that doesn't answer in time is skipped for the turn and logged, and an instruction that timed out is not pinned, so the next turn fetches it. The UserPromptSubmit matcher sets the Claude Agent SDK hook `timeout` to 60 s (the SDK default), above the seed budget, as a backstop for sync mode.
+
+**Known per-process state.** The one-owner-per-session check (`_session_owners`) is in memory, so it holds only within a process. Beacon enforces read access with the token.
+
+The one piece of state is within a turn. A Stop hook that returns `"block"` makes the model continue and Stop fire again, in the same process. The adapter remembers, per transcript, the turn's prompt and the last entry and reply it sent (bounded, in memory), so the next Stop in that turn sends only what came after.
 
 ### 5.8 RecordTransformer
 
@@ -1130,6 +1144,10 @@ This demonstrates the SDK's onboarding story end-to-end: a single shared adapter
 
 **API Console.** The demo passes an `http_observer` (§5.16.1) when building the shared adapter; the observer maps each Beacon HTTP event to a friendly label and broadcasts it over SSE to a live "Beacon API Console" panel. The audience sees the real REST choreography — the first-turn `Create Conversation → Create Session → Add Participants → Add Entries` burst, then `Get Context` on each turn — plus a synthetic "🧠 memory recalled" annotation emitted from the context formatter so retrieval hits/misses are visible. It stays adapter-only: the console observes the adapter's own HTTP clients and makes no side calls.
 
+#### 5.9.2 Redaction — `record_filter`
+
+`ClaudeAdapter(record_filter=fn)` runs an app-written filter on every batch before it is sent (Stop hook, `push()`, `ingest()`, all via `_send()` / `_send_sync()`). Records for the SDK's own tools (`recall_customer_context`, `get_context_pack`, matched on the tool part of `mcp__<server>__<tool>`) skip the filter and are always sent, put back in their original position (`_filtered`). The filter sees only the app's records and fails closed: if it raises or returns something other than a list of `Record`, none of them are sent and an error is logged. Usage and the full contract: [docs/adapters/claude-agent-sdk.md](adapters/claude-agent-sdk.md#redacting-before-send).
+
 ### 5.10 Per-Turn Flow Diagram
 
 ```
@@ -1150,11 +1168,12 @@ Stop hook fires with input_data:
         │
         ▼
 await adapter.push(session_id, input_data, auth=):
-  1. parser.read_incremental(path) → new JSONL entries
+  1. parser.read_last_turn(path) → this turn's JSONL entries
   2. transformer.transform(entries) → records
   3. Filter out agent_response from transcript (flush race)
   4. Append agent_response from last_assistant_message (reliable source)
-  5. manager.ingest(records):
+  5. record_filter(records), if set (redaction; fails closed: nothing sent)
+  6. manager.ingest(records):
      a. [First call for this session] create_conversation + create_session
         + add_participants (lazy, lock-protected)
      b. Transform records → Beacon entries
@@ -1233,8 +1252,8 @@ asyncio.run(adapter.close())
 
 | Layer | Error | Behavior |
 |-------|-------|----------|
-| TranscriptParser | File not found | Raise `FileNotFoundError` |
-| TranscriptParser | Malformed JSON line | Skip line, log warning, continue |
+| Transcript parser | File not found | Raise `FileNotFoundError` |
+| Transcript parser | Malformed JSON line | Skip line, log warning, continue |
 | RecordTransformer | Missing required fields | Skip entry, log warning |
 | RecordTransformer | Unknown entry type | Skip silently (forward-compatible) |
 | ClaudeAdapter | No transcript path in `push()` | Return early (no-op) |
@@ -1506,7 +1525,7 @@ Claude Agent SDK turn lifecycle:
     {session_id, transcript_path, last_assistant_message}
         │
         ├── adapter.push(session_id, input_data, auth=)
-        │       ├── parser.read_incremental(path)
+        │       ├── parser.read_last_turn(path)
         │       ├── transformer.transform(entries)
         │       └── manager.ingest(records)  ← asyncio.create_task (non-blocking)
         │

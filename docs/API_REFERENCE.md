@@ -193,8 +193,8 @@ Every adapter gives the model a `get_context_pack` tool and shows it the
 catalog of available packs.
 
 - **Catalog.** Fetched from `GET /api/v1/agentic/runtime-context-packs` when a
-  session opens. It is per agent: one cache shared by every user of the
-  adapter. It is rendered as a line `[Available context packs]` followed by a
+  session opens. It is per agent and per org: users of the adapter in the
+  same org share one cache, and each org gets its own. It is rendered as a line `[Available context packs]` followed by a
   JSON object keyed by pack id:
 
   ```json
@@ -242,11 +242,11 @@ Every status other than `ok` also carries `context_pack_id` and a readable
 | `status` | Meaning | Extra fields |
 |---|---|---|
 | `ok` | The pack was read | `context_pack_id`, `context`, and `context_pack_version` when pinned |
-| `invalid_pack` | The id isn't in the catalog (or the catalog isn't loaded yet) | `valid_pack_ids` (sorted) |
+| `invalid_pack` | The id isn't in the catalog | `valid_pack_ids` (sorted) |
 | `pack_removed` | The pack was listed earlier and is gone (dropped from the catalog, or Beacon answered `404`/`410`) | `valid_pack_ids` |
 | `invalid_version` | `context_pack_version` wasn't an integer | none beyond those two |
 | `version_expired` | The pack was republished. The adapter updates its catalog so one retry succeeds. | `requested_version`, `latest_version`, `latest` |
-| `not_ready` | The read failed (timeout, endpoint unavailable, no owner) | `detail`, for example `request failed: ReadTimeout` |
+| `not_ready` | The read failed (timeout, endpoint unavailable, no owner), or the catalog hasn't loaded yet | `detail`, for example `request failed: ReadTimeout` |
 
 ### 2.7 HTTP observer (Claude and ADK)
 

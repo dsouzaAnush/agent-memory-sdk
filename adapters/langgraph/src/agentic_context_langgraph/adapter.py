@@ -35,7 +35,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import UUID, uuid4
@@ -145,6 +145,48 @@ def _resolve_context_mode(mode: str) -> tuple[str, str | None]:
     )
 
 
+@dataclass(eq=False)
+class _PackCatalog:
+    """One org's context-pack state: the catalog the last fetch returned
+    (allowed ids, the rendered block, pack versions) and the pinned
+    context-pack instruction (per session, with its fetch cooldown).
+
+    Per agent and org: the adapter keeps one per org its users connect to
+    (see ``LangGraphAdapter._catalog_for``), because the same agent id can
+    be registered in several orgs with different packs. Within an org it is
+    the same for every user, so their conversations share it.
+    """
+
+    prompt: SessionPrompt = field(
+        default_factory=lambda: SessionPrompt(CONTEXT_PACK_INSTRUCTION)
+    )
+    pack_ids: set[str] = field(default_factory=set)
+    pack_list: str = f"{CONTEXT_PACK_LIST_MARKER}\n{{}}"
+    # Cached pack-id -> catalog version. Populated from the fetched catalog
+    # (ints only, never nulls or bools) so the get_context_pack handler can
+    # fill it in for the model when the model omits context_pack_version
+    # (enforcing the MUST declared in CONTEXT_PACK_VERSION_GUIDANCE at the
+    # SDK boundary). Patched on status=version_expired so subsequent calls
+    # pin to the new revision without a catalog refresh.
+    pack_versions: dict[str, int] = field(default_factory=dict)
+    # Packs that were in the catalog and then disappeared from it (or whose
+    # pack call returned 404/410). The pack tool answers pack_removed for
+    # these, so the model drops results it already holds, rather than
+    # invalid_pack, which reads as a made-up id.
+    removed_pack_ids: set[str] = field(default_factory=set)
+    # Monotonic time of the last catalog fetch attempt (None = never). The
+    # catalog is refetched on a session's first turn, and on any turn once it
+    # is older than context_pack_catalog_ttl_s (when set), so packs added,
+    # removed, or republished mid-session reach the model.
+    fetched_at: float | None = None
+    # True once a fetch returned a non-empty catalog. From then on the
+    # server catalog is authoritative: an empty refresh means "no packs",
+    # not "fall back to the pinned valid_pack_ids".
+    server_seen: bool = False
+    # A fetch has succeeded at least once (the catalog may be empty).
+    loaded: bool = False
+
+
 class LangGraphAdapter:
     """LangGraph adapter spanning snapshot reads and per-turn streaming.
 
@@ -181,7 +223,7 @@ class LangGraphAdapter:
     # :meth:`end_session`.
     #
     # Thread-safety: read-decide-write of ``last_fetched_at`` /
-    # ``last_payload`` in :meth:`_maybe_fetch_and_inject_context` is guarded
+    # ``last_payload`` in :meth:`_fetch_context_message` is guarded
     # by ``_SHARED_POLICY_LOCK`` so concurrent requests on the same key
     # serialize the decision. The lock is *never* held across ``await`` of
     # the GET; the second acquisition checks whether another worker already
@@ -252,7 +294,7 @@ class LangGraphAdapter:
 
         # Server-side context_pack_instruction prompt, fetched on
         # a session's first turn and pinned for that session.
-        self._context_pack_prompt = SessionPrompt(CONTEXT_PACK_INSTRUCTION)
+        # Kept per org with the catalog (see _catalog_for).
         # The adapter spins up one AsyncSessionManager per (session_id, owner,
         # connection) seen — managers are bound to one session + owner + client
         # each, but the customer expects to drive any number of sessions, owners
@@ -269,30 +311,12 @@ class LangGraphAdapter:
         # and release() flush them first, so a turn the caller abandoned
         # (break without aclose) still lands before its manager closes.
         self._active_turns: set[_TurnBatch] = set()
-        self._allowed_pack_ids: set[str] = set()
-        self._allowed_context_pack_list: str = f"{CONTEXT_PACK_LIST_MARKER}\n{{}}"
-        # Cached pack-id -> catalog version. Populated from the fetched catalog
-        # (ints only, never nulls or bools) so the get_context_pack handler can
-        # fill it in for the model when the model omits context_pack_version
-        # (enforcing the MUST declared in CONTEXT_PACK_VERSION_GUIDANCE at the
-        # SDK boundary). Patched on status=version_expired so subsequent calls
-        # pin to the new revision without a catalog refresh.
-        self._pack_versions: dict[str, int] = {}
-        # Monotonic time of the last catalog fetch attempt. The catalog is
-        # refetched on a session's first turn, and on any turn once it is older
-        # than context_pack_catalog_ttl_s (when set), so packs added, removed, or
-        # republished mid-session reach the model.
-        self._catalog_fetched_at: float | None = None
+        # Context-pack state (catalog + pinned instruction), one per org: the
+        # same agent id can be registered in several orgs with different
+        # packs. See _catalog_for.
+        self._catalogs: OrderedDict[str, _PackCatalog] = OrderedDict()
+        self._catalogs_lock = threading.Lock()
         self._catalog_ttl_s = validate_catalog_ttl(context_pack_catalog_ttl_s)
-        # Packs that were in the catalog and then disappeared from it (or whose
-        # pack call returned 404/410). The pack tool answers pack_removed for
-        # these, so the model drops results it already holds, rather than
-        # invalid_pack, which reads as a made-up id.
-        self._removed_pack_ids: set[str] = set()
-        # True once a fetch returned a non-empty catalog. From then on the
-        # server catalog is authoritative: an empty refresh means "no packs",
-        # not "fall back to the pinned valid_pack_ids".
-        self._catalog_server_seen = False
 
 
         dataspace = dataspace or os.environ.get("CDP_DATASPACE")
@@ -447,7 +471,8 @@ class LangGraphAdapter:
         """Drop ``session_id``'s owner binding, opened mark and pinned prompt."""
         self._session_owner.pop(session_id, None)
         self._opened_sessions.discard(session_id)
-        self._context_pack_prompt.forget(session_id)
+        for catalog in self._all_catalogs():
+            catalog.prompt.forget(session_id)
 
     async def _close_managers(self, managers: list[AsyncSessionManager]) -> None:
         for mgr in managers:
@@ -730,31 +755,6 @@ class LangGraphAdapter:
             conn = adapter._connection_for(sid, configurable) if sid else None
             resolved_owner = configurable.get("agentic_owner_id")
 
-            # Enforce CONTEXT_PACK_VERSION_GUIDANCE at the SDK boundary: send
-            # the newest version the SDK knows for this pack when the model
-            # omits ``context_pack_version`` or echoes an older one.
-            context_pack_version = resolve_pack_version(
-                context_pack_version, adapter._pack_versions.get(context_pack_id),
-            )
-
-            allowed = adapter._allowed_pack_ids_or(valid_pack_ids)
-
-            if context_pack_id in adapter._removed_pack_ids:
-                logger.info("[LangGraph] get_context_pack: %r → pack_removed", context_pack_id)
-                return pack_removed_result(context_pack_id, allowed - adapter._removed_pack_ids)
-
-            if context_pack_id not in allowed:
-                logger.info("[LangGraph] get_context_pack: invalid pack id %r", context_pack_id)
-                return {
-                    "status": "invalid_pack",
-                    "context_pack_id": context_pack_id,
-                    "valid_pack_ids": sorted(allowed),
-                    "message": (
-                        f"'{context_pack_id}' is not an available context pack. "
-                        f"Valid pack ids: {', '.join(sorted(allowed))}."
-                    ),
-                }
-
             def not_ready(reason: str) -> dict[str, Any]:
                 logger.info("[LangGraph] get_context_pack: %r → not_ready (%s)", context_pack_id, reason)
                 return {
@@ -768,10 +768,45 @@ class LangGraphAdapter:
                     "detail": reason,
                 }
 
+            # Checked before the pack ids: with no connection there is no org,
+            # so no catalog to check them against.
             if not sid:
                 return not_ready("no active conversation for this turn")
             if conn is None:
                 return not_ready("no open connection for this turn")
+
+            # Enforce CONTEXT_PACK_VERSION_GUIDANCE at the SDK boundary: send
+            # the newest version the SDK knows for this pack when the model
+            # omits ``context_pack_version`` or echoes an older one.
+            # The pack state is the catalog of this connection's org.
+            catalog = adapter._catalog_for(conn)
+            context_pack_version = resolve_pack_version(
+                context_pack_version, catalog.pack_versions.get(context_pack_id),
+            )
+
+            allowed = adapter._allowed_pack_ids_or(catalog, valid_pack_ids)
+
+            if context_pack_id in catalog.removed_pack_ids:
+                logger.info("[LangGraph] get_context_pack: %r → pack_removed", context_pack_id)
+                return pack_removed_result(context_pack_id, allowed - catalog.removed_pack_ids)
+
+            # No catalog has loaded for this org yet (first fetch failed or
+            # hasn't run) and no pinned ids: say retrieval isn't ready rather
+            # than call a real pack invalid.
+            if not allowed and not catalog.loaded:
+                return not_ready("context-pack catalog not loaded yet")
+            if context_pack_id not in allowed:
+                logger.info("[LangGraph] get_context_pack: invalid pack id %r", context_pack_id)
+                return {
+                    "status": "invalid_pack",
+                    "context_pack_id": context_pack_id,
+                    "valid_pack_ids": sorted(allowed),
+                    "message": (
+                        f"'{context_pack_id}' is not an available context pack. "
+                        f"Valid pack ids: {', '.join(sorted(allowed))}."
+                    ),
+                }
+
             if not resolved_owner:
                 # Parity with Claude/ADK: no owner resolved for this turn → skip
                 # the round-trip (the server would only reject a blank owner).
@@ -807,11 +842,11 @@ class LangGraphAdapter:
                         "[LangGraph] get_context_pack: %r → pack_removed (HTTP %s)",
                         context_pack_id, e.status_code,
                     )
-                    adapter._forget_pack(context_pack_id)
+                    adapter._forget_pack(catalog, context_pack_id)
                     return pack_removed_result(
                         context_pack_id,
-                        adapter._allowed_pack_ids_or(valid_pack_ids)
-                        - adapter._removed_pack_ids,
+                        adapter._allowed_pack_ids_or(catalog, valid_pack_ids)
+                        - catalog.removed_pack_ids,
                     )
                 logger.warning(
                     "[LangGraph] get_context_pack: %r request failed",
@@ -835,11 +870,11 @@ class LangGraphAdapter:
                 # unpinned instead of re-sending the stale version.
                 latest = mismatch["version"]
                 if isinstance(latest, int) and not isinstance(latest, bool):
-                    adapter._pack_versions[context_pack_id] = latest
+                    catalog.pack_versions[context_pack_id] = latest
                 else:
-                    adapter._pack_versions.pop(context_pack_id, None)
-                adapter._allowed_context_pack_list = patch_pack_version_in_catalog(
-                    adapter._allowed_context_pack_list, context_pack_id, latest,
+                    catalog.pack_versions.pop(context_pack_id, None)
+                catalog.pack_list = patch_pack_version_in_catalog(
+                    catalog.pack_list, context_pack_id, latest,
                 )
                 return {
                     "status": "version_expired",
@@ -890,7 +925,7 @@ class LangGraphAdapter:
         self, session_id: str, conn: Connection | None
     ) -> str:
         client = conn.retrieval if conn is not None else None
-        return await self._context_pack_prompt.get(session_id, client)
+        return await self._catalog_for(conn).prompt.get(session_id, client)
 
     async def _connection_for_call(
         self, session_id: str | None, auth: Any
@@ -988,89 +1023,111 @@ class LangGraphAdapter:
             )
             return None
 
-    def _catalog_is_stale(self) -> bool:
-        return catalog_is_stale(self._catalog_fetched_at, self._catalog_ttl_s)
+    # At most this many orgs' catalogs are kept; the least recently used is
+    # dropped and simply fetched again.
+    _MAX_CATALOGS = 1_000
+
+    def _catalog_for(self, conn: Connection | None) -> _PackCatalog:
+        """The context-pack state for ``conn``'s org (created on first use).
+
+        Keyed on the connection's server address: each org has its own, and
+        the agent id and dataspace are fixed for the adapter. No connection
+        (or no address, as with a test double) uses the ``""`` key.
+        """
+        url = getattr(getattr(conn, "retrieval", None), "base_url", None)
+        key = url if isinstance(url, str) else ""
+        with self._catalogs_lock:
+            catalog = self._catalogs.get(key)
+            if catalog is None:
+                catalog = self._catalogs[key] = _PackCatalog()
+                while len(self._catalogs) > self._MAX_CATALOGS:
+                    self._catalogs.popitem(last=False)
+            else:
+                self._catalogs.move_to_end(key)
+            return catalog
+
+    def _all_catalogs(self) -> list[_PackCatalog]:
+        with self._catalogs_lock:
+            return list(self._catalogs.values())
+
+    def _clear_pack_prompts(self) -> None:
+        for catalog in self._all_catalogs():
+            catalog.prompt.clear()
+
+    # While an org's catalog hasn't loaded (its first fetch failed, or the
+    # org's entry was dropped from the cache), how often a turn tries again.
+    _CATALOG_RETRY_S = 30.0
+
+    def _catalog_due(self, catalog: _PackCatalog, is_open: bool) -> bool:
+        """Fetch the catalog: at a session's open, while none has loaded for
+        the org (at most every ``_CATALOG_RETRY_S``), and once it is older
+        than context_pack_catalog_ttl_s (when set)."""
+        missing = not catalog.loaded and (
+            catalog.fetched_at is None
+            or time.monotonic() - catalog.fetched_at >= self._CATALOG_RETRY_S
+        )
+        return (
+            is_open or missing
+            or catalog_is_stale(catalog.fetched_at, self._catalog_ttl_s)
+        )
 
     async def _refresh_context_pack_list(self, conn: Connection | None) -> None:
-        """Refetch the catalog on ``conn`` and replace the cached pack state.
+        """Refetch the catalog on ``conn`` and replace its org's cached pack state.
 
-        One catalog per adapter: the context-pack list depends only on the
-        agent, not on which user's connection fetched it.
+        One catalog per org: the context-pack list depends on the agent and
+        the org, not on which user's connection fetched it. The result is
+        stored in the catalog of the connection it was fetched on.
 
         A failed fetch keeps the previous catalog. The attempt still restarts
         the TTL, so a Beacon outage costs one failed read per TTL window
         rather than one per turn.
         """
-        self._catalog_fetched_at = time.monotonic()
+        catalog = self._catalog_for(conn)
+        catalog.fetched_at = time.monotonic()
         new_context_pack_list = await self._fetch_context_pack_list(conn)
         if new_context_pack_list is None:
             return
         pack_ids, catalog_block, pack_versions = parse_context_pack_catalog(
-            new_context_pack_list, self._pack_versions,
+            new_context_pack_list, catalog.pack_versions,
         )
-        self._removed_pack_ids = (
-            self._removed_pack_ids | (self._allowed_pack_ids - pack_ids)
+        catalog.removed_pack_ids = (
+            catalog.removed_pack_ids | (catalog.pack_ids - pack_ids)
         ) - pack_ids
-        self._allowed_pack_ids = pack_ids
-        self._allowed_context_pack_list = catalog_block
-        self._pack_versions = pack_versions
+        catalog.pack_ids = pack_ids
+        catalog.pack_list = catalog_block
+        catalog.pack_versions = pack_versions
+        catalog.loaded = True
         if pack_ids:
-            self._catalog_server_seen = True
+            catalog.server_seen = True
 
-    def _allowed_pack_ids_or(self, valid_pack_ids: Iterable[str]) -> set[str]:
+    def _allowed_pack_ids_or(
+        self, catalog: _PackCatalog, valid_pack_ids: Iterable[str]
+    ) -> set[str]:
         """Pack ids the pack tool accepts.
 
         The pinned ``valid_pack_ids`` apply only until a fetch has returned a
         non-empty catalog; after that the server catalog is authoritative, so
         an empty refresh (every pack unpublished) allows nothing.
         """
-        if self._catalog_server_seen:
-            return set(self._allowed_pack_ids)
-        return set(self._allowed_pack_ids) or set(valid_pack_ids)
+        if catalog.server_seen:
+            return set(catalog.pack_ids)
+        return set(catalog.pack_ids) or set(valid_pack_ids)
 
-    def _forget_pack(self, pack_id: str) -> None:
+    def _forget_pack(self, catalog: _PackCatalog, pack_id: str) -> None:
         """Drop a pack the server reported gone from the cached catalog."""
-        self._allowed_pack_ids.discard(pack_id)
-        self._pack_versions.pop(pack_id, None)
-        self._allowed_context_pack_list = remove_pack_from_catalog(
-            self._allowed_context_pack_list, pack_id,
-        )
-        self._removed_pack_ids.add(pack_id)
+        catalog.pack_ids.discard(pack_id)
+        catalog.pack_versions.pop(pack_id, None)
+        catalog.pack_list = remove_pack_from_catalog(catalog.pack_list, pack_id)
+        catalog.removed_pack_ids.add(pack_id)
 
-    async def _maybe_inject_context_pack_list(
-        self,
-        inputs: Any,
-        *,
-        conn: Connection,
-        is_open: bool = False,
-        session_id: str | None = None,
-    ) -> Any:
-        """Fetches and injects this agent's authorized CONTEXT PACK list into system instructions.
-
-        Caches the fetched CONTEXT PACK list into `_allowed_pack_ids` and
-        reuses it to assemble system instructions (SystemMessage) on every turn.
-        Refetches it on every session's first turn, and on any turn once the
-        cached copy is older than context_pack_catalog_ttl_s (when set), so packs added,
-        removed, or republished mid-session reach the model and the pack tool.
-
-        This is a deterministic (not LLM-decided) call for the SDK
-        to inject the list of authorized context packs a given agent can utilize.
-        """
-        if not isinstance(inputs, dict):
-            return inputs
-        if is_open or self._catalog_is_stale():
-            await self._refresh_context_pack_list(conn)
-        # The instruction rides in the same SystemMessage as the catalog it
-        # explains (and is left out when there are no packs to explain); the
-        # stable id lets add_messages replace it each turn.
-        instruction = None
-        if self._allowed_pack_ids:
-            instruction = (
-                await self._context_pack_instruction(session_id, conn)
-                if session_id is not None else CONTEXT_PACK_INSTRUCTION
-            )
+    @staticmethod
+    def _apply_pack_list(
+        inputs: dict[str, Any], catalog: _PackCatalog, instruction: str | None
+    ) -> dict[str, Any]:
+        """Prepend the catalog (with its instruction) as one SystemMessage; the
+        stable id lets add_messages replace it each turn."""
         content = "\n\n".join(
-            part for part in (instruction, self._allowed_context_pack_list) if part
+            part for part in (instruction, catalog.pack_list) if part
         )
         return {
             **inputs,
@@ -1079,6 +1136,73 @@ class LangGraphAdapter:
                 *inputs.get("messages", []),
             ],
         }
+
+    async def _pre_turn_reads(
+        self,
+        inputs: Any,
+        session_id: str,
+        owner: str,
+        conn: Connection,
+        *,
+        is_open: bool,
+    ) -> Any:
+        """Run the pre-graph Beacon reads concurrently and apply them.
+
+        The memory/fast-context GET, the context-pack catalog and the
+        context-pack instruction are independent, so the wait is the slowest
+        read, not their sum.
+
+        The catalog is cached per org and refetched on every session's first
+        turn, while it hasn't loaded, and once it is older than
+        context_pack_catalog_ttl_s (when set), so packs added, removed, or
+        republished mid-session reach the model and the pack tool. The
+        instruction rides in the same SystemMessage as the catalog it explains
+        and is left out when there are no packs. Each read handles its own
+        expected failures. An error a read doesn't handle doesn't cancel the
+        others; it is raised once they are done, failing the turn as it did
+        when the reads ran one after another.
+        """
+        if not isinstance(inputs, dict):
+            return inputs
+        catalog = self._catalog_for(conn)
+        catalog_due = self._catalog_due(catalog, is_open)
+        # The instruction is only wanted when the catalog lists packs: fetch
+        # it alongside the catalog when the last one did, or when none has
+        # loaded yet; otherwise only after a refresh that turns packs up.
+        instruction_early = bool(catalog.pack_ids) or (
+            catalog_due and not catalog.loaded
+        )
+
+        async def memory() -> Any:
+            return await self._fetch_context_message(session_id, owner, conn)
+
+        async def refresh() -> None:
+            await self._refresh_context_pack_list(conn)
+
+        async def instruction() -> str | None:
+            return await self._context_pack_instruction(session_id, conn)
+
+        async def no_read() -> None:
+            return None
+
+        results = await asyncio.gather(
+            memory(),
+            refresh() if catalog_due else no_read(),
+            instruction() if instruction_early else no_read(),
+            return_exceptions=True,
+        )
+        for r in results:
+            if isinstance(r, BaseException):
+                raise r
+        msg, _, pack_instruction = results
+        if msg is not None:
+            inputs = {**inputs, "messages": [msg, *inputs.get("messages", [])]}
+        if not catalog.pack_ids:
+            pack_instruction = None
+        elif not instruction_early:
+            # The refreshed catalog lists packs; the last one didn't.
+            pack_instruction = await instruction()
+        return self._apply_pack_list(inputs, catalog, pack_instruction)
 
     async def _fetch_recall_context(
         self,
@@ -1156,7 +1280,7 @@ class LangGraphAdapter:
             # Each connection flushes its own unfinished turns and closes its
             # managers before its clients close.
             # Runs once; an overlapping close() waits for it.
-            await self._conns.aclose(prepare=self._context_pack_prompt.clear, finish=leftovers)
+            await self._conns.aclose(prepare=self._clear_pack_prompts, finish=leftovers)
         finally:
             # Always fire on_session_end (once) — observability must not skip on error.
             if first:
@@ -1279,14 +1403,13 @@ class LangGraphAdapter:
         with type(self)._SHARED_POLICY_LOCK:
             type(self)._SHARED_POLICY_STATE.pop(key, None)
 
-    async def _maybe_fetch_and_inject_context(
-        self, inputs: Any, session_id: str, owner: str, conn: Connection
-    ) -> Any:
-        """Consult the policy and inject a SystemMessage when it says to fetch.
+    async def _fetch_context_message(
+        self, session_id: str, owner: str, conn: Connection
+    ) -> SystemMessage | None:
+        """Consult the policy and return the SystemMessage to inject, if any.
 
-        Returns the (possibly-rewritten) ``inputs`` dict. When the policy
-        declines, when the GET returns empty, or when the GET raises, the
-        original inputs are returned unchanged so the graph still runs.
+        Returns ``None`` when the policy declines, when the GET returns
+        empty, or when the GET raises, so the graph still runs without it.
 
         Thread-safety: the lock serializes read-decide-write with
         concurrent commits / fetches in other workers; it is held only
@@ -1301,9 +1424,6 @@ class LangGraphAdapter:
         ``should_fetch=True`` decision wins; others see the
         freshly-stamped state and decline.
         """
-        if not isinstance(inputs, dict):
-            return inputs
-
         # Snapshot policy state under the lock so we never observe a torn entry.
         key = self._policy_key(session_id, owner, _tenant_of(conn))
         cls = type(self)
@@ -1319,6 +1439,7 @@ class LangGraphAdapter:
             snapshot_last_payload = state["last_payload"]
             snapshot_last_fetched_at = state["last_fetched_at"]
 
+        msg: SystemMessage | None = None
         should_fetch = False
         try:
             should_fetch = self._policy.should_fetch(
@@ -1357,11 +1478,6 @@ class LangGraphAdapter:
                     dedupe=self._context_dedupe,
                     rank_urgent=self._context_rank_urgent,
                 )
-                if msg is not None:
-                    inputs = {
-                        **inputs,
-                        "messages": [msg, *inputs.get("messages", [])],
-                    }
             # Commit fetch-state against the entry currently stored in the
             # map — even if our original entry was evicted while we were
             # awaiting the GET. Race-loss check: if another worker has already
@@ -1389,7 +1505,7 @@ class LangGraphAdapter:
                     ):
                         current["last_payload"] = payload
                         current["last_fetched_at"] = datetime.now(timezone.utc)
-        return inputs
+        return msg
 
     def _commit_policy_turn(
         self,
@@ -1401,14 +1517,14 @@ class LangGraphAdapter:
     ) -> None:
         """Advance per-session policy counters after a user record yields.
 
-        Split out from ``_maybe_fetch_and_inject_context`` so cancellation
+        Split out from ``_fetch_context_message`` so cancellation
         between context fetch and the user record yield doesn't strand
         ``turn_idx`` / ``last_user_text`` in a half-advanced state.
 
         The whole read-compute-write must be atomic under the lock —
         going through ``_policy_state_get`` then re-acquiring the lock to
         write would leak a stale ``turn_idx`` if a concurrent
-        ``_maybe_fetch_and_inject_context`` ran on the same key in
+        ``_fetch_context_message`` ran on the same key in
         between. Resolve the entry by key inside the same lock acquire
         as the write so concurrent stream() calls on the same session
         can't lose a turn or trample each other's bookkeeping.
@@ -1647,13 +1763,9 @@ class LangGraphAdapter:
             # Consult the policy and inject context BEFORE the graph runs.
             # Best-effort — a Beacon outage degrades to "no context" rather
             # than aborting the user-facing turn.
-            inputs = await self._maybe_fetch_and_inject_context(
-                inputs, session_id, owner, conn
-            )
-
-            inputs = await self._maybe_inject_context_pack_list(
-                inputs, conn=conn, is_open=is_open,
-                session_id=session_id,
+            # The memory read and the context-pack reads run concurrently.
+            inputs = await self._pre_turn_reads(
+                inputs, session_id, owner, conn, is_open=is_open,
             )
 
             if turn.flushed or conn.closed:

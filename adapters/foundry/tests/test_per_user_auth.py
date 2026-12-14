@@ -22,9 +22,9 @@ from agent_framework import AgentSession, Content, Message, SessionContext
 
 from agentic_context import CONTEXT_PACK_INSTRUCTION
 from agentic_context.auth import UserContextAuth
-from agentic_context_foundry.adapter import FoundryAdapter, _PackCatalog
+from agentic_context_foundry.adapter import FoundryAdapter
 
-from ._auth import ctx_auth, signed_in
+from ._auth import conn_of, ctx_auth, signed_in
 
 ALICE = "005000000000001AAA"
 BOB = "005000000000002AAA"
@@ -213,7 +213,7 @@ async def test_context_pack_reads_use_the_users_connection(users, beacon) -> Non
 async def test_tools_follow_their_auth(users, beacon) -> None:
     alice, svc = user_auth(ALICE), cust(SERVICE)
     await _run(users, "sa", auth=alice)
-    users._pack_catalog = _PackCatalog(pack_ids={"p"})
+    users._catalog_for(await conn_of(users, alice)).pack_ids = {"p"}
 
     recall, pack = users.default_tools("sa", auth=alice)
     assert await recall.func() == {"userContext": []}
@@ -375,7 +375,7 @@ async def test_release_closes_one_user_and_detaches(users, beacon) -> None:
 async def test_tools_built_with_auth_refuse_after_release(users, beacon) -> None:
     alice = user_auth(ALICE)
     await _run(users, "sa", auth=alice)
-    users._pack_catalog = _PackCatalog(pack_ids={"p"})
+    users._catalog_for(await conn_of(users, alice)).pack_ids = {"p"}
     recall, pack = users.default_tools("sa", auth=alice)
     await users.release(alice)
     calls = len(beacon.calls)

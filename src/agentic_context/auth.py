@@ -501,7 +501,7 @@ class ContextAuth:
                     break
                 except Exception as e:
                     if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                        delay = _retry.backoff(attempt)
+                        delay = _retry.retry_delay(attempt, e)
                         logger.warning(
                             "[ContextAuth] token exchange failed (attempt %d/%d): %s — retrying in %.1fs",
                             attempt + 1, _retry._MAX_RETRIES + 1, e, delay,
@@ -528,7 +528,7 @@ class ContextAuth:
                     break
                 except Exception as e:
                     if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                        delay = _retry.backoff(attempt)
+                        delay = _retry.retry_delay(attempt, e)
                         logger.warning(
                             "[ContextAuth] token exchange failed (attempt %d/%d): %s — retrying in %.1fs",
                             attempt + 1, _retry._MAX_RETRIES + 1, e, delay,
@@ -1029,7 +1029,7 @@ def _fetch_secret(
             )
         except Exception as e:
             if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                delay = _retry.backoff(attempt)
+                delay = _retry.retry_delay(attempt, e)
                 logger.warning(
                     "[ApiKeyAuth] secret fetch failed (attempt %d/%d): %s — "
                     "retrying in %.1fs",
@@ -1055,7 +1055,7 @@ async def _fetch_secret_async(
             )
         except Exception as e:
             if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                delay = _retry.backoff(attempt)
+                delay = _retry.retry_delay(attempt, e)
                 logger.warning(
                     "[ApiKeyAuth] secret fetch failed (attempt %d/%d): %s — "
                     "retrying in %.1fs",
@@ -2173,7 +2173,7 @@ class UserContextAuth:
                     raise
                 except Exception as e:
                     if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                        delay = _retry.backoff(attempt)
+                        delay = _retry.retry_delay(attempt, e)
                         logger.warning(
                             "[UserContextAuth] token exchange failed (attempt %d/%d): %s — retrying in %.1fs",
                             attempt + 1, _retry._MAX_RETRIES + 1, e, delay,
@@ -2197,7 +2197,7 @@ class UserContextAuth:
                     raise
                 except Exception as e:
                     if _retry.is_retryable(e) and attempt < _retry._MAX_RETRIES:
-                        delay = _retry.backoff(attempt)
+                        delay = _retry.retry_delay(attempt, e)
                         logger.warning(
                             "[UserContextAuth] token exchange failed (attempt %d/%d): %s — retrying in %.1fs",
                             attempt + 1, _retry._MAX_RETRIES + 1, e, delay,

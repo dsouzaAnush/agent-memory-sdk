@@ -91,12 +91,41 @@ class IngestionResponse(BaseModel):
 
 
 class IngestionError(RuntimeError):
-    """Raised when the server returns a non-2xx status."""
+    """Raised when the server returns a non-2xx status.
 
-    def __init__(self, status_code: int, body: str) -> None:
+    ``retry_after`` is the response's ``Retry-After`` header in seconds, when
+    it sent one; the SDK's retries wait that long instead of backing off.
+    """
+
+    def __init__(self, status_code: int, body: str, *, retry_after: float | None = None) -> None:
         super().__init__(f"ingestion failed: HTTP {status_code}: {body[:500]}")
         self.status_code = status_code
         self.body = body
+        self.retry_after = retry_after
+
+
+def _parse_retry_after(value: str | None) -> float | None:
+    """Parse an integer ``Retry-After`` header into non-negative seconds.
+
+    HTTP-date form (RFC 9110) is intentionally not supported — it is
+    very rare in practice and a pathological value would fall through
+    to the normal exponential backoff, which is the right behaviour.
+    """
+    if not value:
+        return None
+    try:
+        secs = int(value.strip())
+    except ValueError:
+        return None
+    return max(secs, 0.0)
+
+
+def _status_error(resp: Any) -> IngestionError:
+    """The :class:`IngestionError` for a non-2xx response."""
+    return IngestionError(
+        resp.status_code, resp.text,
+        retry_after=_parse_retry_after(resp.headers.get("Retry-After")),
+    )
 
 
 class IngestionClient:
@@ -355,7 +384,7 @@ class IngestionClient:
                 timeout=self.timeout,
             )
         if not resp.ok:
-            raise IngestionError(resp.status_code, resp.text)
+            raise _status_error(resp)
         return _json_or_empty(
             resp.status_code, resp.text, resp.json, resp.headers.get("content-type", "")
         )

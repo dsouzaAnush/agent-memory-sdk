@@ -83,6 +83,16 @@ _TOOL_USE = {"type": "tool_use", "id": "toolu_001", "name": "lookup_order",
                                               "name": "ToolSearch", "input": {"query": "test"}}])],
             [],
         ),
+        # ...and so is its result.
+        (
+            [
+                _entry("assistant", "ast-003b", [{"type": "tool_use", "id": "toolu_003",
+                                                  "name": "ToolSearch", "input": {"query": "test"}}]),
+                _entry("user", "usr-003b", [{"type": "tool_result", "tool_use_id": "toolu_003",
+                                             "content": "search output"}]),
+            ],
+            [],
+        ),
         # tool_result takes its Name from the tool_use seen earlier.
         (
             [
@@ -106,7 +116,7 @@ _TOOL_USE = {"type": "tool_use", "id": "toolu_001", "name": "lookup_order",
         ),
     ],
     ids=["user-text", "user-content-blocks", "user-multiple-text-blocks", "assistant-text",
-         "tool-use", "filtered-tool-skipped", "tool-result", "thinking"],
+         "tool-use", "filtered-tool-skipped", "filtered-tool-result-skipped", "tool-result", "thinking"],
 )
 def test_entries_map_to_records(transformer: RecordTransformer, entries, expected) -> None:
     records = transformer.transform(entries, "ses-001")
@@ -249,3 +259,72 @@ class TestTextWithToolCall:
         assert [r.event_type for r in records] == [
             "agent_reasoning", "tool_call", "tool_result", "agent_response",
         ]
+
+
+class TestTextNobodyTyped:
+    """CLI inserts and compaction summaries are skipped; a subagent's text is
+    an agent Trace, never the user speaking or the agent's reply."""
+
+    @pytest.mark.parametrize("flag", ["isMeta", "isCompactSummary"])
+    @pytest.mark.parametrize(
+        "content", ["some text", [{"type": "text", "text": "some text"}]],
+        ids=["str", "text-block"],
+    )
+    def test_cli_inserts_and_summaries_are_skipped(self, transformer, flag, content) -> None:
+        entry = {**_entry("user", "u-1", content), flag: True}
+        assert transformer.transform([entry], "ses-1", owner_id="alice@corp.com") == []
+
+    @pytest.mark.parametrize(
+        "content", ["some text", [{"type": "text", "text": "some text"}]],
+        ids=["str", "text-block"],
+    )
+    def test_subagent_prompt_is_a_reasoning_trace(self, transformer, content) -> None:
+        entry = {**_entry("user", "u-1", content), "isSidechain": True}
+        [record] = transformer.transform([entry], "ses-1", owner_id="alice@corp.com")
+        _check(record, {
+            "event_type": "agent_reasoning",
+            "category": "Trace",
+            "participant_id": "agent-support",
+            "content": None,
+            "variable": {"OutputValueText": "some text"},
+        })
+
+    def test_subagent_reply_is_a_trace_not_the_agents_answer(self, transformer) -> None:
+        entry = {**_entry("assistant", "a-1", [{"type": "text", "text": "found 3 orders"}]),
+                 "isSidechain": True}
+        [record] = transformer.transform([entry], "ses-1")
+        _check(record, {
+            "event_type": "agent_reasoning",
+            "category": "Trace",
+            "participant_id": "agent-support",
+            "variable": {"OutputValueText": "found 3 orders"},
+        })
+
+    def test_subagent_tool_calls_are_unchanged(self, transformer) -> None:
+        use = {**_entry("assistant", "a-1", [_TOOL_USE]), "isSidechain": True}
+        result = {**_entry("user", "u-1", [{"type": "tool_result", "tool_use_id": "toolu_001",
+                                            "content": "ok"}]), "isSidechain": True}
+        records = transformer.transform([use, result], "ses-1")
+        assert [r.event_type for r in records] == ["tool_call", "tool_result"]
+        assert records[1].variable["Name"] == "lookup_order"
+
+    def test_typed_prompt_is_still_a_user_message(self, transformer) -> None:
+        [record] = transformer.transform(
+            [_entry("user", "u-1", "hi")], "ses-1", owner_id="alice@corp.com",
+        )
+        assert (record.event_type, record.participant_id) == ("user_message", "alice@corp.com")
+
+
+def test_skipped_tool_is_logged(transformer: RecordTransformer, caplog) -> None:
+    import logging
+    entries = [
+        _entry("assistant", "ast-l", [{"type": "tool_use", "id": "toolu_l",
+                                       "name": "ToolSearch", "input": {}}]),
+        _entry("user", "usr-l", [{"type": "tool_result", "tool_use_id": "toolu_l",
+                                  "content": "out"}]),
+    ]
+    with caplog.at_level(logging.DEBUG, logger="agentic_context_claude.transformer"):
+        assert transformer.transform(entries, "ses-001") == []
+    assert ("not sending ToolSearch call toolu_l: internal SDK tool lookup, "
+            "not part of the conversation") in caplog.text
+    assert "not sending result of tool call toolu_l: its call was skipped" in caplog.text

@@ -55,6 +55,7 @@ import json
 import logging
 import os
 import signal
+import threading
 import warnings
 from collections import OrderedDict
 from collections.abc import Iterable
@@ -241,6 +242,36 @@ class _PackCatalog:
         self.removed.add(pack_id)
 
 
+def _first_error_or_results(results: list[Any]) -> list[Any]:
+    """``asyncio.gather(..., return_exceptions=True)`` results, or the first
+    failure raised. One read failing doesn't cancel the others; once all have
+    finished it fails the turn, as when they ran one after another."""
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
+
+
+class _OrgPacks:
+    """One org's context-pack state: its catalog, when it was last fetched
+    (monotonic; drives the TTL), whether any fetch has succeeded, and the
+    pinned context-pack instruction (per session, with its fetch cooldown).
+
+    The adapter keeps one per org its users connect to (see
+    ``GoogleAdkAdapter._org_packs_for``): the same agent id can be registered
+    in several orgs with different packs. Within an org it is the same for
+    every user.
+    """
+
+    __slots__ = ("catalog", "fetched_at", "loaded", "prompt")
+
+    def __init__(self) -> None:
+        self.catalog = _PackCatalog()
+        self.fetched_at: float | None = None
+        self.loaded = False
+        self.prompt = SessionPrompt(CONTEXT_PACK_INSTRUCTION)
+
+
 # Adapter name used in the shared connection registry's error messages.
 _NAME = "GoogleAdkAdapter"
 
@@ -323,16 +354,16 @@ class GoogleAdkAdapter:
                 "The per-turn callbacks and ingestion path work without it.",
                 stacklevel=2,
             )
-        # The agent's fetched context-pack catalog (see _PackCatalog), shared
-        # by every user of this adapter: the catalog is per agent. Refetched
-        # at each conversation-open on that session's connection, and on any
-        # model call once older than context_pack_catalog_ttl_s (when set); a
+        # The fetched context-pack catalogs (see _PackCatalog / _OrgPacks), one
+        # per org (keyed on the connection's server address; see
+        # _org_packs_for): users of one org share theirs. Refetched at each
+        # conversation-open on that session's connection, and on any model
+        # call once older than context_pack_catalog_ttl_s (when set); a
         # failed fetch keeps the previous catalog. Versions are patched on
         # status=version_expired so later calls pin to the new revision
         # without a refetch. Until a fetch succeeds it is the empty marker block.
-        self._pack_catalog = _PackCatalog()
-        # Monotonic time of the last catalog fetch attempt; drives the TTL.
-        self._catalog_fetched_at: float | None = None
+        self._org_packs: OrderedDict[str, _OrgPacks] = OrderedDict()
+        self._org_packs_lock = threading.Lock()
         self._catalog_ttl_s = validate_catalog_ttl(context_pack_catalog_ttl_s)
         # W2b — per-conversation config surface. `on_conversation_start` (set via
         # `hooks()`) is the customer-supplied callback invoked once at each
@@ -411,8 +442,8 @@ class GoogleAdkAdapter:
         self._pending_owner_ids: dict[str, str] = {}
 
         # Server-side context_pack_instruction prompt, fetched on
-        # a session's first model call and pinned for that session.
-        self._context_pack_prompt = SessionPrompt(CONTEXT_PACK_INSTRUCTION)
+        # a session's first model call and pinned for that session; kept in
+        # each org's _OrgPacks.
 
         # Tracks which ADK session IDs have had their Beacon lifecycle set up
         self._sessions_initialised: set[str] = set()
@@ -492,6 +523,32 @@ class GoogleAdkAdapter:
         """
         binding = self._user_binding(session_id)
         return self._conns.lookup(binding[0]) if binding is not None else None
+
+    # At most this many orgs' catalogs are kept; the least recently used is
+    # dropped and simply fetched again.
+    _MAX_CATALOGS = 1_000
+
+    def _org_packs_for(self, conn: Connection | None) -> _OrgPacks:
+        """The context-pack state for ``conn``'s org (created on first use).
+
+        Keyed on the connection's server address: each org has its own, and
+        the agent id and dataspace are fixed for the adapter.
+        """
+        url = getattr(getattr(conn, "retrieval", None), "base_url", None)
+        key = url if isinstance(url, str) else ""
+        with self._org_packs_lock:
+            packs = self._org_packs.get(key)
+            if packs is None:
+                packs = self._org_packs[key] = _OrgPacks()
+                while len(self._org_packs) > self._MAX_CATALOGS:
+                    self._org_packs.popitem(last=False)
+            else:
+                self._org_packs.move_to_end(key)
+            return packs
+
+    def _all_org_packs(self) -> list[_OrgPacks]:
+        with self._org_packs_lock:
+            return list(self._org_packs.values())
 
     def _last_session_of(self, owner: str) -> str | None:
         """The session ``owner`` last wrote through (a ``session_id``-less call's fallback).
@@ -856,27 +913,6 @@ class GoogleAdkAdapter:
             # Enforce CONTEXT_PACK_VERSION_GUIDANCE at the SDK boundary: send
             # the newest version the SDK knows for this pack when the model
             # omits ``context_pack_version`` or echoes an older one.
-            catalog = adapter._pack_catalog
-            context_pack_version = resolve_pack_version(
-                context_pack_version, catalog.versions.get(context_pack_id),
-            )
-
-            allowed = catalog.allowed(valid_pack_ids)
-            if context_pack_id in catalog.removed:
-                logger.info("[ADK] get_context_pack: %r → pack_removed", context_pack_id)
-                return pack_removed_result(context_pack_id, allowed - catalog.removed)
-            if context_pack_id not in allowed:
-                logger.info("[ADK] get_context_pack: invalid pack id %r", context_pack_id)
-                return {
-                    "status": "invalid_pack",
-                    "context_pack_id": context_pack_id,
-                    "valid_pack_ids": sorted(allowed),
-                    "message": (
-                        f"'{context_pack_id}' is not an available context pack. "
-                        f"Valid pack ids: {', '.join(sorted(allowed))}."
-                    ),
-                }
-
             def not_ready(reason: str) -> dict[str, Any]:
                 logger.info("[ADK] get_context_pack: %r → not_ready (%s)", context_pack_id, reason)
                 return {
@@ -890,13 +926,42 @@ class GoogleAdkAdapter:
                     "detail": reason,
                 }
 
+            conn = adapter._conn_for_session(_current_session_id.get())
+            # No connection (unbound session, released auth): there is no org
+            # to check the pack id against, so say retrieval isn't ready
+            # rather than call a real pack invalid.
+            if conn is None:
+                return not_ready("no open connection for this turn")
+            packs = adapter._org_packs_for(conn)
+            catalog = packs.catalog
+            context_pack_version = resolve_pack_version(
+                context_pack_version, catalog.versions.get(context_pack_id),
+            )
+
+            allowed = catalog.allowed(valid_pack_ids)
+            if context_pack_id in catalog.removed:
+                logger.info("[ADK] get_context_pack: %r → pack_removed", context_pack_id)
+                return pack_removed_result(context_pack_id, allowed - catalog.removed)
+            # No catalog has loaded for this org yet (first fetch failed or
+            # hasn't run) and no pinned ids: say retrieval isn't ready rather
+            # than call a real pack invalid.
+            if not allowed and not packs.loaded:
+                return not_ready("context-pack catalog not loaded yet")
+            if context_pack_id not in allowed:
+                logger.info("[ADK] get_context_pack: invalid pack id %r", context_pack_id)
+                return {
+                    "status": "invalid_pack",
+                    "context_pack_id": context_pack_id,
+                    "valid_pack_ids": sorted(allowed),
+                    "message": (
+                        f"'{context_pack_id}' is not an available context pack. "
+                        f"Valid pack ids: {', '.join(sorted(allowed))}."
+                    ),
+                }
+
             # Resolve the live client + this turn's conversation/owner the same way
             # the recall tool does. Any missing piece → best-effort not_ready.
             # The session reads only on its bound auth's connection.
-            conn = adapter._conn_for_session(_current_session_id.get())
-            if conn is None:
-                return not_ready("no open connection for this turn")
-
             rc = conn.retrieval
             if rc is None:
                 return not_ready("no retrieval client")
@@ -937,7 +1002,7 @@ class GoogleAdkAdapter:
                         "[ADK] get_context_pack: %r → pack_removed (HTTP %s)",
                         context_pack_id, e.status_code,
                     )
-                    owned = adapter._pack_catalog
+                    owned = packs.catalog
                     owned.forget(context_pack_id)
                     return pack_removed_result(
                         context_pack_id,
@@ -964,7 +1029,7 @@ class GoogleAdkAdapter:
                 # pin from the cache and the catalog so the retry goes
                 # unpinned instead of re-sending the stale version.
                 latest = mismatch["version"]
-                owned = adapter._pack_catalog
+                owned = packs.catalog
                 if isinstance(latest, int) and not isinstance(latest, bool):
                     owned.versions[context_pack_id] = latest
                 else:
@@ -1024,7 +1089,7 @@ class GoogleAdkAdapter:
         else:
             conn = self._conn_for_session(session_id)
         retrieval = conn.retrieval if conn is not None else None
-        return await self._context_pack_prompt.get(session_id, retrieval)
+        return await self._org_packs_for(conn).prompt.get(session_id, retrieval)
 
     def default_tools(self) -> list[Any]:
         """SDK-provided tools to spread into ``LlmAgent(tools=[...])``.
@@ -1319,7 +1384,8 @@ class GoogleAdkAdapter:
         # managers (on_close) before its clients (and the shared httpx
         # client) close. Runs once; an overlapping close() waits for it.
         await self._conns.aclose(prepare=prepare, finish=leftovers)
-        self._context_pack_prompt.clear()
+        for packs in self._all_org_packs():
+            packs.prompt.clear()
 
     # ── Per-call auth (one connection per auth) ────────────────────────────────
 
@@ -1418,7 +1484,8 @@ class GoogleAdkAdapter:
         prefix = f"{session_id}:"
         for key in [k for k in self._tool_start_times if k.startswith(prefix)]:
             del self._tool_start_times[key]
-        self._context_pack_prompt.forget(session_id)
+        for packs in self._all_org_packs():
+            packs.prompt.forget(session_id)
 
     # ── context_mode facade ────────────────────────────────────────────────────
 
@@ -1813,11 +1880,19 @@ class GoogleAdkAdapter:
             # conversation — and is idempotent within a turn.
             self._apply_system_prompt_override(llm_request)
 
-            await self._inject_context_pack_list(
-                llm_request, is_conversation_open, session_id,
-            )
-
-            await self._inject_memory_context(llm_request, session_id, is_conversation_open)
+            # The pack catalog/instruction reads and the memory read are
+            # independent, so they run at the same time: the wait is the
+            # slowest one, not their sum. They are applied in the same order
+            # as if run one after another (pack list first, then memory
+            # prepended).
+            prepared_packs, context = _first_error_or_results(await asyncio.gather(
+                self._prepare_pack_list(is_conversation_open, session_id),
+                self._fetch_memory_context(session_id, is_conversation_open),
+                return_exceptions=True,
+            ))
+            self._apply_pack_list(llm_request, *prepared_packs)
+            if context:
+                self._inject_context(llm_request, context)
 
             if existing is not None:
                 if inspect.iscoroutinefunction(existing):
@@ -1861,8 +1936,18 @@ class GoogleAdkAdapter:
         Resolved per-conversation (W2c) via ``_config_flag`` on the
         ``inject_at_open`` flag.
         """
+        context = await self._fetch_memory_context(session_id, is_conversation_open)
+        if context:
+            self._inject_context(llm_request, context)
+
+    async def _fetch_memory_context(
+        self, session_id: str | None, is_conversation_open: bool
+    ) -> Any:
+        """The memory read for this turn's injection, or ``None`` (cadence says
+        not now, no owner, empty, or the read failed)."""
         if self._should_inject_fast_context(is_conversation_open):
-            await self._inject_fast_context(llm_request, session_id)
+            return await self._fetch_fast_context(session_id)
+        return None
 
     def _inject_context(self, llm_request: Any, context: Any) -> None:
         """Prepend Beacon context to the system instruction in the LLM request.
@@ -1892,19 +1977,31 @@ class GoogleAdkAdapter:
                 type(llm_request).__name__, e,
             )
 
-    def _catalog_is_stale(self) -> bool:
-        return catalog_is_stale(self._catalog_fetched_at, self._catalog_ttl_s)
+    def _catalog_is_stale(self, packs: _OrgPacks) -> bool:
+        return catalog_is_stale(packs.fetched_at, self._catalog_ttl_s)
 
-    async def _refresh_context_pack_list(self, retrieval: Any) -> None:
-        """Refetch the catalog on ``retrieval`` and replace the agent's catalog.
+    # While an org's catalog has never loaded (a failed first fetch, or its
+    # state was dropped to bound memory), how often a turn tries again.
+    _CATALOG_RETRY_S = 30.0
 
+    def _catalog_missing(self, packs: _OrgPacks) -> bool:
+        """No catalog has loaded for this org and a retry is due."""
+        return not packs.loaded and (
+            packs.fetched_at is None
+            or monotonic() - packs.fetched_at >= self._CATALOG_RETRY_S
+        )
+
+    async def _refresh_context_pack_list(self, packs: _OrgPacks, retrieval: Any) -> None:
+        """Refetch the catalog on ``retrieval`` and replace ``packs``' catalog.
+
+        ``packs`` is the org state of the connection ``retrieval`` belongs to.
         A failed fetch keeps the previous catalog. The attempt still restarts
         the TTL, so a Beacon outage costs one failed read per TTL window
         rather than one per model call. A None fetch replaces the catalog
         with an empty one.
         """
-        self._catalog_fetched_at = monotonic()
-        previous = self._pack_catalog
+        packs.fetched_at = monotonic()
+        previous = packs.catalog
         try:
             new_context_pack_list = await retrieval.get_context_pack_list(agent_id=self.agent_id)
             pack_ids, catalog_block, pack_versions = parse_context_pack_catalog(
@@ -1918,13 +2015,90 @@ class GoogleAdkAdapter:
                 type(e).__name__, e,
             )
             return
-        # One catalog per agent. A pack listed before and missing now is
+        # One catalog per org. A pack listed before and missing now is
         # remembered as removed; one that reappears is cleared from that set.
-        self._pack_catalog = _PackCatalog(
+        packs.catalog = _PackCatalog(
             pack_ids, catalog_block, pack_versions,
             removed=(previous.removed | (previous.ids - pack_ids)) - pack_ids,
             server_seen=previous.server_seen,
         )
+        packs.loaded = True
+
+    async def _prepare_pack_list(
+        self,
+        is_conversation_open: bool = False,
+        session_id: str | None = None,
+    ) -> tuple[_OrgPacks, _PackCatalog, str | None]:
+        """Refresh this session's org catalog when due and fetch the
+        context-pack instruction; returns ``(org packs, catalog, instruction)``.
+
+        The instruction is only wanted when the catalog lists packs. It is
+        fetched alongside the catalog when the org's catalog already lists
+        packs, or when a refresh is due and none has loaded yet
+        (speculative); otherwise only after a refresh that turned packs up.
+        Dropped when the final catalog lists none.
+        """
+        # The session's bound auth's connection (None: unbound or released).
+        conn = self._conn_for_session(session_id)
+        retrieval = conn.retrieval if conn is not None else None
+        packs = self._org_packs_for(conn)
+
+        async def get_instruction() -> str | None:
+            if not session_id:
+                return CONTEXT_PACK_INSTRUCTION
+            # Same org and connection as the catalog read; not re-resolved,
+            # so a release mid-read can't land it on another org.
+            return await packs.prompt.get(session_id, retrieval)
+
+        async def no_read() -> None:
+            return None
+
+        refresh_due = retrieval is not None and (
+            is_conversation_open
+            or self._catalog_missing(packs)
+            or self._catalog_is_stale(packs)
+        )
+        fetch_instruction_early = bool(packs.catalog.ids) or (
+            refresh_due and not packs.loaded
+        )
+        _, instruction = _first_error_or_results(await asyncio.gather(
+            self._refresh_context_pack_list(packs, retrieval) if refresh_due else no_read(),
+            get_instruction() if fetch_instruction_early else no_read(),
+            return_exceptions=True,
+        ))
+        # The instruction explains the catalog; with no packs it is only cost.
+        catalog = packs.catalog
+        if not catalog.ids:
+            return packs, catalog, None
+        if not fetch_instruction_early:
+            # The refreshed catalog now lists packs; the last one didn't.
+            instruction = await get_instruction()
+        return packs, catalog, instruction
+
+    def _apply_pack_list(
+        self, llm_request: Any, packs: _OrgPacks, catalog: _PackCatalog,
+        instruction: str | None,
+    ) -> None:
+        try:
+            config = getattr(llm_request, "config", None)
+            if config is None:
+                return
+            current = getattr(config, "system_instruction", None) or ""
+            # Match the block header, not the instruction's quoted mention
+            # of the marker, so a prompt that already carries the
+            # instruction still gets the catalog.
+            if f"{_CONTEXT_PACK_LIST_MARKER}\n" in current:
+                return
+            parts = [current] if current else []
+            if instruction and not packs.prompt.present_in(current, instruction):
+                parts.append(instruction)
+            parts.append(catalog.block)
+            config.system_instruction = "\n\n".join(parts)
+        except Exception as e:
+            logger.warning(
+                "[ADK] pack catalog not applied to llm_request: %s: %s",
+                type(e).__name__, e,
+            )
 
     async def _inject_context_pack_list(
         self,
@@ -1938,9 +2112,9 @@ class GoogleAdkAdapter:
            :meth:`get_context_pack_instruction`) goes right before the list,
            unless the agent's own instruction already contains it.
 
-           Caches the fetched CONTEXT PACK list as the agent's catalog
-           (``_pack_catalog``, shared by every user), reused on later turns to
-           assemble system instructions. Refetched, on the session's
+           Caches the fetched CONTEXT PACK list as the catalog of the
+           session's org (shared by that org's users), reused on later turns
+           to assemble system instructions. Refetched, on the session's
            connection, at every conversation open, and on any model call once
            the cached copy is older than context_pack_catalog_ttl_s (when set),
            so packs added, removed, or republished mid-session reach the model
@@ -1949,44 +2123,18 @@ class GoogleAdkAdapter:
            This is a deterministic (not LLM-decided) call for the SDK
            to inject the list of authorized context packs a given agent can utilize.
         """
-        # The session's bound auth's connection (None: unbound or released).
-        conn = self._conn_for_session(session_id)
-        retrieval = conn.retrieval if conn is not None else None
-        if retrieval is not None and (
-            is_conversation_open or self._catalog_is_stale()
-        ):
-            await self._refresh_context_pack_list(retrieval)
-        # The instruction explains the catalog; with no packs it is only cost.
-        catalog = self._pack_catalog
-        instruction = None
-        if catalog.ids:
-            instruction = (
-                await self.get_context_pack_instruction(session_id)
-                if session_id else CONTEXT_PACK_INSTRUCTION
-            )
-        try:
-            config = getattr(llm_request, "config", None)
-            if config is None:
-                return
-            current = getattr(config, "system_instruction", None) or ""
-            # Match the block header, not the instruction's quoted mention
-            # of the marker, so a prompt that already carries the
-            # instruction still gets the catalog.
-            if f"{_CONTEXT_PACK_LIST_MARKER}\n" in current:
-                return
-            parts = [current] if current else []
-            if instruction and not self._context_pack_prompt.present_in(current, instruction):
-                parts.append(instruction)
-            parts.append(catalog.block)
-            config.system_instruction = "\n\n".join(parts)
-        except Exception as e:
-            logger.warning(
-                "[ADK] pack catalog not applied to llm_request: %s: %s",
-                type(e).__name__, e,
-            )
+        prepared = await self._prepare_pack_list(is_conversation_open, session_id)
+        self._apply_pack_list(llm_request, *prepared)
 
     async def _inject_fast_context(self, llm_request: Any, session_id: str | None) -> None:
         """Fetch fast (profile) context for the current owner and inject it.
+        See :meth:`_fetch_fast_context`."""
+        context = await self._fetch_fast_context(session_id)
+        if context:
+            self._inject_context(llm_request, context)
+
+    async def _fetch_fast_context(self, session_id: str | None) -> Any:
+        """Fetch fast (profile) context for the current owner.
 
         Extracted from ``wrap_before_model`` so the callback stays under the
         cognitive-complexity budget. Best-effort: any failure is swallowed so a
@@ -1994,7 +2142,7 @@ class GoogleAdkAdapter:
         no owner to read for, so nothing is injected.
         """
         if self._user_binding(session_id) is None:
-            return
+            return None
         try:
             context = await self.get_context()
             # Beacon registers the conversation/participant asynchronously (the
@@ -2028,10 +2176,10 @@ class GoogleAdkAdapter:
                 bool(context and context.get("userContext")),
                 attempts,
             )
-            if context:
-                self._inject_context(llm_request, context)
+            return context
         except Exception as e:
             logger.warning("[ADK] _inject_fast_context failed: %s", e)
+            return None
 
     def _apply_system_prompt_override(self, llm_request: Any) -> None:
         """Replace the base system instruction with a per-conversation override (W2c).
@@ -2398,13 +2546,19 @@ class GoogleAdkAdapter:
         return getattr(tool_context, "session_id", None)
 
     def _extract_user_message(self, llm_request: Any) -> str:
+        """The text of the newest user content, or ``""`` if it has none.
+
+        Only the newest user content counts. When it is a tool response (an
+        invocation resumed after a long-running tool), there is no new user
+        text: an earlier one is the previous turn's prompt or ADK's "For
+        context:" rewrite of another agent's message, not this turn's.
+        """
         try:
             for content in reversed(llm_request.contents or []):
                 if getattr(content, "role", None) == "user":
                     parts = getattr(content, "parts", None) or []
                     texts = [p.text for p in parts if getattr(p, "text", None)]
-                    if texts:
-                        return " ".join(texts)
+                    return " ".join(texts)
         except (AttributeError, KeyError, TypeError) as e:
             logger.warning(
                 "[ADK] _extract_user_message: %s on %s: %s",

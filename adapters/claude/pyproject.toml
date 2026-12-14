@@ -17,6 +17,7 @@ keywords = ["claude", "agent", "memory", "ingestion"]
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "agent-context-sdk>=0.7.0",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]

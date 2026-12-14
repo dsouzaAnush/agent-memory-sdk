@@ -41,6 +41,8 @@ def _make_adapter(retrieval_client: Any = None, **overrides: Any) -> LangGraphAd
         "graph": _build_graph(),
         "agent_id": "bot",
         "dataspace": "default",
+        # No memory read in the pre-turn reads: these tests cover the packs.
+        "context_mode": "manual",
     }
     kwargs.update(overrides)
     adapter = LangGraphAdapter(**kwargs)
@@ -53,6 +55,13 @@ def _mock_retrieval(return_value: Any = PACK) -> AsyncMock:
     client = AsyncMock()
     client.get_context_pack = AsyncMock(return_value=return_value)
     return client
+
+
+async def _turn(adapter: LangGraphAdapter, *, is_open: bool = False, session_id: str = "ses-1") -> Any:
+    """One turn's pre-graph reads (memory, pack catalog, instruction)."""
+    return await adapter._pre_turn_reads(
+        {"messages": []}, session_id, OWNER, adapter.conn, is_open=is_open,
+    )
 
 
 async def _invoke(tool: StructuredTool, *, sid: str | None = "ses-1", **args: Any) -> Any:
@@ -73,10 +82,10 @@ class _Harness:
         self.retrieval.get_context_pack = AsyncMock(return_value=return_value, side_effect=raises)
 
     def pack_versions(self) -> dict[str, int]:
-        return self.adapter._pack_versions
+        return self.adapter._catalog_for(self.adapter.conn).pack_versions
 
     def catalog_block(self) -> str:
-        return self.adapter._allowed_context_pack_list
+        return self.adapter._catalog_for(self.adapter.conn).pack_list
 
     def make_tool(self, pack_ids: list[str]) -> StructuredTool:
         return self.adapter.make_get_context_pack_tool(pack_ids)
@@ -86,9 +95,7 @@ class _Harness:
 
     async def load_catalog(self, packs: list[dict]) -> None:
         self.retrieval.get_context_pack_list = AsyncMock(return_value={"contextPacks": packs})
-        await self.adapter._maybe_inject_context_pack_list(
-            {"messages": []}, conn=self.adapter.conn, is_open=True
-        )
+        await _turn(self.adapter, is_open=True)
 
 
 @pytest.fixture
@@ -160,14 +167,14 @@ async def test_empty_catalog_keeps_constructor_fallback() -> None:
     adapter = _make_adapter(client)
     tool = adapter.make_get_context_pack_tool(["PlanRules"])
 
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=True)
+    await _turn(adapter, is_open=True)
     client.get_context_pack_list.reset_mock()
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=False)
+    await _turn(adapter, is_open=False)
     client.get_context_pack_list.assert_not_awaited()
     result = await _invoke(tool, sid="ses-1", context_pack_id="PlanRules")
 
-    assert adapter._allowed_pack_ids == set()
-    assert adapter._allowed_context_pack_list == "[Available context packs]\n{}"
+    assert adapter._catalog_for(adapter.conn).pack_ids == set()
+    assert adapter._catalog_for(adapter.conn).pack_list == "[Available context packs]\n{}"
     assert result["status"] == "ok"
 
 
@@ -178,12 +185,12 @@ async def test_empty_refresh_after_server_catalog_does_not_restore_pinned() -> N
     ]})
     adapter = _make_adapter(client, context_pack_catalog_ttl_s=_TTL)
     tool = adapter.make_get_context_pack_tool(["Pinned"])
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=True)
+    await _turn(adapter, is_open=True)
 
     # Every pack unpublished: the server catalog stays authoritative.
     client.get_context_pack_list.return_value = {"contextPacks": []}
-    adapter._catalog_fetched_at -= _TTL
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=False)
+    adapter._catalog_for(adapter.conn).fetched_at -= _TTL
+    await _turn(adapter, is_open=False)
     client.get_context_pack.reset_mock()
 
     pinned = await _invoke(tool, sid="ses-1", context_pack_id="Pinned")
@@ -202,18 +209,18 @@ async def test_catalog_refetched_mid_session_once_ttl_expires() -> None:
     ]})
     adapter = _make_adapter(client, context_pack_catalog_ttl_s=_TTL)
 
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=True)
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=False)
+    await _turn(adapter, is_open=True)
+    await _turn(adapter, is_open=False)
     assert client.get_context_pack_list.await_count == 1
 
     client.get_context_pack_list.return_value = {"contextPacks": [
         {"contextPackId": "PlanRules", "description": "", "version": 12},
     ]}
-    adapter._catalog_fetched_at -= _TTL
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=False)
+    adapter._catalog_for(adapter.conn).fetched_at -= _TTL
+    await _turn(adapter, is_open=False)
 
     assert client.get_context_pack_list.await_count == 2
-    assert adapter._pack_versions == {"PlanRules": 12}
+    assert adapter._catalog_for(adapter.conn).pack_versions == {"PlanRules": 12}
 
 
 async def test_catalog_ttl_opt_out_fetches_only_at_session_open() -> None:
@@ -223,12 +230,12 @@ async def test_catalog_ttl_opt_out_fetches_only_at_session_open() -> None:
     ]})
     adapter = _make_adapter(client)
 
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=True)
-    adapter._catalog_fetched_at -= 10 * _TTL
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=False)
+    await _turn(adapter, is_open=True)
+    adapter._catalog_for(adapter.conn).fetched_at -= 10 * _TTL
+    await _turn(adapter, is_open=False)
     assert client.get_context_pack_list.await_count == 1
 
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=True)
+    await _turn(adapter, is_open=True)
     assert client.get_context_pack_list.await_count == 2
 
 
@@ -237,8 +244,8 @@ async def test_catalog_custom_ttl_controls_refetch() -> None:
     client.get_context_pack_list = AsyncMock(return_value={"contextPacks": []})
     adapter = _make_adapter(client, context_pack_catalog_ttl_s=0)
 
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=True)
-    await adapter._maybe_inject_context_pack_list({"messages": []}, conn=adapter.conn, is_open=False)
+    await _turn(adapter, is_open=True)
+    await _turn(adapter, is_open=False)
     assert client.get_context_pack_list.await_count == 2
 
 
@@ -298,31 +305,15 @@ async def test_injected_system_message_carries_instruction_then_catalog() -> Non
     client.get_context_pack_list = AsyncMock(return_value={"contextPacks": [{"contextPackId": "PlanRules", "description": "d"}]})
     adapter = _make_adapter(client)
 
-    out = await adapter._maybe_inject_context_pack_list(
-        {"messages": []}, conn=adapter.conn, is_open=True, session_id="ses-1",
-    )
+    out = await _turn(adapter, is_open=True)
     msg = out["messages"][0]
     assert isinstance(msg, SystemMessage)
     assert msg.id == "agentic-context-pack-list"
     assert msg.content.startswith("SERVER INSTR\n\n[Available context packs]\n{\"PlanRules\"")
 
     # Later turns reuse the pinned text.
-    await adapter._maybe_inject_context_pack_list(
-        {"messages": []}, conn=adapter.conn, session_id="ses-1"
-    )
+    await _turn(adapter)
     client.get_system_prompt.assert_awaited_once()
-
-
-async def test_injection_without_session_uses_bundled_instruction() -> None:
-    client = _mock_retrieval()
-    client.get_context_pack_list = AsyncMock(return_value={"contextPacks": [{"contextPackId": "PlanRules", "description": "d"}]})
-    adapter = _make_adapter(client)
-
-    out = await adapter._maybe_inject_context_pack_list(
-        {"messages": []}, conn=adapter.conn, is_open=True
-    )
-    assert out["messages"][0].content.startswith(CONTEXT_PACK_INSTRUCTION)
-    client.get_system_prompt.assert_not_awaited()
 
 
 async def test_end_session_forgets_pinned_instruction() -> None:

@@ -236,10 +236,10 @@ async def test_released_auth_is_refused_everywhere_without_a_new_exchange(beacon
         assert alice.exchanges == exchanges and a._conns.users.live() == []
 
 
-async def test_context_pack_catalog_is_per_agent_not_per_user(beacon) -> None:
-    """By design one catalog serves the adapter (it depends only on the
-    agent): a user whose own fetch fails sees the catalog another user's
-    session fetched."""
+async def test_context_pack_catalog_is_per_org_not_per_user(beacon) -> None:
+    """One catalog serves each org (it depends only on the agent and the
+    org): a user whose own fetch fails sees the catalog another user of the
+    same org fetched."""
     alice, bob = user_auth(ALICE), user_auth(BOB)
     catalog = {"contextPacks": [{"contextPackId": "p1", "description": "d"}]}
     async with user_only() as a:
@@ -254,8 +254,9 @@ async def test_context_pack_catalog_is_per_agent_not_per_user(beacon) -> None:
         await a.run("hi", session_id="sa", auth=alice)
         await a.run("hi", session_id="sb", auth=bob)
         assert fetched_by == [ALICE, BOB]
-        assert a._allowed_pack_ids == {"p1"}
-        assert '"p1"' in a._allowed_context_pack_list
+        [catalog] = a._catalogs.values()  # both users are in one org
+        assert catalog.pack_ids == {"p1"}
+        assert '"p1"' in catalog.pack_list
 
 
 def owners_by_conn(a: LangGraphAdapter) -> dict:
@@ -292,14 +293,14 @@ async def test_release_forgets_the_users_sessions(beacon) -> None:
 def gate_prefetch(a: LangGraphAdapter) -> tuple[asyncio.Event, asyncio.Event]:
     """Park stream() in its pre-graph context fetch until ``gate`` is set."""
     gate, entered = asyncio.Event(), asyncio.Event()
-    orig = a._maybe_fetch_and_inject_context
+    orig = a._fetch_context_message
 
-    async def gated(inputs, session_id, owner, conn):
+    async def gated(session_id, owner, conn):
         entered.set()
         await gate.wait()
-        return await orig(inputs, session_id, owner, conn)
+        return await orig(session_id, owner, conn)
 
-    a._maybe_fetch_and_inject_context = gated  # type: ignore[method-assign]
+    a._fetch_context_message = gated  # type: ignore[method-assign]
     return gate, entered
 
 

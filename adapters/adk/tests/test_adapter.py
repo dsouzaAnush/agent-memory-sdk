@@ -142,6 +142,40 @@ def test_no_user_message_when_contents_empty():
     assert not any(r.event_type == "user_message" for r in buf)
 
 
+def _content(role: str, *, text: str | None = None) -> SimpleNamespace:
+    part = SimpleNamespace(text=text, function_response=None if text else {"result": "ok"})
+    return SimpleNamespace(role=role, parts=[part])
+
+
+def test_tool_response_turn_does_not_resend_an_earlier_prompt():
+    # A new invocation whose newest user content is a tool response (resumed
+    # after a long-running tool) has no new user text. The earlier prompt
+    # was the previous turn's, so it is not sent again.
+    adapter, _ = make_adapter()
+    req = MagicMock()
+    req.contents = [
+        _content("user", text="Book the flight"),
+        _content("model", text="Booking it now"),
+        _content("user"),  # function response, no text
+    ]
+    adapter._on_before_model(_ctx_with_invocation("s-resume", "inv-2"), req)
+    buf = adapter._buffers.get("s-resume", [])
+    assert not any(r.event_type == "user_message" for r in buf)
+
+
+def test_newest_user_text_is_the_prompt():
+    adapter, _ = make_adapter()
+    req = MagicMock()
+    req.contents = [
+        _content("user", text="first"),
+        _content("model", text="ok"),
+        _content("user", text="second"),
+    ]
+    adapter._on_before_model(make_ctx("s-new"), req)
+    users = [r.content for r in adapter._buffers["s-new"] if r.event_type == "user_message"]
+    assert users == ["second"]
+
+
 # ── interaction_id is fresh per turn ─────────────────────────────────────────
 
 async def test_interaction_id_shared_within_turn_and_fresh_per_turn():
@@ -1972,7 +2006,7 @@ async def test_context_pack_list_injected_at_conversation_open():
     assert "[Available context packs]" in req.config.system_instruction
     assert "PlanRules" in req.config.system_instruction
     assert "BASE PROMPT" in req.config.system_instruction
-    assert adapter._pack_catalog.ids == {"PlanRules"}
+    assert adapter._org_packs_for(_mock_conn(adapter)).catalog.ids == {"PlanRules"}
 
 
 @pytest.mark.asyncio
@@ -2026,7 +2060,7 @@ async def test_context_pack_list_refetched_mid_session_once_ttl_expires():
     await cb(make_ctx("s-pack-ttl"), make_llm_request_with_config("BASE PROMPT"))
     _mock_conn(adapter).retrieval.get_context_pack_list.assert_awaited_once()
 
-    adapter._catalog_fetched_at -= _TTL
+    adapter._org_packs_for(_mock_conn(adapter)).fetched_at -= _TTL
     await cb(make_ctx("s-pack-ttl"), make_llm_request_with_config("BASE PROMPT"))
     assert _mock_conn(adapter).retrieval.get_context_pack_list.await_count == 2
 
@@ -2041,7 +2075,7 @@ async def test_context_pack_list_ttl_opt_out_fetches_only_at_session_open():
     cb = adapter.wrap_before_model()
 
     await cb(make_ctx("s-pack-off"), make_llm_request_with_config("BASE PROMPT"))
-    adapter._catalog_fetched_at -= 10 * _TTL
+    adapter._org_packs_for(_mock_conn(adapter)).fetched_at -= 10 * _TTL
     await cb(make_ctx("s-pack-off"), make_llm_request_with_config("BASE PROMPT"))
     _mock_conn(adapter).retrieval.get_context_pack_list.assert_awaited_once()
 
@@ -2056,21 +2090,21 @@ async def test_empty_refresh_after_server_catalog_does_not_restore_pinned():
     retrieval.get_context_pack_list = AsyncMock(
         return_value={"contextPacks": [{"contextPackId": "Served", "description": ""}]}
     )
-    assert adapter._pack_catalog.allowed(["Pinned"]) == {"Pinned"}
+    assert adapter._org_packs_for(None).catalog.allowed(["Pinned"]) == {"Pinned"}
 
-    await adapter._refresh_context_pack_list(retrieval)
-    assert adapter._pack_catalog.allowed(["Pinned"]) == {"Served"}
+    await adapter._refresh_context_pack_list(adapter._org_packs_for(None), retrieval)
+    assert adapter._org_packs_for(None).catalog.allowed(["Pinned"]) == {"Served"}
 
     # Every pack unpublished: the server catalog stays authoritative.
     retrieval.get_context_pack_list.return_value = {"contextPacks": []}
-    await adapter._refresh_context_pack_list(retrieval)
-    assert adapter._pack_catalog.allowed(["Pinned"]) == set()
-    assert adapter._pack_catalog.removed == {"Served"}
+    await adapter._refresh_context_pack_list(adapter._org_packs_for(None), retrieval)
+    assert adapter._org_packs_for(None).catalog.allowed(["Pinned"]) == set()
+    assert adapter._org_packs_for(None).catalog.removed == {"Served"}
 
     # A failed fetch keeps the authoritative (empty) catalog too.
     retrieval.get_context_pack_list.side_effect = RuntimeError("boom")
-    await adapter._refresh_context_pack_list(retrieval)
-    assert adapter._pack_catalog.allowed(["Pinned"]) == set()
+    await adapter._refresh_context_pack_list(adapter._org_packs_for(None), retrieval)
+    assert adapter._org_packs_for(None).catalog.allowed(["Pinned"]) == set()
 
 
 @pytest.mark.parametrize("bad", [-1, True, "900"])
@@ -2090,7 +2124,7 @@ async def test_context_pack_list_fetch_failure_degrades_silently():
     await cb(make_ctx("s-pack-fail"), req)  # must not raise
 
     assert req.config.system_instruction == "BASE PROMPT\n\n[Available context packs]\n{}"
-    assert adapter._pack_catalog.ids == set()
+    assert adapter._org_packs_for(_mock_conn(adapter)).catalog.ids == set()
 
 
 @pytest.mark.asyncio

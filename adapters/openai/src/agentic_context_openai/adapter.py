@@ -52,13 +52,16 @@ service-account credentials share the JWT login.
 """
 from __future__ import annotations
 
+import asyncio
 import importlib
 import importlib.util
 import json
 import logging
 import os
+import threading
 import time
 import warnings
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -135,8 +138,9 @@ _NAME = "OpenAIAdapter"
 
 @dataclass
 class _PackCatalog:
-    """The adapter's context-pack catalog state: one per agent, shared by
-    every user of the adapter.
+    """One org's context-pack catalog state. The adapter keeps one per org
+    its users connect to (see :meth:`OpenAIAdapter._catalog_for`); within an
+    org it is shared by every user.
 
     ``allowed_ids`` is authoritative for the ``get_context_pack`` tool;
     ``block`` is the ``[Available context packs]\\n<json>`` text the LLM sees.
@@ -145,9 +149,10 @@ class _PackCatalog:
     ``versions`` maps pack id -> catalog version (ints only) so the pack tool
     can fill in an omitted ``context_pack_version``. ``removed`` holds packs
     withdrawn mid-session, ``server_seen`` whether the server has ever
-    listed packs, ``fetched_at`` the last fetch time. ``prompt`` pins the
+    listed packs, ``loaded`` whether a server catalog (even an empty one)
+    has been applied, ``fetched_at`` the last fetch time. ``prompt`` pins the
     server-published context-pack instruction per session. The fetch runs on
-    the calling user's connection; the result serves every user.
+    the calling user's connection and is stored in that connection's org.
     """
 
     allowed_ids: set[str] = field(default_factory=set)
@@ -162,6 +167,11 @@ class _PackCatalog:
     # "fall back to the pinned ids" (which would re-advertise packs the
     # server dropped).
     server_seen: bool = False
+    # True once a server catalog (even an empty one) has been applied. Until
+    # then a fetch is due on every turn (at most every _CATALOG_RETRY_S), so
+    # an org whose catalog was dropped from the cache, or whose first fetch
+    # failed, recovers on its next turn.
+    loaded: bool = False
     # Monotonic time of the last catalog fetch attempt (None = never).
     fetched_at: float | None = None
     prompt: SessionPrompt = field(
@@ -264,9 +274,10 @@ class OpenAIAdapter:
         # for every user. The catalog degrades to exactly these ids when it
         # has no server catalog, so the block lists what the tool accepts.
         self._pinned_valid_pack_ids: list[str] = []
-        # Context-pack catalog + server instruction prompt: per agent, shared
-        # by every user of this adapter.
-        self._catalog = _PackCatalog()
+        # Context-pack catalog + server instruction prompt, one per org (keyed
+        # on the connection's server address); see _catalog_for.
+        self._catalogs: OrderedDict[str, _PackCatalog] = OrderedDict()
+        self._catalogs_lock = threading.Lock()
         # One session serves one owner: the owner each session was first used
         # for. A different owner on that session raises ``ValueError``.
         self._session_owners: dict[str, str] = {}
@@ -320,7 +331,8 @@ class OpenAIAdapter:
         for key in [k for k in self._seeded_contexts if k[0] == session_id]:
             del self._seeded_contexts[key]
         self._session_owners.pop(session_id, None)
-        self._catalog.prompt.forget(session_id)
+        for catalog in self._all_catalogs():
+            catalog.prompt.forget(session_id)
         return self._pop_and_close(lambda k: k[0] == session_id)
 
     def _close_connection_managers(self, conn: Connection) -> Any:
@@ -745,7 +757,7 @@ class OpenAIAdapter:
             self._check_open()
             return CONTEXT_PACK_INSTRUCTION
         _, _, conn = await self._resolve(session_id, None, auth, fallback=False)
-        return await self._catalog.prompt.get(session_id, conn.retrieval)
+        return await self._catalog_for(conn).prompt.get(session_id, conn.retrieval)
 
     def _should_inject_fast_context(self, session_id: str, *, is_open: bool) -> bool:
         """Mirror the cadence rule used by the other adapters."""
@@ -753,7 +765,38 @@ class OpenAIAdapter:
             return is_open
         return False
 
-    def _update_context_pack_list(self, new_context_pack_list: dict) -> None:
+    # At most this many orgs' catalogs are kept; the least recently used is
+    # dropped and simply fetched again.
+    _MAX_CATALOGS = 1_000
+
+    def _catalog_for(self, conn: Connection | None) -> _PackCatalog:
+        """The context-pack state for ``conn``'s org (created on first use).
+
+        Keyed on the connection's server address; the agent id and dataspace
+        are fixed for the adapter. No connection (or no address) → ``""``.
+        """
+        url = getattr(getattr(conn, "retrieval", None), "base_url", None)
+        key = url if isinstance(url, str) else ""
+        with self._catalogs_lock:
+            catalog = self._catalogs.get(key)
+            if catalog is None:
+                catalog = self._catalogs[key] = _PackCatalog()
+                # A new org catalog starts from the pinned ids, so the block
+                # and the pack tool agree before its first fetch.
+                self._seed_pinned(catalog)
+                while len(self._catalogs) > self._MAX_CATALOGS:
+                    self._catalogs.popitem(last=False)
+            else:
+                self._catalogs.move_to_end(key)
+            return catalog
+
+    def _all_catalogs(self) -> list[_PackCatalog]:
+        with self._catalogs_lock:
+            return list(self._catalogs.values())
+
+    def _update_context_pack_list(
+        self, catalog: _PackCatalog, new_context_pack_list: dict,
+    ) -> None:
         """Transform Beacon's pack catalog into the system-instruction block
         + populate the id allowlist used by the pack tool.
 
@@ -764,7 +807,6 @@ class OpenAIAdapter:
         agree on which ids are usable) only until the server has returned a
         non-empty catalog; after that an empty refresh means no packs.
         """
-        catalog = self._catalog
         new_map: dict[str, dict] = {}
         new_pack_versions: dict[str, int] = {}
         for pack in new_context_pack_list.get("contextPacks", []):
@@ -801,33 +843,52 @@ class OpenAIAdapter:
             new_map[pack_id] = entry
         if new_map:
             catalog.server_seen = True
-        elif self._pinned_fallback_allowed():
+        elif self._pinned_fallback_allowed(catalog):
             # Only before the server has ever listed packs: degrade to the
             # pinned ids so the block and the tool agree on what is callable.
-            new_map = self._build_pinned_catalog()
+            new_map = self._build_pinned_catalog(catalog)
         new_ids = set(new_map)
         catalog.removed = (catalog.removed | (catalog.allowed_ids - new_ids)) - new_ids
-        self._publish_catalog(new_map, new_pack_versions)
+        self._publish_catalog(catalog, new_map, new_pack_versions)
+        catalog.loaded = True
 
-    def _forget_pack(self, pack_id: str) -> None:
+    def _seed_pinned(self, catalog: _PackCatalog) -> None:
+        """Publish the pinned ids on ``catalog`` while it has nothing and the
+        server has never listed packs (so a tools-only integrator still has a
+        working pack tool)."""
+        if self._pinned_fallback_allowed(catalog) and not catalog.allowed_ids:
+            self._publish_catalog(catalog, self._build_pinned_catalog(catalog))
+
+    def _forget_pack(self, catalog: _PackCatalog, pack_id: str) -> None:
         """Drop a pack the server reported gone from the cached catalog."""
-        catalog = self._catalog
         catalog.allowed_ids.discard(pack_id)
         catalog.versions.pop(pack_id, None)
         catalog.block = remove_pack_from_catalog(catalog.block, pack_id)
         catalog.removed.add(pack_id)
 
-    def _catalog_is_stale(self) -> bool:
-        return catalog_is_stale(self._catalog.fetched_at, self._catalog_ttl_s)
+    def _catalog_is_stale(self, catalog: _PackCatalog) -> bool:
+        return catalog_is_stale(catalog.fetched_at, self._catalog_ttl_s)
 
-    def _pinned_fallback_allowed(self) -> bool:
+    # While no catalog has loaded for an org, how often a turn tries again
+    # (a failed first fetch, or a catalog dropped from the cache, leaves
+    # nothing to validate pack ids against).
+    _CATALOG_RETRY_S = 30.0
+
+    def _catalog_missing(self, catalog: _PackCatalog) -> bool:
+        """No catalog has loaded and a retry is due."""
+        return not catalog.loaded and (
+            catalog.fetched_at is None
+            or time.monotonic() - catalog.fetched_at >= self._CATALOG_RETRY_S
+        )
+
+    def _pinned_fallback_allowed(self, catalog: _PackCatalog) -> bool:
         """True while the pinned ids may stand in for the server catalog:
         only before the server has ever listed packs. After that the server
         is authoritative, and an empty or unreachable catalog must not
         re-advertise pinned packs the server dropped."""
-        return not self._catalog.server_seen
+        return not catalog.server_seen
 
-    def _build_pinned_catalog(self) -> dict[str, dict]:
+    def _build_pinned_catalog(self, catalog: _PackCatalog) -> dict[str, dict]:
         """Synthetic catalog from pinned ids — same shape as the server's,
         but with empty ``description``/``dataNeeds`` since those come from
         the server. Used when the server catalog is empty or unreachable so
@@ -838,11 +899,12 @@ class OpenAIAdapter:
         return {
             pid: {"description": "", "dataNeeds": []}
             for pid in self._pinned_valid_pack_ids
-            if pid not in self._catalog.removed
+            if pid not in catalog.removed
         }
 
     def _publish_catalog(
         self,
+        catalog: _PackCatalog,
         source_map: dict[str, dict],
         pack_versions: dict[str, int] | None = None,
     ) -> None:
@@ -851,9 +913,8 @@ class OpenAIAdapter:
         Everything the pack tool accepts is listed in the block, and vice
         versa — so the LLM never sees an id the tool would reject, and the
         tool never accepts an id the LLM wasn't told about. The catalog is
-        per agent: one fetch serves every user of this adapter.
+        per org: one fetch serves every user of that org.
         """
-        catalog = self._catalog
         catalog.allowed_ids = set(source_map)
         catalog.block = f"{CONTEXT_PACK_LIST_MARKER}\n{json.dumps(source_map)}"
         catalog.versions = dict(pack_versions or {})
@@ -873,8 +934,8 @@ class OpenAIAdapter:
         The Agents SDK re-invokes the returned coroutine on every turn.
         On the first invocation per ``session_id`` it fetches the agent's
         authorized context-pack catalog from Beacon on the user's connection
-        and caches it on the adapter (the catalog is per agent, shared by
-        every user):
+        and caches it on the adapter (the catalog is per org, shared by
+        every user of that org):
 
           - the id set the ``get_context_pack`` tool validates
             against (server catalog wins over the pinned ``valid_pack_ids``
@@ -972,13 +1033,18 @@ class OpenAIAdapter:
                 session_id, owner_id, user, fallback=False,
             )
             self._claim(session_id, owner)
-            catalog = self._catalog
+            catalog = self._catalog_for(conn)
             # Snapshot-then-mark mirrors the Claude adapter: a failed fetch
             # does NOT retry. Uses its own gate (not shared with ``push()``'s
             # fast-context seed) so either call order works.
             is_open = session_id not in self._catalog_fetched_sessions
             self._catalog_fetched_sessions.add(session_id)
-            if is_open or self._catalog_is_stale():
+            catalog_due = (
+                is_open or self._catalog_missing(catalog)
+                or self._catalog_is_stale(catalog)
+            )
+
+            async def load_catalog() -> None:
                 # Set before the fetch: a failed refresh keeps the cached
                 # catalog and waits a full TTL before trying again.
                 catalog.fetched_at = time.monotonic()
@@ -997,20 +1063,54 @@ class OpenAIAdapter:
                     # while nothing else is published. After an empty
                     # server catalog, keep the empty view.
                     # Empty pinned → empty block, tool rejects everything.
-                    if self._pinned_fallback_allowed() and not catalog.allowed_ids:
-                        self._publish_catalog(self._build_pinned_catalog())
+                    if self._pinned_fallback_allowed(catalog) and not catalog.allowed_ids:
+                        self._publish_catalog(
+                            catalog, self._build_pinned_catalog(catalog),
+                        )
                 else:
                     if fetched is None:  # no catalog: same as a failed fetch
-                        if self._pinned_fallback_allowed() and not catalog.allowed_ids:
-                            self._publish_catalog(self._build_pinned_catalog())
+                        if self._pinned_fallback_allowed(catalog) and not catalog.allowed_ids:
+                            self._publish_catalog(
+                                catalog, self._build_pinned_catalog(catalog),
+                            )
                     else:
-                        self._update_context_pack_list(fetched)
+                        self._update_context_pack_list(catalog, fetched)
+
+            async def get_instruction() -> str:
+                # SessionPrompt.get degrades to the bundled text on failure.
+                return await catalog.prompt.get(session_id, conn.retrieval)
+
+            async def no_read() -> None:
+                return None
+
+            # The two reads run at the same time, so the wait is the slower
+            # one rather than their sum. The instruction is only wanted when
+            # the catalog lists packs: it is fetched alongside the catalog
+            # when this org's catalog already lists some, or no fetch has
+            # loaded yet; otherwise only if the refreshed catalog does.
+            fetch_instruction_early = bool(catalog.allowed_ids) or (
+                catalog_due and not catalog.loaded
+            )
+            # A read that raises doesn't cancel the other; it is raised once
+            # both are done, failing the turn as it did when they ran in turn.
+            results = await asyncio.gather(
+                load_catalog() if catalog_due else no_read(),
+                get_instruction() if fetch_instruction_early else no_read(),
+                return_exceptions=True,
+            )
+            for result in results:
+                if isinstance(result, BaseException):
+                    raise result
+            instruction = results[1]
             parts = [base] if base else []
             # The instruction explains the catalog; with no packs it is only cost.
-            if catalog.allowed_ids:
-                instruction = await catalog.prompt.get(session_id, conn.retrieval)
-                if not catalog.prompt.present_in(base, instruction):
-                    parts.append(instruction)
+            if not catalog.allowed_ids:
+                instruction = None
+            elif not fetch_instruction_early:
+                # The refreshed catalog now lists packs; the last one didn't.
+                instruction = await get_instruction()
+            if instruction and not catalog.prompt.present_in(base, instruction):
+                parts.append(instruction)
             if catalog.block:
                 parts.append(catalog.block)
             return "\n\n".join(parts)
@@ -1214,8 +1314,8 @@ class OpenAIAdapter:
         # Once the server has listed packs it is authoritative, so a tool
         # built after an empty refresh doesn't resurrect dropped pinned ids.
         self._pinned_valid_pack_ids = new_pinned
-        if self._pinned_fallback_allowed() and not self._catalog.allowed_ids:
-            self._publish_catalog(self._build_pinned_catalog())
+        for catalog in self._all_catalogs():
+            self._seed_pinned(catalog)
 
         @function_tool(
             name_override="get_context_pack",
@@ -1304,7 +1404,9 @@ class OpenAIAdapter:
                 return envelope(not_ready("no open connection for this turn"))
             if sid is None:
                 return envelope(not_ready("no session for this owner yet"))
-            catalog = adapter._catalog
+            catalog = adapter._catalog_for(conn)
+            # An org's catalog the tool reaches first starts from the pinned ids.
+            adapter._seed_pinned(catalog)
 
             # Enforce CONTEXT_PACK_VERSION_GUIDANCE at the SDK boundary: when
             # the model omits ``context_pack_version``, or echoes one older
@@ -1321,6 +1423,11 @@ class OpenAIAdapter:
                     context_pack_id, allowed - catalog.removed,
                 ))
 
+            # No catalog has loaded for this org yet (first fetch failed or
+            # hasn't run) and no pinned ids: say retrieval isn't ready rather
+            # than call a real pack invalid.
+            if not allowed and not catalog.loaded:
+                return envelope(not_ready("context-pack catalog not loaded yet"))
             if context_pack_id not in allowed:
                 logger.info(
                     "[OpenAI] get_context_pack: invalid pack id %r",
@@ -1365,7 +1472,7 @@ class OpenAIAdapter:
                         "[OpenAI] get_context_pack: %r gone on the server (%s)",
                         context_pack_id, e.status_code,
                     )
-                    adapter._forget_pack(context_pack_id)
+                    adapter._forget_pack(catalog, context_pack_id)
                     return envelope(pack_removed_result(
                         context_pack_id, catalog.allowed_ids - catalog.removed,
                     ))
@@ -1590,7 +1697,8 @@ class OpenAIAdapter:
                     "ingested right away.", hooks.interaction_id,
                 )
                 await hooks.flush()
-            self._catalog.prompt.clear()
+            for catalog in self._all_catalogs():
+                catalog.prompt.clear()
 
         async def leftovers() -> None:
             # Managers on no live connection (none expected).

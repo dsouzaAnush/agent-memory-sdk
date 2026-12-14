@@ -82,10 +82,10 @@ class _Harness:
         self.retrieval.get_context_pack = AsyncMock(return_value=return_value, side_effect=raises)
 
     def pack_versions(self) -> dict[str, int]:
-        return self.real._pack_catalog.versions
+        return self.real._org_packs_for(_conn(self.real)).catalog.versions
 
     def catalog_block(self) -> str:
-        return self.real._pack_catalog.block
+        return self.real._org_packs_for(_conn(self.real)).catalog.block
 
     def make_tool(self, pack_ids):
         return _make_pack_tool(self.real, pack_ids)
@@ -160,8 +160,8 @@ async def test_empty_catalog_keeps_constructor_fallback():
     with in_turn("conv-1"):
         result = await tool.func(context_pack_id="PlanRules")
 
-    assert adapter._pack_catalog.ids == set()
-    assert adapter._pack_catalog.block == "[Available context packs]\n{}"
+    assert adapter._org_packs_for(_conn(adapter)).catalog.ids == set()
+    assert adapter._org_packs_for(_conn(adapter)).catalog.block == "[Available context packs]\n{}"
     assert result["status"] == "ok"
 
 
@@ -247,6 +247,13 @@ async def test_inject_skips_instruction_when_catalog_is_empty():
     await adapter._inject_context_pack_list(req, is_conversation_open=True, session_id="conv-1")
 
     assert req.config.system_instruction == "BASE\n\n[Available context packs]\n{}"
+    # First open, nothing loaded yet: the instruction is fetched alongside the
+    # catalog (speculatively) but not attached. Once the catalog is known to
+    # list no packs, later conversations don't fetch it.
+    _conn(adapter).retrieval.get_system_prompt.reset_mock()
+    req2 = _llm_request("BASE")
+    await adapter._inject_context_pack_list(req2, is_conversation_open=True, session_id="conv-1")
+    assert req2.config.system_instruction == "BASE\n\n[Available context packs]\n{}"
     _conn(adapter).retrieval.get_system_prompt.assert_not_awaited()
 
 

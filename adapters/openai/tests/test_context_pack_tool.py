@@ -78,10 +78,10 @@ class _Harness:
         self.retrieval.get_context_pack = AsyncMock(return_value=return_value, side_effect=raises)
 
     def pack_versions(self) -> dict[str, int]:
-        return self.adapter._catalog.versions
+        return self.adapter._catalog_for(None).versions
 
     def catalog_block(self) -> str:
-        return self.adapter._catalog.block
+        return self.adapter._catalog_for(None).block
 
     def make_tool(self, pack_ids):
         return self.adapter.make_get_context_pack_tool(pack_ids, session_id=self.conversation_id, auth=AUTH)
@@ -91,7 +91,7 @@ class _Harness:
 
     async def load_catalog(self, packs) -> None:
         self.retrieval.get_context_pack_list = AsyncMock(return_value={"contextPacks": packs})
-        self.adapter._catalog.fetched_at = None  # force a refetch past the first turn
+        self.adapter._catalog_for(None).fetched_at = None  # force a refetch past the first turn
         provider = self.adapter.instructions_provider("BASE", self.conversation_id, auth=AUTH)
         await provider(run_context=None, agent=None)
 

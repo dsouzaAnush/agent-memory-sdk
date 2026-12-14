@@ -184,11 +184,80 @@ login_url=, aid=)`.
 | `agent_id` | required | Registered Beacon agent id |
 | `dataspace` | `CDP_DATASPACE` or `"default"` | Beacon dataspace |
 | `context_mode` | `"auto"` | `"auto"` seeds context once per conversation. `"manual"` never seeds (the tools are still present). |
-| `context_pack_catalog_ttl_s` | `None` | Seconds to reuse the pack catalog before a mid-session refetch (`0` = every turn) |
+| `context_pack_catalog_ttl_s` | `None` | Seconds to reuse the pack catalog before a mid-session refetch (`0` = every turn). |
 | `http_observer` | `None` | `callable(event)` for every Beacon HTTP call, redacted (async mode only) |
 | `use_async` | `True` | Leave on. With `False` the hooks can't be driven by `query()`. |
 | `owner_type` | from auth | Override the owner type |
 | `agent_participant_variable` | `AiAgentType: "ClaudeAgentSDK"` | Full override of Beacon's agent-participant block |
+| `record_filter` | `None` | `callable(records) -> records` run before each send, to redact or drop records ([below](#redacting-before-send)) |
+
+## Redacting before send
+
+By default every record from a turn is sent as is, including your tools' full
+inputs and outputs. Pass `record_filter` to redact or drop records before they
+leave your process. You write the filter: only your app knows which tools return
+personal data and which fields to mask.
+
+Each record carries its text in one of two places:
+
+| `event_type` | Text is in |
+|---|---|
+| `user_message`, `agent_response` | `content` |
+| `tool_call` | `variable["Name"]` (tool name), `variable["InputValueText"]` (JSON input) |
+| `tool_result` | `variable["Name"]`, `variable["OutputValueText"]` |
+| `agent_reasoning` | `variable["OutputValueText"]` |
+
+```python
+from agentic_context import ClaudeAdapter, Record
+
+SENSITIVE_TOOLS = {"lookup_order", "get_customer_profile"}
+
+def redact(records: list[Record]) -> list[Record]:
+    out = []
+    for r in records:
+        name = (r.variable or {}).get("Name")
+        if r.event_type in ("tool_call", "tool_result") and name in SENSITIVE_TOOLS:
+            continue                                   # drop these tools' calls and results
+        update = {}
+        if r.content:
+            update["content"] = scrub(r.content)
+        if r.variable:
+            update["variable"] = {k: v if k == "Name" else scrub(v)
+                                  for k, v in r.variable.items()}
+        out.append(r.model_copy(update=update) if update else r)   # records are immutable
+    return out
+
+adapter = ClaudeAdapter(agent_id="support-bot", record_filter=redact)
+```
+
+`scrub` stands for your own masking function.
+
+The filter runs on every send: the `Stop` hook, `push()` and `ingest()`.
+
+| Your filter | What is sent |
+|---|---|
+| Returns a list of `Record` | Those records (any subset, any changes) |
+| Returns `[]` | None of your records |
+| Raises | None of your records. From a hook, an error is logged; from `push()` or `ingest()`, the error is raised |
+| Returns anything else | None of your records. From a hook, an error is logged; from `push()` or `ingest()`, a `TypeError` is raised |
+| Isn't callable | `TypeError` when the adapter is created |
+
+- **The SDK's own tools skip the filter.** Calls to and results from
+  `recall_customer_context` and `get_context_pack` on the server this adapter
+  built (`apply_to()`, or `mcp_server()` added under its `name`) are never
+  passed to your filter and are always sent, in their place in the turn. A
+  filter that drops every `tool_result` only drops your tools' results. A
+  tool with the same name on any other MCP server goes through your filter.
+- **A broken filter sends none of your records.** The filter may be what keeps
+  sensitive data out, so a failure drops them rather than sending them
+  unfiltered. In the hooks the error is logged, not raised, so the user's
+  turn still completes. Watch your logs for `record_filter` errors.
+- **Keep it fast.** It runs on the event loop, so a slow filter delays other
+  conversations in the process. Avoid network calls in it.
+- **It only changes what is stored.** The model's context and the SDK transcript
+  are untouched. Dropped records are never stored, so `get_context()` won't
+  return them later.
+- The filter gets its own copy of the list; changing it in place is safe.
 
 ## Variations
 
@@ -210,13 +279,28 @@ login_url=, aid=)`.
 - If one user has several conversations open, pass `session_id` explicitly to
   `get_context()` and `get_session()`. Omitting it uses that owner's latest
   session.
+- With several processes (pods behind a load balancer), continue each
+  conversation with `resume=<session_id>`. The hooks read the transcript the
+  SDK resumes from, so every process must be able to read it: put the
+  transcript directory on storage the processes share. If you pass earlier turns into a new SDK session yourself,
+  each new process treats the conversation as new: memory context and the
+  context-pack instruction and catalog are attached again.
+- Nothing deduplicates entries on the server. The hooks send each turn once,
+  and a `push()` for a turn already sent in this process sends nothing new.
+  But if you call `ingest()` with records already sent, or re-send a batch
+  yourself, they are stored twice.
+- Ingest runs in the background. When a pod is stopped (a deploy, a scale-down),
+  call `await adapter.close()` from your shutdown handler (SIGTERM) so turns
+  still being sent aren't lost. `close()` waits for those sends; if the server
+  is slow that can take longer than Kubernetes' default 30-second grace
+  period, so give the pod enough time to shut down.
 
 ## Go-live checklist
 
 - [ ] One adapter for the app. `agent_id` matches the registered agent.
 - [ ] One auth per user, passed to `apply_to()`. One owner per `session_id`.
 - [ ] `end_session` on conversation end, `release(auth)` on logout, and
-      `close()` on shutdown.
+      `close()` on shutdown, including SIGTERM when a pod is replaced.
 - [ ] `await adapter.get_context(sid, auth=auth)` returns data for a user with
       history.
 

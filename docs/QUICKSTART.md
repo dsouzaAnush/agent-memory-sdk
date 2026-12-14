@@ -218,6 +218,11 @@ The 30-second pause is there because newly ingested turns take about that
 long to become readable. A real app doesn't need it: customers don't come back
 that quickly.
 
+Running several processes (pods behind a load balancer)? Continue each
+conversation with the SDK's `resume=<session_id>`. The hooks read the
+transcript the SDK resumes from to tell a conversation's first turn and what
+it already holds, so keep the transcripts on storage every process can read.
+
 Guide: [adapters/claude-agent-sdk.md](adapters/claude-agent-sdk.md).
 
 ### LangGraph

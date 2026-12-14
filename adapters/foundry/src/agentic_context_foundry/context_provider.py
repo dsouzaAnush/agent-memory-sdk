@@ -10,6 +10,7 @@ calls into Records and ingests into session.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -164,20 +165,60 @@ class FoundryContextProvider(ContextProvider):
         )
 
         is_open = await adapter._claim_seed(session_id, owner)
-        if is_open:
-            formatted = adapter._format_context(
+        catalog = adapter._catalog_for(conn)
+
+        async def memory_context() -> str | None:
+            if not is_open:
+                return None
+            return adapter._format_context(
                 await adapter.get_context(
                     session_id, owner_id=owner, auth=auth,
                 )
             )
-            if formatted:
-                context.extend_instructions(self.source_id, formatted)
-        catalog = await adapter._maybe_inject_context_pack_list(conn, is_open=is_open)
+
+        async def refresh_catalog() -> None:
+            await adapter._maybe_inject_context_pack_list(
+                conn, is_open=is_open, catalog=catalog,
+            )
+
+        async def get_instruction() -> str:
+            return await adapter._instruction(session_id, conn)
+
+        async def no_read() -> None:
+            return None
+
+        # The independent reads run at the same time, so the wait is the
+        # slowest one rather than their sum. The instruction is only wanted
+        # when the catalog lists a pack: it is fetched alongside the catalog
+        # when this org's catalog already lists packs, or none has loaded yet
+        # (a fetch is about to), else after a refresh that turns packs up.
+        catalog_due = adapter._catalog_due(catalog, is_open)
+        fetch_instruction_early = bool(catalog.pack_ids) or (
+            catalog_due and not catalog.loaded
+        )
+        # One read failing must not cancel the others: collect every outcome,
+        # then raise the first failure (as the sequential version would have).
+        results = await asyncio.gather(
+            memory_context(),
+            refresh_catalog() if catalog_due else no_read(),
+            get_instruction() if fetch_instruction_early else no_read(),
+            return_exceptions=True,
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+        formatted, _, instruction = results
+        if formatted:
+            context.extend_instructions(self.source_id, formatted)
         allowed_pack_ids = set(catalog.pack_ids)
         # The instruction explains the catalog; with no packs it is only cost.
-        if allowed_pack_ids:
-            instruction = await adapter._instruction(session_id, conn)
-            if not adapter._context_pack_prompt.present_in(
+        if not allowed_pack_ids:
+            instruction = None
+        elif not fetch_instruction_early:
+            # The refreshed catalog now lists packs; the last one didn't.
+            instruction = await get_instruction()
+        if instruction is not None:
+            if not catalog.prompt.present_in(
                 adapter._agent_instructions_text(agent), instruction,
             ):
                 context.extend_instructions(self.source_id, instruction)

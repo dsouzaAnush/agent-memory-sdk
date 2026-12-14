@@ -45,13 +45,13 @@ class _Harness:
         self.retrieval.get_context_pack = AsyncMock(return_value=return_value, side_effect=raises)
 
     def pack_versions(self) -> dict[str, int]:
-        return self.real._pack_catalog.versions
+        return self.real._catalog_for(self.conn).versions
 
     def catalog_block(self) -> str:
-        return self.real._pack_catalog.block
+        return self.real._catalog_for(self.conn).block
 
     def make_tool(self, pack_ids: list[str]) -> Any:
-        self.real._pack_catalog.pack_ids = set(pack_ids)
+        self.real._catalog_for(self.conn).pack_ids = set(pack_ids)
         return self.adapter.make_get_context_pack_tool(
             self.conversation_id, self.owner_id, auth=self.auth,
         )

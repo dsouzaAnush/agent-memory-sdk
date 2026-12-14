@@ -19,6 +19,8 @@ from typing import Any
 
 from agentic_context import Record
 
+from .parser import is_cli_entry
+
 logger = logging.getLogger(__name__)
 
 # SDK-internal tools that don't represent customer interactions
@@ -34,6 +36,10 @@ class RecordTransformer:
     - tool_use -> Trace (tool_call)
     - tool_result -> Trace (tool_result)
     - thinking -> Trace (agent_reasoning)
+    - a subagent's text (prompts and replies) -> Trace (agent_reasoning)
+
+    Skipped: entries the CLI wrote (``isMeta``, interruption notices,
+    slash-command tags) and compaction summaries (``isCompactSummary``).
     """
 
     def __init__(self, agent_id: str, participant_id: str = "") -> None:
@@ -45,6 +51,7 @@ class RecordTransformer:
         self.participant_id = participant_id
         # Track tool_name by tool_use_id across entries so tool_result can resolve it
         self._tool_names: dict[str, str] = {}
+        self._skipped_tool_ids: set[str] = set()
 
     def transform(
         self,
@@ -53,22 +60,36 @@ class RecordTransformer:
         *,
         owner_id: str | None = None,
         interaction_id: str | None = None,
+        emit_from: int = 0,
+        interaction_ids: list[str] | None = None,
     ) -> list[Record]:
         """Transform all entries, preserving order. Filters SDK noise.
 
         Args:
+            emit_from: Emit records only for ``entries[emit_from:]``. Earlier
+                entries are still read, so tool results resolve their tool's
+                name and reasoning is told apart from replies.
             owner_id: The end-user this transcript belongs to. Stamped as
                 ``participant_id`` on user messages. Overrides the constructor
                 default; pass it per call in a multi-user process so each user's
                 messages are attributed to the right owner.
             interaction_id: Stamped on every record, so Beacon groups one
                 turn's entries together.
+            interaction_ids: Per entry, the interaction id for its records
+                (when ``entries`` spans several turns). Overrides
+                ``interaction_id``.
         """
         participant = owner_id or self.participant_id
         records: list[Record] = []
-        for entry, tool_step in zip(entries, _tool_steps(entries)):
-            records.extend(self._transform_entry(entry, session_id, participant, tool_step))
-        if interaction_id is not None:
+        for i, (entry, tool_step) in enumerate(zip(entries, _tool_steps(entries))):
+            out = self._transform_entry(entry, session_id, participant, tool_step)
+            if i < emit_from:
+                continue
+            if interaction_ids is not None:
+                out = [r.model_copy(update={"interaction_id": interaction_ids[i]})
+                       for r in out]
+            records.extend(out)
+        if interaction_ids is None and interaction_id is not None:
             records = [r.model_copy(update={"interaction_id": interaction_id}) for r in records]
         return records
 
@@ -91,10 +112,34 @@ class RecordTransformer:
         uuid = entry.get("uuid", "")
         ts = entry.get("timestamp", "")
         entry_type = entry.get("type", "")
+        # Text the CLI inserted (skill instructions, system reminders, image
+        # placeholders) and compaction summaries aren't conversation: skip
+        # them. A compaction summary only repeats turns already sent. So are
+        # interruption notices and slash-command tags (see is_cli_entry).
+        if entry.get("isMeta") or entry.get("isCompactSummary") or is_cli_entry(entry):
+            return records
+        # A subagent's prompts and replies are the agent's work: kept as
+        # reasoning Traces from the agent, so they never read as the user
+        # speaking or as the agent's answer. Its tool calls stay as they are.
+        as_trace = bool(entry.get("isSidechain"))
+
+        def trace(event_id: str, text: str) -> Record:
+            return self._make_record(
+                event_id=event_id,
+                session_id=session_id,
+                event_type="agent_reasoning",
+                participant_id=self.agent_id,
+                content=None,
+                timestamp=ts,
+                category="Trace",
+                variable={"OutputValueText": text},
+            )
 
         # String content = simple user message
         if isinstance(content, str):
-            if entry_type == "user":
+            if entry_type == "user" and as_trace:
+                records.append(trace(uuid, content))
+            elif entry_type == "user":
                 records.append(self._make_record(
                     event_id=uuid,
                     session_id=session_id,
@@ -110,7 +155,11 @@ class RecordTransformer:
         for block_idx, block in enumerate(content):
             block_type = block.get("type", "")
 
-            if block_type == "text" and entry_type == "assistant" and tool_step:
+            if block_type == "text" and as_trace:
+                records.append(trace(f"{uuid}-{block_idx}" if block_idx else uuid,
+                                     block.get("text", "")))
+
+            elif block_type == "text" and entry_type == "assistant" and tool_step:
                 records.append(self._make_record(
                     event_id=f"{uuid}-{block_idx}" if block_idx else uuid,
                     session_id=session_id,
@@ -154,6 +203,11 @@ class RecordTransformer:
                 tool_name = block.get("name", "")
                 tool_id = block.get("id", "")
                 if tool_name in FILTERED_TOOLS:
+                    self._skipped_tool_ids.add(tool_id)
+                    logger.debug(
+                        "[Claude] not sending %s call %s: internal SDK tool lookup, "
+                        "not part of the conversation", tool_name, tool_id,
+                    )
                     continue
                 self._tool_names[tool_id] = tool_name
                 records.append(self._make_record(
@@ -172,6 +226,13 @@ class RecordTransformer:
 
             elif block_type == "tool_result":
                 tool_use_id = block.get("tool_use_id", "")
+                if tool_use_id in self._skipped_tool_ids:
+                    # Its call was skipped; skip the result too.
+                    logger.debug(
+                        "[Claude] not sending result of tool call %s: "
+                        "its call was skipped", tool_use_id,
+                    )
+                    continue
                 result_content = block.get("content", "")
                 if isinstance(result_content, list):
                     result_content = " ".join(

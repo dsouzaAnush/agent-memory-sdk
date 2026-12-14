@@ -324,7 +324,7 @@ class TestContextPackListInjection:
         ctx_str = result["hookSpecificOutput"]["additionalContext"]
         assert "[Available context packs]" in ctx_str
         assert "PlanRules" in ctx_str
-        assert adapter._pack_catalog.pack_ids == {"PlanRules"}
+        assert adapter._catalog_for(None).pack_ids == {"PlanRules"}
 
     @pytest.mark.asyncio
     async def test_catalog_fetched_once_not_on_later_turns(self, clients):
@@ -359,7 +359,7 @@ class TestContextPackListInjection:
         await _run(_prompt(callback))
         assert _fetches(pack_list) == 1
 
-        adapter._pack_catalog.fetched_at -= _TTL
+        adapter._catalog_for(None).fetched_at -= _TTL
         _end_turn(adapter)
         await _run(_prompt(callback))
         assert _fetches(pack_list) == 2
@@ -375,7 +375,7 @@ class TestContextPackListInjection:
         pack_list = clients["retrieval"].get_context_pack_list
 
         await _run(_prompt(callback))
-        adapter._pack_catalog.fetched_at -= 10 * _TTL
+        adapter._catalog_for(None).fetched_at -= 10 * _TTL
         _end_turn(adapter)
         await _run(_prompt(callback))
         assert _fetches(pack_list) == 1
@@ -409,12 +409,14 @@ class TestContextPackListInjection:
 
         result = await _run(_prompt(callback))  # must not raise
 
-        assert result == PACK_LIST_ONLY
+        # No catalog was ever loaded: attach nothing rather than the empty
+        # placeholder, which would say there are no packs.
+        assert result == {}
         pack_list.reset_mock()
         _end_turn(adapter)
-        assert await _run(_prompt(callback)) == {}  # already in this conversation's history
+        assert await _run(_prompt(callback)) == {}
         assert _fetches(pack_list) == 0
-        assert adapter._pack_catalog.pack_list == "[Available context packs]\n{}"
+        assert adapter._catalog_for(None).pack_list == "[Available context packs]\n{}"
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -427,12 +429,13 @@ class TestContextPackListInjection:
         callback = hooks["UserPromptSubmit"][0].hooks[0]
         pack_list = clients["retrieval"].get_context_pack_list
 
-        assert await _run(_prompt(callback)) == PACK_LIST_ONLY
+        # A None response fails to parse: nothing loaded, nothing attached.
+        assert await _run(_prompt(callback)) == ({} if catalog is None else PACK_LIST_ONLY)
         assert _fetches(pack_list) == 1
         _end_turn(adapter)
         assert await _run(_prompt(callback)) == {}  # already in this conversation's history
         assert _fetches(pack_list) == 1
-        assert adapter._pack_catalog.pack_list == "[Available context packs]\n{}"
+        assert adapter._catalog_for(None).pack_list == "[Available context packs]\n{}"
 
 
 # ─── Stop Hook ────────────────────────────────────────────────────────────────
@@ -680,6 +683,51 @@ async def _aturn(hooks, conversation_id="sdk-ses", *, stop=True):
     return result.get("hookSpecificOutput", {}).get("additionalContext", "")
 
 
+class TestParallelReads:
+    """The UserPromptSubmit reads run at the same time: the wait is the
+    slowest read, not the sum."""
+
+    @pytest.mark.asyncio
+    async def test_reads_overlap(self, mock_async_clients):
+        import asyncio as _asyncio
+        import time as _time
+
+        async def slow_packs(**_):
+            await _asyncio.sleep(0.4)
+            return _PACKS
+
+        async def slow_prompt(*_, **__):
+            await _asyncio.sleep(0.4)
+            return "SERVER INSTR"
+
+        retrieval = mock_async_clients["retrieval"]
+        retrieval.get_context_pack_list = AsyncMock(side_effect=slow_packs)
+        retrieval.get_system_prompt = AsyncMock(side_effect=slow_prompt)
+        adapter = ClaudeAdapter(agent_id="a", use_async=True, context_mode="manual")
+        hooks = adapter.hooks("conv-par", "u", auth=AUTH)
+
+        start = _time.monotonic()
+        text = await _aturn(hooks)
+        elapsed = _time.monotonic() - start
+
+        assert "SERVER INSTR" in text and "[Available context packs]" in text
+        assert elapsed < 0.7, f"reads ran one after another ({elapsed:.2f}s)"
+
+    @pytest.mark.asyncio
+    async def test_packs_appearing_fetch_the_instruction(self, mock_async_clients):
+        """Last catalog listed no packs; the refreshed one does: the
+        instruction is fetched after the catalog and attached."""
+        retrieval = mock_async_clients["retrieval"]
+        retrieval.get_system_prompt = AsyncMock(return_value="SERVER INSTR")
+        retrieval.get_context_pack_list = AsyncMock(return_value={"contextPacks": []})
+        adapter = ClaudeAdapter(agent_id="a", use_async=True, context_mode="manual")
+        await _aturn(adapter.hooks("conv-p1", "u", auth=AUTH), "sdk-p1")
+
+        retrieval.get_context_pack_list = AsyncMock(return_value=_PACKS)
+        text = await _aturn(adapter.hooks("conv-p2", "u", auth=AUTH), "sdk-p2")
+        assert "SERVER INSTR" in text
+
+
 class TestAttachOnce:
     """additionalContext stays in Claude's history, so the instruction and
     catalog are attached once per Claude conversation, not every turn."""
@@ -764,9 +812,9 @@ class TestAttachOnce:
         hooks = adapter.hooks("conv-a5", "u", auth=AUTH)
 
         await _aturn(hooks)
-        adapter._pack_catalog.pack_list += " "  # stand-in for a version patch
+        adapter._catalog_for(None).pack_list += " "  # stand-in for a version patch
         patched = await _aturn(hooks)
-        assert patched == adapter._pack_catalog.pack_list
+        assert patched == adapter._catalog_for(None).pack_list
         assert "SERVER INSTR" not in patched
         assert await _aturn(hooks) == ""
 
@@ -814,12 +862,22 @@ class TestAttachOnce:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("packs", [{"contextPacks": []}, None])
     async def test_no_packs_no_instruction(self, mock_async_clients, packs):
-        """The instruction explains the catalog; with no packs it's only cost."""
+        """The instruction explains the catalog; with no packs it's only cost.
+
+        Before any catalog has loaded it is fetched alongside the catalog (the
+        reads run in parallel) but not attached. Once the catalog is known to
+        list no packs, later conversations don't fetch it."""
         adapter = self._adapter(mock_async_clients, packs=packs)
         hooks = adapter.hooks("conv-a11", "u", auth=AUTH)
 
-        assert await _aturn(hooks) == "[Available context packs]\n{}"
-        mock_async_clients["retrieval"].get_system_prompt.assert_not_awaited()
+        expected = "" if packs is None else "[Available context packs]\n{}"
+        assert await _aturn(hooks) == expected
+        if packs is not None:
+            get_prompt = mock_async_clients["retrieval"].get_system_prompt
+            get_prompt.reset_mock()
+            later = adapter.hooks("conv-a11b", "u", auth=AUTH)
+            assert await _aturn(later, "sdk-other") == expected
+            get_prompt.assert_not_awaited()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("system_prompt", [
@@ -850,7 +908,7 @@ class TestAttachOnce:
 
         await adapter.close()
         assert adapter._attached_blocks == {}
-        assert not adapter._pack_catalog.prompt._by_session
+        assert not adapter._catalog_for(None).prompt._by_session
 
     def test_sync_attached_on_first_turn_only(self, mock_sync_clients):
         mock_sync_clients["retrieval"].get_system_prompt.return_value = "SERVER INSTR"

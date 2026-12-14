@@ -276,7 +276,7 @@ def test_policy_state_write_survives_lru_eviction_during_await() -> None:
     session" contract.
 
     The fix: write-backs (``_policy_state_write``,
-    ``_maybe_fetch_and_inject_context``'s commit step,
+    ``_fetch_context_message``'s commit step,
     ``_commit_policy_turn``) must re-resolve the entry by key under the
     lock and re-seed on eviction so the write lands in the dict actually
     stored in the map.
@@ -334,7 +334,7 @@ def test_policy_state_write_survives_lru_eviction_during_await() -> None:
 def test_commit_policy_turn_survives_lru_eviction() -> None:
     """``_commit_policy_turn`` must also re-resolve under the lock.
 
-    Same race as the write-back: between ``_maybe_fetch_and_inject_context``
+    Same race as the write-back: between ``_fetch_context_message``
     and ``_commit_policy_turn``, an LRU eviction can drop the entry.
     The commit must re-seed so the turn counter increment doesn't vanish.
     """

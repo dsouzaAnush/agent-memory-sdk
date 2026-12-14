@@ -59,7 +59,7 @@ async def test_pack_tool_validates_against_this_turns_snapshot_not_live_cache() 
 
     # Simulate a different, concurrent session refreshing the shared cache
     # mid-turn, after this turn's instructions/tools were already built.
-    adapter._pack_catalog.pack_ids = {"SomeOtherPack"}
+    adapter._catalog_for(await conn_of(adapter, AUTH)).pack_ids = {"SomeOtherPack"}
 
     (await rc(adapter, AUTH)).get_context_pack = AsyncMock(return_value={})
     result = await pack_tool.func("PlanRules")

@@ -218,7 +218,13 @@ class SharedAdapterContract:
             for req in beacon:
                 owner = _owner_of(req)
                 assert owner in dict(users), req.url
-                if not req.url.path.endswith("/runtime-context-packs"):  # per agent, not session
+                # The pack catalog and the context-pack instruction are per
+                # agent, not per session.
+                per_agent = (
+                    req.url.path.endswith("/runtime-context-packs")
+                    or "/prompts/system/" in req.url.path
+                )
+                if not per_agent:
                     assert f"ses-{owner}" in str(req.url) or f"ses-{owner}" in req.content.decode()
                 body = json.loads(req.content) if req.content else {}
                 for key in ("conversationOwnerId", "ownerId", "owner_id"):

@@ -10,8 +10,10 @@ import asyncio
 import importlib
 import importlib.util
 import logging
+import threading
 import time
 import warnings
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -60,9 +62,15 @@ _SDK_MODULE = "agent_framework"
 _NAME = "FoundryAdapter"
 
 
-@dataclass
+@dataclass(eq=False)
 class _PackCatalog:
-    """This agent's context-pack catalog (fetched on each session open).
+    """One org's context-pack state (catalog fetched on each session open,
+    plus the pinned context-pack instruction).
+
+    The adapter keeps one per org its users connect to (see
+    ``FoundryAdapter._catalog_for``): the same agent id can be registered in
+    several orgs with different packs. Within an org it is shared by every
+    user.
 
     ``pack_ids`` is the authorized contextPackIds, ``block`` the rendered
     catalog appended to the instructions, ``versions`` pack-id → integer
@@ -77,6 +85,17 @@ class _PackCatalog:
     # refreshed catalog, or reported 404/410 by the pack read). The tool
     # answers these with status=pack_removed instead of invalid_pack.
     removed: set[str] = field(default_factory=set)
+    # Server-side context_pack_instruction prompt, fetched on
+    # a session's first run and pinned for that session.
+    prompt: SessionPrompt = field(
+        default_factory=lambda: SessionPrompt(CONTEXT_PACK_INSTRUCTION)
+    )
+    # Monotonic time of the last catalog fetch attempt (None = never). The
+    # catalog is refetched at each session's open, and on any run once this
+    # is older than context_pack_catalog_ttl_s (when set).
+    fetched_at: float | None = None
+    # A fetch has succeeded at least once.
+    loaded: bool = False
 
     def forget(self, pack_id: str) -> None:
         """Drop a pack the server reported gone from the catalog."""
@@ -212,17 +231,10 @@ class FoundryAdapter:
         self._agent_sessions: dict[str, Any] = {}
         # (session_id, owner) pairs whose first turn has seeded context.
         self._seeded: set[tuple[str, str]] = set()
-        # This agent's context-pack catalog (see _PackCatalog). One per
-        # adapter by design: the catalog depends only on agent_id, not on
-        # which user's connection fetched it.
-        self._pack_catalog = _PackCatalog()
-        # Server-side context_pack_instruction prompt, fetched on
-        # a session's first run and pinned for that session.
-        self._context_pack_prompt = SessionPrompt(CONTEXT_PACK_INSTRUCTION)
-        # Monotonic time of the last catalog fetch attempt. The catalog is
-        # refetched at each session's open, and on any run once this is older
-        # than context_pack_catalog_ttl_s (when set).
-        self._catalog_fetched_at: float | None = None
+        # Context-pack state (catalog + pinned instruction), one per org; see
+        # _catalog_for.
+        self._catalogs: OrderedDict[str, _PackCatalog] = OrderedDict()
+        self._catalogs_lock = threading.Lock()
         self._catalog_ttl_s = validate_catalog_ttl(context_pack_catalog_ttl_s)
         # Per-session turn capture (transformer + middleware). Kept off
         # AgentSession.state so to_dict()/durable stores stay JSON-native.
@@ -342,7 +354,8 @@ class FoundryAdapter:
         # its finally), and may be mid-setup with no capture yet.
         capture = self._captures.get(session_id)
         self._seeded.difference_update([k for k in self._seeded if k[0] == session_id])
-        self._context_pack_prompt.forget(session_id)
+        for catalog in self._all_catalogs():
+            catalog.prompt.forget(session_id)
         keys = [k for k in self._sessions if k[0] == session_id]
         managers = [self._sessions.pop(k) for k in keys]
         in_turn = capture.get("manager") if capture is not None else None
@@ -647,52 +660,101 @@ class FoundryAdapter:
             )
             return None
 
-    def _update_context_pack_list(self, new_context_pack_list: dict[str, Any]) -> None:
-        """Replace the cached catalog with a freshly fetched one.
+    # At most this many orgs' catalogs are kept; the least recently used is
+    # dropped and simply fetched again.
+    _MAX_CATALOGS = 1_000
+
+    def _catalog_for(self, conn: Connection | None) -> _PackCatalog:
+        """The context-pack state for ``conn``'s org (created on first use).
+
+        Keyed on the connection's server address: each org has its own, and
+        the agent id and dataspace are fixed for the adapter.
+        """
+        url = getattr(getattr(conn, "retrieval", None), "base_url", None)
+        key = url if isinstance(url, str) else ""
+        with self._catalogs_lock:
+            catalog = self._catalogs.get(key)
+            if catalog is None:
+                catalog = self._catalogs[key] = _PackCatalog()
+                while len(self._catalogs) > self._MAX_CATALOGS:
+                    self._catalogs.popitem(last=False)
+            else:
+                self._catalogs.move_to_end(key)
+            return catalog
+
+    def _all_catalogs(self) -> list[_PackCatalog]:
+        with self._catalogs_lock:
+            return list(self._catalogs.values())
+
+    def _update_context_pack_list(
+        self, catalog: _PackCatalog, new_context_pack_list: dict[str, Any],
+    ) -> None:
+        """Replace ``catalog`` with a freshly fetched one.
 
         A pack that was listed before and is missing now is remembered as
         removed; one that reappears is cleared from the removed set.
         """
-        previous = self._pack_catalog
         pack_ids, catalog_block, pack_versions = parse_context_pack_catalog(
-            new_context_pack_list, previous.versions,
+            new_context_pack_list, catalog.versions,
         )
-        self._pack_catalog = _PackCatalog(
-            pack_ids=pack_ids,
-            block=catalog_block,
-            versions=pack_versions,
-            removed=(previous.removed | (previous.pack_ids - pack_ids)) - pack_ids,
+        catalog.removed = (catalog.removed | (catalog.pack_ids - pack_ids)) - pack_ids
+        catalog.pack_ids = pack_ids
+        catalog.block = catalog_block
+        catalog.versions = pack_versions
+        catalog.loaded = True
+
+    def _catalog_is_stale(self, catalog: _PackCatalog) -> bool:
+        return catalog_is_stale(catalog.fetched_at, self._catalog_ttl_s)
+
+    # While an org's catalog has never loaded (its first fetch failed, or the
+    # entry was evicted and recreated), how often a turn tries again.
+    _CATALOG_RETRY_S = 30.0
+
+    def _catalog_missing(self, catalog: _PackCatalog) -> bool:
+        """No catalog has loaded and a retry is due."""
+        return not catalog.loaded and (
+            catalog.fetched_at is None
+            or time.monotonic() - catalog.fetched_at >= self._CATALOG_RETRY_S
         )
 
-    def _catalog_is_stale(self) -> bool:
-        return catalog_is_stale(self._catalog_fetched_at, self._catalog_ttl_s)
+    def _catalog_due(self, catalog: _PackCatalog, is_open: bool) -> bool:
+        """Fetch the catalog: at a session's open, while none has loaded (see
+        ``_CATALOG_RETRY_S``), and once it is older than the TTL (when set)."""
+        return (
+            is_open or self._catalog_missing(catalog)
+            or self._catalog_is_stale(catalog)
+        )
 
     async def _maybe_inject_context_pack_list(
         self, conn: Connection, *, is_open: bool = False,
-    ) -> _PackCatalog:
-        """Fetch and cache this agent's authorized CONTEXT PACK list; return it.
+        catalog: _PackCatalog | None = None,
+    ) -> None:
+        """Fetch and cache ``conn``'s org's authorized CONTEXT PACK list.
 
-        Refetched on every session open (on that user's connection), and on
-        any turn once the cached copy is older than context_pack_catalog_ttl_s
-        (when set), so packs added, removed, or republished mid-session reach
-        the model and the pack tool. On API failure the cached catalog is
-        kept, and the TTL still restarts so an outage costs one failed read
-        per window.
+        ``catalog`` is that org's entry (looked up when not given). Refetched
+        on every session open (on that user's connection), while none has
+        loaded, and on any turn once the cached copy is older than
+        context_pack_catalog_ttl_s (when set), so packs added, removed, or
+        republished mid-session reach the model and the pack tool. On API
+        failure the cached catalog is kept, and the TTL (or the retry
+        interval) still restarts so an outage costs one failed read per
+        window.
         """
-        if not (is_open or self._catalog_is_stale()):
-            return self._pack_catalog
-        self._catalog_fetched_at = time.monotonic()
+        if catalog is None:
+            catalog = self._catalog_for(conn)
+        if not self._catalog_due(catalog, is_open):
+            return
+        catalog.fetched_at = time.monotonic()
         try:
             fetched_context_pack_list = await conn.retrieval.get_context_pack_list(
                 agent_id=self.agent_id,
             )
-            self._update_context_pack_list(fetched_context_pack_list)
+            self._update_context_pack_list(catalog, fetched_context_pack_list)
         except Exception as e:
             logger.warning(
                 "[Foundry] context pack list fetch failed: %s: %s",
                 type(e).__name__, e,
             )
-        return self._pack_catalog
 
     async def get_context_pack(
         self,
@@ -744,11 +806,16 @@ class FoundryAdapter:
                 type(route_error).__name__, route_error,
             )
             return not_ready(f"session failed: {type(route_error).__name__}")
-        catalog = self._pack_catalog
+        catalog = self._catalog_for(conn)
         allowed = set(valid_pack_ids) if valid_pack_ids is not None else catalog.pack_ids
         if context_pack_id in catalog.removed:
             logger.info("[Foundry] get_context_pack: %r was removed", context_pack_id)
             return pack_removed_result(context_pack_id, allowed - catalog.removed)
+        # No catalog has loaded for this org yet (first fetch failed or
+        # hasn't run) and no pinned ids: say retrieval isn't ready rather
+        # than call a real pack invalid.
+        if not allowed and not catalog.loaded:
+            return not_ready("context-pack catalog not loaded yet")
         if context_pack_id not in allowed:
             logger.info("[Foundry] get_context_pack: invalid pack id %r", context_pack_id)
             return {
@@ -922,7 +989,7 @@ class FoundryAdapter:
         return await self._instruction(session_id, conn)
 
     async def _instruction(self, session_id: str, conn: Connection | None) -> str:
-        return await self._context_pack_prompt.get(
+        return await self._catalog_for(conn).prompt.get(
             session_id, conn.retrieval if conn is not None else None,
         )
 
@@ -1230,7 +1297,8 @@ class FoundryAdapter:
         async def prepare() -> None:
             async with self._ensure_lock():
                 self._closed = True
-                self._context_pack_prompt.clear()
+                for catalog in self._all_catalogs():
+                    catalog.prompt.clear()
                 self._session_auths.clear()
                 self._session_owners.clear()
             # Turns still in flight end unfinished (their after_run won't deliver).

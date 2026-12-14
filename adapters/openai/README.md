@@ -84,7 +84,8 @@ user's `UserContextAuth` (`aid=` required; owner = the user, and an
 - **The app owns the lifecycle.** `release(auth)` is final — later calls with
   that object raise. `end_session(session_id)` is local cleanup for a finished
   conversation and leaves the auth open. `close()` releases everyone.
-- The context-pack catalog is per agent, shared by all users.
+- The context-pack catalog is per agent and per org, shared by the users in
+  each org.
 
 ## Shape conformance
 
