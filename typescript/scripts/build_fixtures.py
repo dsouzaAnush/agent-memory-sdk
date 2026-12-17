@@ -534,6 +534,10 @@ FIN_BODIES = [
     "  <div>padded</div>  ",
     "unknown &zzz; stays",
     "",
+    # Found by test/differential.test.ts: html.unescape's legacy and invalid-reference rules,
+    # and str.strip()'s whitespace set.
+    "&ampF &AMP; &COPY &nbspx &aposx &#233 &#0; &#13; &#128; &#x9f; &#xD800; &#1; &#xFFFE; &#99999999;",
+    "\x1c\x85edge\ufeff",
 ]
 
 

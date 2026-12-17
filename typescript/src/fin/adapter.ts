@@ -113,18 +113,33 @@ export class MemorySavedParts implements SavedParts {
 
 // ── Conversation → items ──
 
-// The entities Python's html.unescape decodes that Intercom bodies use: Latin-1 and typographic punctuation.
+// Python's html.unescape, over the named entities Intercom bodies use (Latin-1
+// and typographic punctuation; any other name is left as written, as an
+// unknown one is in Python). Names, numeric references, invalid code points and
+// the no-semicolon legacy forms follow html.unescape exactly; the differential
+// test compares the two on generated bodies.
 const LATIN1 =
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para ' +
   'middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute ' +
   'Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute ' +
   'THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ' +
   'ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml';
-const ENTITIES: Record<string, string> = {
+/** HTML's legacy names, which also decode without the semicolon (and as a prefix: `&ampx` is `&x`). */
+const LEGACY: Record<string, string> = {
   amp: '&',
   lt: '<',
   gt: '>',
   quot: '"',
+  AMP: '&',
+  LT: '<',
+  GT: '>',
+  QUOT: '"',
+  COPY: '©',
+  REG: '®',
+  ...Object.fromEntries(LATIN1.split(' ').map((name, i) => [name, String.fromCodePoint(160 + i)])),
+};
+/** Names that decode only with the semicolon. */
+const SEMICOLON_ONLY: Record<string, string> = {
   apos: "'",
   mdash: '—',
   ndash: '–',
@@ -136,25 +151,55 @@ const ENTITIES: Record<string, string> = {
   bull: '•',
   euro: '€',
   trade: '™',
-  ...Object.fromEntries(LATIN1.split(' ').map((name, i) => [name, String.fromCodePoint(160 + i)])),
 };
+const ENTITY = new Map<string, string>([
+  ...Object.entries(LEGACY).flatMap(([name, text]) => [[`${name};`, text] as const, [name, text] as const]),
+  ...Object.entries(SEMICOLON_ONLY).map(([name, text]) => [`${name};`, text] as const),
+]);
+// html.unescape's _invalid_charrefs: NUL, CR and the C1 range read as Windows-1252.
+const C1 = '€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8dŽ\x8f\x90‘’“”•–—˜™š›œ\x9džŸ';
+const INVALID_CHARREF = new Map<number, string>([[0x00, '�'], [0x0d, '\r'], ...[...C1].map((c, i) => [0x80 + i, c] as const)]);
+/** Code points html.unescape drops: C0/C1 controls (bar tab, LF, FF, CR), and the non-characters. */
+function droppedCodePoint(n: number): boolean {
+  return (
+    (n >= 0x01 && n <= 0x08) || n === 0x0b || (n >= 0x0e && n <= 0x1f) || (n >= 0x7f && n <= 0x9f) || (n >= 0xfdd0 && n <= 0xfdef) || (n & 0xfffe) === 0xfffe
+  );
+}
 
-function decodeEntity(match: string, name: string): string {
-  if (name[0] === '#') {
-    const code = name[1] === 'x' || name[1] === 'X' ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
-    return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+function decodeCharref(_match: string, ref: string): string {
+  if (ref[0] === '#') {
+    const digits = ref.replace(/;$/, '');
+    const n = digits[1] === 'x' || digits[1] === 'X' ? Number.parseInt(digits.slice(2), 16) : Number(digits.slice(1));
+    const invalid = INVALID_CHARREF.get(n);
+    if (invalid !== undefined) return invalid;
+    if ((n >= 0xd800 && n <= 0xdfff) || n > 0x10ffff) return '�';
+    return droppedCodePoint(n) ? '' : String.fromCodePoint(n);
   }
-  return ENTITIES[name] ?? match;
+  const exact = ENTITY.get(ref);
+  if (exact !== undefined) return exact;
+  // The longest legacy name the reference starts with.
+  for (let x = ref.length - 1; x > 1; x--) {
+    const prefix = ENTITY.get(ref.slice(0, x));
+    if (prefix !== undefined) return prefix + ref.slice(x);
+  }
+  return `&${ref}`;
+}
+
+/** Python's str.strip(): its whitespace set has \x1c-\x1f and \x85, and not ﻿. */
+function pyStrip(text: string): string {
+  const ws = '[\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+  return text.replace(new RegExp(`^${ws}+|${ws}+$`, 'g'), '');
 }
 
 /** Intercom part body as text (it is HTML unless fetched as plaintext). */
 export function plainText(body: string | null | undefined): string {
   if (!body) return '';
-  return body
-    .replace(/<\s*(br|\/p|\/li|\/div)\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, decodeEntity)
-    .trim();
+  return pyStrip(
+    body
+      .replace(/<\s*(br|\/p|\/li|\/div)\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)/g, decodeCharref),
+  );
 }
 
 /** The opening message, then every conversation part, in order. */

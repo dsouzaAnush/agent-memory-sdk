@@ -5,6 +5,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { checkContract } from './contract.ts';
 import { ContextAuth, UserContextAuth, toAceTimestamp, type AceRecord, type IngestionCallbacks } from '../src/index.ts';
 
 interface Seen {
@@ -46,6 +47,7 @@ export async function startFakeBeacon(opts: FakeBeaconOptions | FakeBeaconOption
         body: raw ? JSON.parse(raw) : undefined,
       };
       seen.push(entry);
+      checkContract(entry.method, entry.path);
       let status = script(entry, seen.length - 1);
       if (url.pathname.startsWith('/api/v1/agentic/prompts/system/')) {
         if (systemPrompt === undefined && status < 300) status = 404;

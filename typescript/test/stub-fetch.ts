@@ -2,6 +2,8 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
+import { checkContract } from './contract.ts';
+
 export interface Sent {
   method: string;
   url: URL;
@@ -29,6 +31,7 @@ export function stubFetch(route: (req: Sent, n: number) => Reply | Promise<Reply
     }
     const entry: Sent = { method: req.method, url: new URL(req.url), headers: req.headers, body, redirect: req.redirect };
     sent.push(entry);
+    checkContract(entry.method, entry.url.pathname);
     const reply = (await route(entry, sent.length - 1)) ?? {};
     return new Response(JSON.stringify(reply.body ?? {}), {
       status: reply.status ?? 200,

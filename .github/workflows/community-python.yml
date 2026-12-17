@@ -12,9 +12,9 @@ name: community-python
 on:
   push:
     branches: ["**"]
-    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
   pull_request:
-    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,19 @@ jobs:
           done
       - name: TypeScript fixtures match the Python SDK
         run: uv run python typescript/scripts/build_fixtures.py --check
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      - name: Differential test (TypeScript port vs the Python SDK, generated inputs)
+        working-directory: typescript
+        env:
+          REQUIRE_PYTHON: "1"
+          DIFF_RUNS: "1000"
+        run: |
+          npm ci --no-audit --no-fund
+          npx vitest run test/differential.test.ts
 
   semantic-kernel:
     # Semantic Kernel's pins conflict with the dev extra, so it gets its own environment.

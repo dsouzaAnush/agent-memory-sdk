@@ -58,7 +58,11 @@ export function pyJsonDumps(value: unknown, opts: { sortKeys?: boolean } = {}): 
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return Number.isNaN(value) ? 'NaN' : value > 0 ? 'Infinity' : '-Infinity';
-    return Number.isInteger(value) && Math.abs(value) < 1e16 ? String(value) : String(value).replace(/e([+-])(\d)$/, 'e$10$2');
+    if (Number.isInteger(value)) return String(value).replace(/e([+-])(\d)$/, 'e$10$2');
+    // Python's float repr switches to an exponent below 1e-4 (JavaScript waits until 1e-7).
+    const [mantissa, exponent] = value.toExponential().split('e') as [string, string];
+    const e = Number(exponent);
+    return e < -4 ? `${mantissa}e-${String(-e).padStart(2, '0')}` : String(value);
   }
   if (typeof value === 'string') return escape(value);
   if (value instanceof Uint8Array) return escape(pyBytesRepr(value));

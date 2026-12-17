@@ -437,6 +437,14 @@
     {
       "body": "",
       "text": ""
+    },
+    {
+      "body": "&ampF &AMP; &COPY &nbspx &aposx &#233 &#0; &#13; &#128; &#x9f; &#xD800; &#1; &#xFFFE; &#99999999;",
+      "text": "&F & ©  x &aposx é � \r € Ÿ �   �"
+    },
+    {
+      "body": "\u001cedge﻿",
+      "text": "edge﻿"
     }
   ],
   "customer_id": [
