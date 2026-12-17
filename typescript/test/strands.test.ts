@@ -2,7 +2,18 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
-import { Agent, Message, Model, TextBlock, tool, ToolResultBlock, ToolUseBlock, JsonBlock, type ModelStreamEvent, type StreamOptions } from '@strands-agents/sdk';
+import {
+  Agent,
+  Message,
+  Model,
+  TextBlock,
+  tool,
+  ToolResultBlock,
+  ToolUseBlock,
+  JsonBlock,
+  type ModelStreamEvent,
+  type StreamOptions,
+} from '@strands-agents/sdk';
 import { afterEach, expect, it } from 'vitest';
 import { recordsFromMessages, StrandsAdapter } from '../src/strands/index.ts';
 import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
@@ -106,11 +117,7 @@ it('ships one invocation (user, reasoning, tool call, tool result, answer) in a 
 
 it('lets the model call the bound recall tool and seeds context once across invocations', async () => {
   const { fake, ace } = await setup({ context: CONTEXT });
-  const model = new ScriptedModel([
-    toolCall('c1', 'recall_customer_context', { topic: 'tier' }),
-    reply("You're Gold tier."),
-    reply('Anything else?'),
-  ]);
+  const model = new ScriptedModel([toolCall('c1', 'recall_customer_context', { topic: 'tier' }), reply("You're Gold tier."), reply('Anything else?')]);
   const agent = new Agent({ model, systemPrompt: 'Be brief.', plugins: [ace.plugin('ses-1', { auth: ALICE })], printer: false });
 
   await agent.invoke('What tier am I?');

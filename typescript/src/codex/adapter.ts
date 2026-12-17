@@ -123,7 +123,10 @@ export function recordsFromTurn(prompt: Input, events: CodexTurnSource, opts: Re
   const sid = opts.sessionId || threadId;
   if (!sid) throw new Error('no session id: pass sessionId, or events that include thread.started');
   const text = promptText(prompt);
-  const turn = createHash('sha256').update([sid, text, pyJsonDumps(items, { sortKeys: true })].join('\x1f'), 'utf8').digest('hex').slice(0, 16);
+  const turn = createHash('sha256')
+    .update([sid, text, pyJsonDumps(items, { sortKeys: true })].join('\x1f'), 'utf8')
+    .digest('hex')
+    .slice(0, 16);
   const owner = opts.ownerId || 'default';
   const at = (opts.startedAt ?? new Date()).getTime();
   const records: AceRecord[] = [];
@@ -198,8 +201,7 @@ export class CodexAdapter extends RuntimeAdapter {
     if (sid) {
       fullPrompt = await this.promptWithContext(sid, prompt, call);
     } else {
-      const context =
-        this.contextMode === 'auto' ? await this.runtime.read(await this.runtime.resolve(`codex-new-${Date.now()}`, call, false)) : undefined;
+      const context = this.contextMode === 'auto' ? await this.runtime.read(await this.runtime.resolve(`codex-new-${Date.now()}`, call, false)) : undefined;
       fullPrompt = withContext(context ? defaultContextFormatter(context) : '', prompt);
     }
     const turn = await thread.run(fullPrompt, turnOptions);

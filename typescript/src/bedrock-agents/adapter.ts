@@ -30,12 +30,7 @@
  * test/fixtures/frameworks/bedrock_agents_turns.json.
  */
 import { createHash } from 'node:crypto';
-import {
-  InvokeAgentCommand,
-  type BedrockAgentRuntimeClient,
-  type InvokeAgentCommandInput,
-  type ResponseStream,
-} from '@aws-sdk/client-bedrock-agent-runtime';
+import { InvokeAgentCommand, type BedrockAgentRuntimeClient, type InvokeAgentCommandInput, type ResponseStream } from '@aws-sdk/client-bedrock-agent-runtime';
 import { toText } from '../mappers/responses-items.ts';
 import type { AceRecord } from '../models.ts';
 import { pyJsonDumps } from '../py-json.ts';
@@ -83,7 +78,9 @@ function unwrap(entry: Obj): Obj {
 
 function responseBodyText(body: Obj | undefined): string {
   if (!body || !Object.keys(body).length) return '';
-  const texts = Object.values(body).filter((p) => p && typeof p === 'object' && !Array.isArray(p)).map((p) => p.body ?? '');
+  const texts = Object.values(body)
+    .filter((p) => p && typeof p === 'object' && !Array.isArray(p))
+    .map((p) => p.body ?? '');
   return texts.length ? texts.filter(Boolean).join('\n') : toText(body);
 }
 
@@ -139,7 +136,8 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
     add(id, 'tool_result', when, { participant_id: agent, category: 'Trace', variable: { Name: name, OutputValueText: toText(output) } });
 
   invocations.forEach((invocation, number) => {
-    if (invocation.inputText) add(`${turnId}-${number}-input`, 'user_message', undefined, { participant_id: opts.ownerParticipantId, content: invocation.inputText });
+    if (invocation.inputText)
+      add(`${turnId}-${number}-input`, 'user_message', undefined, { participant_id: opts.ownerParticipantId, content: invocation.inputText });
     const state = invocation.sessionState ?? {};
     const results = ((state.returnControlInvocationResults ?? []) as Obj[]).map(unwrap);
     callIds(state.invocationId ?? turnId, results).forEach((id, i) => result(`${id}-result`, nameOf(results[i]!), responseBodyText(results[i]!.responseBody)));
@@ -162,11 +160,19 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
         const when = envelope.eventTime instanceof Date ? envelope.eventTime : undefined;
         const orch: Obj = envelope.trace?.orchestrationTrace ?? {};
         if (orch.rationale?.text) {
-          add(`${orch.rationale.traceId ?? turnId}-rationale`, 'agent_reasoning', when, { participant_id: agent, category: 'Trace', variable: { OutputValueText: orch.rationale.text } });
+          add(`${orch.rationale.traceId ?? turnId}-rationale`, 'agent_reasoning', when, {
+            participant_id: agent,
+            category: 'Trace',
+            variable: { OutputValueText: orch.rationale.text },
+          });
         }
         const reasoning = orch.modelInvocationOutput?.reasoningContent?.reasoningText?.text;
         if (reasoning) {
-          add(`${orch.modelInvocationOutput.traceId ?? turnId}-reasoning`, 'agent_reasoning', when, { participant_id: agent, category: 'Trace', variable: { OutputValueText: reasoning } });
+          add(`${orch.modelInvocationOutput.traceId ?? turnId}-reasoning`, 'agent_reasoning', when, {
+            participant_id: agent,
+            category: 'Trace',
+            variable: { OutputValueText: reasoning },
+          });
         }
         if (orch.invocationInput) traceCall(orch.invocationInput, when, call, open);
         if (orch.observation) traceResult(orch.observation, when, result, open);
@@ -368,12 +374,13 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
       }
     } finally {
       if (invocations.length) {
-        void this.runtime.track(
-          this.runtime.ingestTurn(sessionId, (owner) => this.recordsFromInvocations(invocations, { sessionId, ownerId: owner }), call),
-        );
+        void this.runtime.track(this.runtime.ingestTurn(sessionId, (owner) => this.recordsFromInvocations(invocations, { sessionId, ownerId: owner }), call));
       }
     }
-    const answer = allEvents.filter((e) => e.chunk).map((e) => chunkText(e.chunk.bytes)).join('');
+    const answer = allEvents
+      .filter((e) => e.chunk)
+      .map((e) => chunkText(e.chunk.bytes))
+      .join('');
     return { text: answer, sessionId, events: allEvents, returnControl: pending };
   }
 
@@ -400,7 +407,10 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
   }
 
   /** Map `InvokeAgent` calls (request + events) to records; `ownerId` is the end user's participant id. */
-  recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocation>, { sessionId, ownerId = '', turnId }: { sessionId: string; ownerId?: string; turnId?: string }): AceRecord[] {
+  recordsFromInvocations(
+    invocations: ReadonlyArray<BedrockInvocation>,
+    { sessionId, ownerId = '', turnId }: { sessionId: string; ownerId?: string; turnId?: string },
+  ): AceRecord[] {
     return recordsFromInvocations(invocations, {
       sessionId,
       agentId: this.agentId,

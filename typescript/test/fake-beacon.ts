@@ -85,18 +85,22 @@ const BEACON_URL = 'https://beacon.test.salesforce.com';
 
 /** A `fetch` that sends `BEACON_URL` requests to `baseUrl` (the local fake). */
 function beaconFetch(baseUrl: string): typeof fetch {
-  return ((input: RequestInfo | URL, init?: RequestInit) => {
+  return (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     const target = url.startsWith(BEACON_URL) ? baseUrl + url.slice(BEACON_URL.length) : url;
     return input instanceof Request ? fetch(new Request(target, input), init) : fetch(target, init);
-  });
+  };
 }
 
-const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+const { privateKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
 
 /** Answers both token legs: a core token for `userId`, then a CDP token for `BEACON_URL`. */
 function tokenFetch(userId: string): typeof fetch {
-  return (async (input: RequestInfo | URL) => {
+  return async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
     const body = url.endsWith('/services/a360/token')
       ? { access_token: `cdp-${userId}`, instance_url: BEACON_URL, expires_in: 3600 }
@@ -106,12 +110,20 @@ function tokenFetch(userId: string): typeof fetch {
           id: `https://login.salesforce.com/id/00Dxx0000001gPFEAY/${userId}`,
         };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-  });
+  };
 }
 
 /** A `ContextAuth` for end user `xid` whose token exchange never leaves the process. */
 export function testAuth(xid = 'alice', aid = 'support-bot'): ContextAuth {
-  return new ContextAuth({ privateKey, consumerKey: 'ck', subject: 'svc@example.com', loginUrl: 'login.salesforce.com', aid, xid, fetch: tokenFetch('005SVC') });
+  return new ContextAuth({
+    privateKey,
+    consumerKey: 'ck',
+    subject: 'svc@example.com',
+    loginUrl: 'login.salesforce.com',
+    aid,
+    xid,
+    fetch: tokenFetch('005SVC'),
+  });
 }
 
 /** A signed-in user's `UserContextAuth` (owner `userId`) whose token exchange never leaves the process. */

@@ -8,17 +8,10 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-    "types": [
-      "node"
-    ],
+    "types": ["node"],
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": [
-    "src",
-    "test",
-    "examples",
-    "scripts"
-  ]
+  "include": ["src", "test", "examples", "scripts"]
 }

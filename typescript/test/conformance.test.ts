@@ -9,9 +9,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toEntries, type AceRecord } from '../src/index.ts';
 
-const { owner_id: ownerId, cases } = JSON.parse(
-  readFileSync(new URL('./fixtures/record_to_entry.json', import.meta.url), 'utf8'),
-) as { owner_id: string; cases: Array<{ name: string; record: AceRecord; entry: unknown }> };
+const { owner_id: ownerId, cases } = JSON.parse(readFileSync(new URL('./fixtures/record_to_entry.json', import.meta.url), 'utf8')) as {
+  owner_id: string;
+  cases: Array<{ name: string; record: AceRecord; entry: unknown }>;
+};
 
 describe('Record -> entry conformance', () => {
   it.each(cases)('$name', ({ record, entry }) => {

@@ -5,13 +5,7 @@
 // Pinned to test/fixtures/frameworks/agentforce.json.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  AgentforceAdapter,
-  AgentforceError,
-  recordsFromAgentApi,
-  replyText,
-  type AgentforceAdapterOptions,
-} from '../src/agentforce/index.ts';
+import { AgentforceAdapter, AgentforceError, recordsFromAgentApi, replyText, type AgentforceAdapterOptions } from '../src/agentforce/index.ts';
 import { toEntries, type AceRecord } from '../src/index.ts';
 import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
 import { stubFetch, type Reply, type Sent } from './stub-fetch.ts';
@@ -143,7 +137,11 @@ it('start, send and end: seeds context, delivers each turn, ends the session', a
   const entries = fake.entries();
   expect(entries.map((e: any) => e.type)).toEqual(['agent_response', 'user_message', 'agent_response', 'user_message', 'agent_response']);
   expect(entries.map((e: any) => [e.participantId, e.role])).toEqual([
-    ['support-bot', 'participant'], ['u@x.com', 'owner'], ['support-bot', 'participant'], ['u@x.com', 'owner'], ['support-bot', 'participant'],
+    ['support-bot', 'participant'],
+    ['u@x.com', 'owner'],
+    ['support-bot', 'participant'],
+    ['u@x.com', 'owner'],
+    ['support-bot', 'participant'],
   ]);
   const records = delivered.flat();
   expect(records[1]!.event_id).toBe(`${AF_ID}-seq-1-user`);

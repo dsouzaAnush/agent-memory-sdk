@@ -6,7 +6,16 @@
 // src/generated/<group>/models.ts. Re-exported here under one flat namespace so
 // the SDK and its users import them from a single place.
 export type { AceTimestamp, LifecycleResult, OwnerType } from './generated/models.ts';
-export type { Agent, AgentCollection, AgentConfiguration, AgentConfigurationOutput, AgentInput, AssetRef, NamedRef, UserRef } from './generated/agents/models.ts';
+export type {
+  Agent,
+  AgentCollection,
+  AgentConfiguration,
+  AgentConfigurationOutput,
+  AgentInput,
+  AssetRef,
+  NamedRef,
+  UserRef,
+} from './generated/agents/models.ts';
 export type { ContextEntry, ContextPackRequest, ContextPackSummary, ContextResponse } from './generated/context/models.ts';
 export type {
   AddEntriesRequest,

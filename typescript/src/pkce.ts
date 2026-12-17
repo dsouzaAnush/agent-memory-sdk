@@ -223,7 +223,10 @@ export async function loopbackLogin(o: {
       res.writeHead(200, { 'content-type': 'text/plain' }).end('Authentication complete. You can close this window.');
       finish(() => resolveParams(url.searchParams));
     });
-    const timer = setTimeout(() => finish(() => reject(new Error('Timed out waiting for the Salesforce login callback'))), o.timeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => finish(() => reject(new Error('Timed out waiting for the Salesforce login callback'))),
+      o.timeoutMs ?? DEFAULT_LOGIN_TIMEOUT_MS,
+    );
     function finish(then: () => void) {
       clearTimeout(timer);
       server.close();

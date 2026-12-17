@@ -61,7 +61,16 @@ export class RecordTransformer {
     const ts = entry.timestamp ?? '';
     const type = entry.type ?? '';
     const add = (r: Omit<AceRecord, 'session_id' | 'agent_id' | 'timestamp' | 'interaction_id'>) =>
-      records.push({ category: 'Message', content: null, variable: null, ...r, session_id: sessionId, agent_id: this.agentId, timestamp: parseTimestamp(ts), interaction_id: null });
+      records.push({
+        category: 'Message',
+        content: null,
+        variable: null,
+        ...r,
+        session_id: sessionId,
+        agent_id: this.agentId,
+        timestamp: parseTimestamp(ts),
+        interaction_id: null,
+      });
 
     // String content: a simple user message.
     if (typeof content === 'string') {
@@ -73,7 +82,13 @@ export class RecordTransformer {
       const blockType = block?.type ?? '';
       const indexed = i ? `${uuid}-${i}` : uuid;
       if (blockType === 'text' && type === 'assistant' && toolStep) {
-        add({ event_id: indexed, event_type: 'agent_reasoning', participant_id: this.agentId, category: 'Trace', variable: { OutputValueText: block.text ?? '' } });
+        add({
+          event_id: indexed,
+          event_type: 'agent_reasoning',
+          participant_id: this.agentId,
+          category: 'Trace',
+          variable: { OutputValueText: block.text ?? '' },
+        });
       } else if (blockType === 'text' && type === 'assistant') {
         add({ event_id: uuid, event_type: 'agent_response', participant_id: this.agentId, content: block.text ?? '' });
       } else if (blockType === 'text' && type === 'user') {
@@ -95,7 +110,10 @@ export class RecordTransformer {
         const toolUseId: string = block.tool_use_id ?? '';
         let result = block.content ?? '';
         if (Array.isArray(result)) {
-          result = result.filter((b: Entry) => b?.type === 'text').map((b: Entry) => b.text ?? '').join(' ');
+          result = result
+            .filter((b: Entry) => b?.type === 'text')
+            .map((b: Entry) => b.text ?? '')
+            .join(' ');
         }
         add({
           event_id: `${uuid}-${toolUseId}`,
@@ -106,7 +124,13 @@ export class RecordTransformer {
           variable: { Name: this.toolNames.get(toolUseId) ?? '', OutputValueText: typeof result === 'string' ? result : pyJsonDumps(result) },
         });
       } else if (blockType === 'thinking') {
-        add({ event_id: `${uuid}-thinking`, event_type: 'agent_reasoning', participant_id: this.agentId, category: 'Trace', variable: { OutputValueText: block.thinking ?? '' } });
+        add({
+          event_id: `${uuid}-thinking`,
+          event_type: 'agent_reasoning',
+          participant_id: this.agentId,
+          category: 'Trace',
+          variable: { OutputValueText: block.thinking ?? '' },
+        });
       }
     });
     return records;

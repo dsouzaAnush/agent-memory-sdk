@@ -57,7 +57,8 @@ null and treat the next result as the new baseline. If the new dataNeeds no
 longer cover your plan, tell the user which piece is no longer available. Do
 NOT loop — retry at most once per turn.`;
 
-export const CONTEXT_PACK_TOOL_DESCRIPTION = `Retrieve one named context pack for the current subject. This is the same read as getContext(contextPack).
+export const CONTEXT_PACK_TOOL_DESCRIPTION =
+  `Retrieve one named context pack for the current subject. This is the same read as getContext(contextPack).
 
 The "[Available context packs]" block lists each pack's description and its data needs. If a pack or one of its data needs would help answer the user's question, call this tool with that pack's id as \`context_pack_id\`.
 
@@ -93,7 +94,8 @@ Don't call the tool for small talk or when the current conversation already hold
  * instruction. Adapters prefer the server's copy
  * (`getSystemPrompt(SYSTEM_PROMPT_TYPE_CONTEXT_PACK)`) and fall back to this.
  */
-export const CONTEXT_PACK_INSTRUCTION = `CONTEXT PACKS — get_context_pack(context_pack_id, params)
+export const CONTEXT_PACK_INSTRUCTION =
+  `CONTEXT PACKS — get_context_pack(context_pack_id, params)
 You have a tool \`get_context_pack\` that retrieves one named context pack for the
 current subject. That is the same read as getContext(contextPack).
 

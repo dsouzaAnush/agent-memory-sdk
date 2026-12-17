@@ -76,7 +76,12 @@ it('runs the ordered happy path on the wire', async () => {
   await ace.flush();
 
   // Two ingests are two deliveries in flight at once: compare as a set.
-  expect(fake.entries().map((e: any) => [e.type, e.participantId, e.interactionId]).sort()).toEqual([
+  expect(
+    fake
+      .entries()
+      .map((e: any) => [e.type, e.participantId, e.interactionId])
+      .sort(),
+  ).toEqual([
     ['agent_response', 'TestAgent', user.interaction_id],
     ['user_message', 'alice', user.interaction_id],
   ]);
@@ -108,7 +113,9 @@ describe('startConversation', () => {
     await ace.startConversation('ses-1', { auth: alice });
     await expect(ace.startConversation('ses-2', { ownerId: 'bob' })).rejects.toThrow(/ownerId "bob" does not match the authenticated ownerId "alice"/);
     await expect(ace.startConversation('ses-2', { auth: testAuth('bob', 'TestAgent') })).rejects.toThrow(/auth xid "bob" does not match/);
-    await expect(ace.startConversation('ses-2', { auth: testUserAuth() })).rejects.toThrow(/auth type UserContextAuth does not match the authenticated ContextAuth/);
+    await expect(ace.startConversation('ses-2', { auth: testUserAuth() })).rejects.toThrow(
+      /auth type UserContextAuth does not match the authenticated ContextAuth/,
+    );
     await expect(ace.authenticate({ auth: alice })).rejects.toThrow(/call reset\(\) before authenticate/);
     await ace.reset();
     await expect(ace.authenticate({ auth: testAuth('bob', 'TestAgent') })).resolves.toMatchObject({ owner_id: 'bob' });
@@ -219,7 +226,9 @@ describe('context packs', () => {
   });
 
   it('sends JSON-string params with blanks stripped, and answers not_ready on failure', async () => {
-    const { fake, ace } = await setup({ script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' && req.body?.context_pack ? 500 : 200) });
+    const { fake, ace } = await setup({
+      script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' && req.body?.context_pack ? 500 : 200),
+    });
     await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
     const out = await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2', { params: '{"planId": "P1", "blank": " "}' });
     expect(out).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: \w+$/) });

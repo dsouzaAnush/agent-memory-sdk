@@ -122,13 +122,17 @@ export class OtelAdapter extends RuntimeAdapter {
 
   /** Pure mapping of spans (OTLP/JSON or `ReadableSpan`s) to records, every conversation in order. Ingests nothing; remembers nothing. */
   recordsFromSpans(spans: SpanSource): AceRecord[] {
-    return groupSpans(spans, { conversationResolver: this.resolver }).flatMap((group) =>
-      this.records(this.runtimeFor(group.agentId), group),
-    );
+    return groupSpans(spans, { conversationResolver: this.resolver }).flatMap((group) => this.records(this.runtimeFor(group.agentId), group));
   }
 
   private records(runtime: ContextRuntime, group: SpanGroup, owner = group.ownerId ?? 'default', seen?: Set<string>): AceRecord[] {
-    return mapSpans(group.spans, { sessionId: group.sessionId, agentId: runtime.agentId, ownerParticipantId: owner, agentParticipantId: runtime.agentId, seen });
+    return mapSpans(group.spans, {
+      sessionId: group.sessionId,
+      agentId: runtime.agentId,
+      ownerParticipantId: owner,
+      agentParticipantId: runtime.agentId,
+      seen,
+    });
   }
 
   // ── Ingestion ──
@@ -424,7 +428,12 @@ export class AceSpanProcessor {
       const parent = span.parentSpanContext;
       const root = !(parent?.spanId ?? span.parentSpanId) || Boolean(parent?.isRemote);
       const completed = root ? [span.spanContext().traceId.toLowerCase()] : [];
-      if (isRelevant(span.attributes ?? {}, (span.events ?? []).map((e) => e.name))) {
+      if (
+        isRelevant(
+          span.attributes ?? {},
+          (span.events ?? []).map((e) => e.name),
+        )
+      ) {
         this.pipeline.add([{ ...fromReadableSpan(span), endOrder: this.ended++ }], completed);
       } else if (root) {
         this.pipeline.add([], completed);
@@ -450,4 +459,3 @@ export class AceSpanProcessor {
     }
   }
 }
-

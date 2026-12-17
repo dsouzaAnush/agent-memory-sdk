@@ -257,9 +257,7 @@ export class AgentContextClient {
     } else if (consumerKey && loginUrl && agentId) {
       bound = await UserContextAuth.login({ consumerKey, loginUrl, aid: agentId, onRefreshToken, fetch: this.opts.fetch });
     } else {
-      throw new Error(
-        'authenticate requires either auth, or agentId + consumerKey + loginUrl (optional refreshToken for silent reuse)',
-      );
+      throw new Error('authenticate requires either auth, or agentId + consumerKey + loginUrl (optional refreshToken for silent reuse)');
     }
     this.auth = bound;
 
@@ -344,8 +342,7 @@ export class AgentContextClient {
         bound: true,
         already_open: true,
         context: cached?.context ?? null,
-        system_prompt_suffix:
-          cached?.system_prompt_suffix || `${CONTEXT_PACK_INSTRUCTION}\n\n${catalogText ?? ''}\n\n${CONTEXT_GUIDANCE}`.trim(),
+        system_prompt_suffix: cached?.system_prompt_suffix || `${CONTEXT_PACK_INSTRUCTION}\n\n${catalogText ?? ''}\n\n${CONTEXT_GUIDANCE}`.trim(),
         pack_catalog: cached?.pack_catalog ?? null,
         pack_ids: cached?.pack_ids ?? null,
         pack_catalog_text: catalogText ?? null,
@@ -601,11 +598,7 @@ export class AgentContextClient {
    * Returns `ok` / `invalid_pack` / `not_ready`. Pass only catalog-declared
    * keys in `params`.
    */
-  async getContextPack(
-    conversationId?: string,
-    contextPackId?: string,
-    { packId, params }: { packId?: string; params?: unknown } = {},
-  ): Promise<Json> {
+  async getContextPack(conversationId?: string, contextPackId?: string, { packId, params }: { packId?: string; params?: unknown } = {}): Promise<Json> {
     const { client, owner, agentId, ownerType } = this.requireReady();
     const cid = this.resolveConversation(conversationId);
     if (!this.sessions.has(cid)) {
@@ -639,9 +632,7 @@ export class AgentContextClient {
         status: 'not_ready',
         conversation_id: cid,
         context_pack_id: pid,
-        message:
-          'Context pack retrieval is a preview capability and is not available in this environment yet. ' +
-          'Fall back to the context you already have.',
+        message: 'Context pack retrieval is a preview capability and is not available in this environment yet. ' + 'Fall back to the context you already have.',
         detail: `request failed: ${errorName(error)}`,
       };
     }
@@ -682,14 +673,11 @@ export class AgentContextClient {
 
   /** Directory containing `SKILL.md` (package or repository checkout). */
   static toolSkillDir(): string {
-    const candidates = [
-      new URL('../skills/ace-mid-turn-tools/', import.meta.url),
-      new URL('../../skills/ace-mid-turn-tools/', import.meta.url),
-    ].map((url) => fileURLToPath(url));
-    for (const path of candidates) if (existsSync(`${path}SKILL.md`)) return path;
-    throw new Error(
-      'ace-mid-turn-tools skill not found; expected skills/ace-mid-turn-tools/SKILL.md in the package or the repository',
+    const candidates = [new URL('../skills/ace-mid-turn-tools/', import.meta.url), new URL('../../skills/ace-mid-turn-tools/', import.meta.url)].map((url) =>
+      fileURLToPath(url),
     );
+    for (const path of candidates) if (existsSync(`${path}SKILL.md`)) return path;
+    throw new Error('ace-mid-turn-tools skill not found; expected skills/ace-mid-turn-tools/SKILL.md in the package or the repository');
   }
 
   /**
@@ -764,9 +752,7 @@ export class AgentContextClient {
     const offeredKind = authKind(auth);
     const boundKind = authKind(this.auth);
     if (offeredKind !== boundKind) {
-      throw new Error(
-        `auth type ${offeredKind || auth.constructor.name} does not match the authenticated ${boundKind || this.auth!.constructor.name}${hint}`,
-      );
+      throw new Error(`auth type ${offeredKind || auth.constructor.name} does not match the authenticated ${boundKind || this.auth!.constructor.name}${hint}`);
     }
     const offeredAid = authAid(auth);
     if (offeredAid && offeredAid !== this.agentId) {

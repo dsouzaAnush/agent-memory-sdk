@@ -131,9 +131,7 @@ const TEXT_TYPES = new Set(['text', 'input_text', 'output_text']);
 const REASONING_TYPES = new Set(['reasoning', 'thinking']);
 const RESULT_FIELDS = ['response', 'result', 'output', 'content'];
 
-const CONVERSATION_KEYS = [
-  'gen_ai.conversation.id', 'session.id', 'gcp.vertex.agent.session_id', 'traceloop.association.properties.session_id',
-];
+const CONVERSATION_KEYS = ['gen_ai.conversation.id', 'session.id', 'gcp.vertex.agent.session_id', 'traceloop.association.properties.session_id'];
 const OWNER_KEYS = ['ace.owner_id', 'enduser.id', 'user.id', 'traceloop.association.properties.user_id'];
 const AGENT_KEY = 'ace.agent_id';
 export const IDENTITY_KEYS: readonly string[] = [...CONVERSATION_KEYS, ...OWNER_KEYS, AGENT_KEY];
@@ -142,9 +140,7 @@ const ADK_RESPONSE = 'gcp.vertex.agent.llm_response';
 const ADK_TOOL_ARGS = 'gcp.vertex.agent.tool_call_args';
 const ADK_TOOL_RESPONSE = 'gcp.vertex.agent.tool_response';
 // Attributes that make a span worth buffering; everything else (HTTP, DB, ...) is ignored.
-const RELEVANT_PREFIXES = [
-  'gen_ai.', 'llm.', 'tool.', 'ace.', 'openinference.', 'gcp.vertex.agent.', 'traceloop.association.properties.',
-];
+const RELEVANT_PREFIXES = ['gen_ai.', 'llm.', 'tool.', 'ace.', 'openinference.', 'gcp.vertex.agent.', 'traceloop.association.properties.'];
 const RELEVANT_KEYS = new Set(['session.id', 'user.id', 'enduser.id', 'input.value', 'output.value']);
 
 // ─── Python value semantics ───────────────────────────────────────────────
@@ -334,7 +330,11 @@ function fromOtlpSpan(span: Dict, resource: Dict): OtelSpan {
 }
 
 function otlpAttributes(items: unknown): Dict {
-  return Object.fromEntries(asList(items).filter((item) => has(item, 'key')).map((item) => [pyStr(item.key), otlpValue(get(item, 'value'))]));
+  return Object.fromEntries(
+    asList(items)
+      .filter((item) => has(item, 'key'))
+      .map((item) => [pyStr(item.key), otlpValue(get(item, 'value'))]),
+  );
 }
 
 /** An OTLP `AnyValue` as a JSON-native value (int64 arrives as a string). */
@@ -584,7 +584,9 @@ function contentParts(content: unknown): Part[] {
   content = maybeBlocks(content);
   if (content == null) return [];
   if (typeof content === 'string') return [part('text', { text: content })];
-  return asList(content).map(blockPart).filter((p): p is Part => p !== undefined);
+  return asList(content)
+    .map(blockPart)
+    .filter((p): p is Part => p !== undefined);
 }
 
 function role(value: unknown, fallback = 'assistant'): string {
@@ -601,7 +603,11 @@ function message(raw: unknown, timeNs: bigint, fallbackRole = 'assistant'): Mess
   const r = role(get(raw, 'role'), fallbackRole);
   const content = get(raw, 'parts') != null ? raw.parts : get(raw, 'content');
   let parts = contentParts(content);
-  parts.push(...asList(decode(get(raw, 'tool_calls'))).map(callPart).filter((p): p is Part => p !== undefined));
+  parts.push(
+    ...asList(decode(get(raw, 'tool_calls')))
+      .map(callPart)
+      .filter((p): p is Part => p !== undefined),
+  );
   if (r === 'tool' && !parts.some((p) => p.kind === 'tool_result')) {
     // A tool message is the result of one call: its whole content is the payload.
     parts = [part('tool_result', { callId: idText(first(raw, 'tool_call_id', 'id')), name: idText(get(raw, 'name')), value: maybeBlocks(content) })];
@@ -713,7 +719,12 @@ function openinferenceMessage(entry: unknown): unknown {
   let m = get(entry, 'message');
   if (!isDict(m)) return undefined;
   if (get(m, 'content') == null && get(m, 'contents') != null) {
-    m = { ...m, content: asList(m.contents).filter(isDict).map((c) => (has(c, 'message_content') ? c.message_content : c)) };
+    m = {
+      ...m,
+      content: asList(m.contents)
+        .filter(isDict)
+        .map((c) => (has(c, 'message_content') ? c.message_content : c)),
+    };
   }
   return m;
 }
@@ -973,9 +984,7 @@ export function recordsFromSpans(spans: Iterable<OtelSpan>, opts: RecordsFromSpa
     ordered,
     perSpan.filter(([s, found]) => found.length && !isToolSpan(s)).map(([s]) => s),
   );
-  const items = perSpan
-    .filter(([span]) => isToolSpan(span) || !superseded.has(`${span.traceId}/${span.spanId}`))
-    .flatMap(([, found]) => found);
+  const items = perSpan.filter(([span]) => isToolSpan(span) || !superseded.has(`${span.traceId}/${span.spanId}`)).flatMap(([, found]) => found);
   claimToolSpanIds(items);
   keepIssuingMessageFirst(items);
   const names = new Map<string, string>();

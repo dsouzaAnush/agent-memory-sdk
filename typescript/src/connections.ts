@@ -40,15 +40,12 @@ function isPerCallAuth(auth: unknown): auth is PerCallAuth {
 export function requireAuth(auth: unknown, adapter: string): PerCallAuth {
   if (auth === undefined || auth === null) {
     throw new Error(
-      `${adapter}: auth is required: pass the signed-in user's UserContextAuth, ` +
-        "or a ContextAuth / ApiKeyAuth with the end user's xid, on this call.",
+      `${adapter}: auth is required: pass the signed-in user's UserContextAuth, ` + "or a ContextAuth / ApiKeyAuth with the end user's xid, on this call.",
     );
   }
   if (!isPerCallAuth(auth)) {
-    const name = (auth)?.constructor?.name ?? typeof auth;
-    throw new Error(
-      `${adapter}: auth takes a UserContextAuth (a signed-in user), or a ContextAuth / ApiKeyAuth for one end user, got ${name}.`,
-    );
+    const name = auth?.constructor?.name ?? typeof auth;
+    throw new Error(`${adapter}: auth takes a UserContextAuth (a signed-in user), or a ContextAuth / ApiKeyAuth for one end user, got ${name}.`);
   }
   return auth;
 }
@@ -77,8 +74,7 @@ export async function userOwner(auth: PerCallAuth, ownerId: string | undefined, 
 export function checkOwnerId(ownerId: string | undefined, userId: string, adapter: string): void {
   if (ownerId !== undefined && ownerId !== userId) {
     throw new Error(
-      `${adapter}: ownerId doesn't match the signed-in user: with a UserContextAuth the owner is auth.userId; ` +
-        'drop ownerId or pass that exact id',
+      `${adapter}: ownerId doesn't match the signed-in user: with a UserContextAuth the owner is auth.userId; ` + 'drop ownerId or pass that exact id',
     );
   }
 }
@@ -87,8 +83,7 @@ export function checkOwnerId(ownerId: string | undefined, userId: string, adapte
 export function checkSessionOwner(sessionId: string, boundOwner: string | undefined, owner: string, adapter: string): void {
   if (boundOwner !== undefined && boundOwner !== owner) {
     throw new Error(
-      `${adapter}: session ${JSON.stringify(sessionId)} belongs to another owner: one session serves one owner; ` +
-        'use a new sessionId for this user',
+      `${adapter}: session ${JSON.stringify(sessionId)} belongs to another owner: one session serves one owner; ` + 'use a new sessionId for this user',
     );
   }
 }

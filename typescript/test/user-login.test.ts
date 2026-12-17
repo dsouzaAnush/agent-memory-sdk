@@ -47,31 +47,61 @@ describe('authorizationRequest', () => {
     const url = new URL(req.url);
     expect(url.origin + url.pathname).toBe('https://acme.my.salesforce.com/services/oauth2/authorize');
     const q = Object.fromEntries(url.searchParams);
-    expect(q).toMatchObject({ response_type: 'code', client_id: 'ck', redirect_uri: 'https://app.example.com/cb', code_challenge_method: 'S256', scope: 'api refresh_token cdp_ingest_api', state: req.state });
+    expect(q).toMatchObject({
+      response_type: 'code',
+      client_id: 'ck',
+      redirect_uri: 'https://app.example.com/cb',
+      code_challenge_method: 'S256',
+      scope: 'api refresh_token cdp_ingest_api',
+      state: req.state,
+    });
     expect(q.code_challenge).toBe(createHash('sha256').update(req.codeVerifier).digest('base64url'));
     expect(req.codeVerifier.length).toBeGreaterThanOrEqual(43);
-    expect(UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'login.salesforce.com', redirectUri: 'https://a/cb' }).state).not.toBe(req.state);
+    expect(UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'login.salesforce.com', redirectUri: 'https://a/cb' }).state).not.toBe(
+      req.state,
+    );
   });
 
-  it.each(['http://app.example.com/cb', 'https://u:p@app.example.com/cb', 'https://app.example.com/cb#x', 'not a url'])('rejects redirect %s', (redirectUri) => {
-    expect(() => UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'login.salesforce.com', redirectUri })).toThrow(/redirectUri/);
-  });
+  it.each(['http://app.example.com/cb', 'https://u:p@app.example.com/cb', 'https://app.example.com/cb#x', 'not a url'])(
+    'rejects redirect %s',
+    (redirectUri) => {
+      expect(() => UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'login.salesforce.com', redirectUri })).toThrow(/redirectUri/);
+    },
+  );
 
   it('allows http on loopback and refuses a non-Salesforce login host', () => {
-    expect(() => UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'login.salesforce.com', redirectUri: 'http://localhost:3000/cb' })).not.toThrow();
+    expect(() =>
+      UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'login.salesforce.com', redirectUri: 'http://localhost:3000/cb' }),
+    ).not.toThrow();
     expect(() => UserContextAuth.authorizationRequest({ consumerKey: 'ck', loginUrl: 'evil.example.com', redirectUri: 'https://a/cb' })).toThrow();
   });
 });
 
 describe('redeemCode', () => {
-  const base = { code: 'c0de', state: 's', expectedState: 's', codeVerifier: 'v', redirectUri: 'https://app/cb', consumerKey: 'ck', loginUrl: 'login.salesforce.com', clientIp: '10.0.0.9' };
+  const base = {
+    code: 'c0de',
+    state: 's',
+    expectedState: 's',
+    codeVerifier: 'v',
+    redirectUri: 'https://app/cb',
+    consumerKey: 'ck',
+    loginUrl: 'login.salesforce.com',
+    clientIp: '10.0.0.9',
+  };
 
   it('redeems the code and audits the sign-in without secrets', async () => {
     const sf = salesforce(() => ({ body: { access_token: 'a', refresh_token: 'rt-1', instance_url: ORG, id: ID } }));
     const log = recorder();
     const login = await UserContextAuth.redeemCode({ ...base, consumerSecret: 'cs', logger: log.logger, fetch: sf.fetchImpl });
     expect(login).toEqual({ refreshToken: 'rt-1', userId: '005USER', orgId: '00DORG', instanceUrl: ORG });
-    expect(form(sf.sent[0]!)).toEqual({ grant_type: 'authorization_code', client_id: 'ck', redirect_uri: 'https://app/cb', code: 'c0de', code_verifier: 'v', client_secret: 'cs' });
+    expect(form(sf.sent[0]!)).toEqual({
+      grant_type: 'authorization_code',
+      client_id: 'ck',
+      redirect_uri: 'https://app/cb',
+      code: 'c0de',
+      code_verifier: 'v',
+      client_secret: 'cs',
+    });
     expect(sf.sent[0]!.redirect).toBe('error');
     expect(log.lines).toEqual(['audit: user_login method=backend outcome=success source_ip=10.0.0.9 org_id=00DORG user_id=005USER reason=']);
     expect(log.lines.join()).not.toMatch(/c0de|rt-1|cs\b/);
@@ -104,7 +134,14 @@ describe('refresh-token lifecycle', () => {
   it('omits client_secret for a public client and hands rotated tokens to onRefreshToken', async () => {
     const rotated: string[] = [];
     const sf = salesforce((f) => ({ body: { access_token: 'core', instance_url: ORG, id: ID, refresh_token: `${f.refresh_token}+` } }));
-    const auth = new UserContextAuth({ aid: 'support-bot', refreshToken: 'rt', consumerKey: 'ck', loginUrl: 'login.salesforce.com', onRefreshToken: (t) => rotated.push(t), fetch: sf.fetchImpl });
+    const auth = new UserContextAuth({
+      aid: 'support-bot',
+      refreshToken: 'rt',
+      consumerKey: 'ck',
+      loginUrl: 'login.salesforce.com',
+      onRefreshToken: (t) => rotated.push(t),
+      fetch: sf.fetchImpl,
+    });
     await auth.getToken();
     auth.invalidate();
     await auth.getToken();
@@ -128,7 +165,9 @@ describe('refresh-token lifecycle', () => {
   });
 
   it('needs a refresh token or a loader', () => {
-    expect(() => new UserContextAuth({ aid: 'support-bot', consumerKey: 'ck', loginUrl: 'login.salesforce.com' })).toThrow(/refreshToken or a loadRefreshToken/);
+    expect(() => new UserContextAuth({ aid: 'support-bot', consumerKey: 'ck', loginUrl: 'login.salesforce.com' })).toThrow(
+      /refreshToken or a loadRefreshToken/,
+    );
   });
 });
 
@@ -178,7 +217,9 @@ describe('fromStore', () => {
 
   it('reports a user who never signed in as ReauthRequired(no_refresh_token)', async () => {
     const sf = salesforce(() => ({ body: {} }));
-    const error = await UserContextAuth.fromStore(new InMemoryRefreshTokenStore(silent), { ...opts, fetch: sf.fetchImpl }).getToken().catch((e) => e);
+    const error = await UserContextAuth.fromStore(new InMemoryRefreshTokenStore(silent), { ...opts, fetch: sf.fetchImpl })
+      .getToken()
+      .catch((e) => e);
     expect(error).toBeInstanceOf(ReauthRequired);
     expect(error.error).toBe('no_refresh_token');
     expect(sf.sent).toHaveLength(0);
@@ -213,7 +254,15 @@ describe('login (loopback)', () => {
   it('times out when no callback arrives', async () => {
     const port = 40000 + Math.floor(Math.random() * 20000);
     await expect(
-      UserContextAuth.login({ aid: 'support-bot', consumerKey: 'ck', loginUrl: 'login.salesforce.com', port, timeoutMs: 50, openBrowser: () => {}, logger: silent }),
+      UserContextAuth.login({
+        aid: 'support-bot',
+        consumerKey: 'ck',
+        loginUrl: 'login.salesforce.com',
+        port,
+        timeoutMs: 50,
+        openBrowser: () => {},
+        logger: silent,
+      }),
     ).rejects.toThrow(/Timed out/);
   });
 });

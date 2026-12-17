@@ -226,10 +226,7 @@ export class SessionManager {
     await ignore409(this.client.addParticipants(this.caller, sessionId, sessionId, [agent]));
   }
 
-  private safe<K extends keyof IngestionCallbacks>(
-    method: K,
-    ...args: Parameters<NonNullable<IngestionCallbacks[K]>>
-  ): void {
+  private safe<K extends keyof IngestionCallbacks>(method: K, ...args: Parameters<NonNullable<IngestionCallbacks[K]>>): void {
     try {
       (this.callbacks?.[method] as ((...a: unknown[]) => void) | undefined)?.(...args);
     } catch {

@@ -36,8 +36,14 @@ const HOSTED_OUTPUT_FIELDS = ['output', 'results', 'outputs', 'result', 'error']
 // approval round-trips (the mcp_call that follows carries the call itself),
 // compaction and configuration bookkeeping.
 const SKIPPED_ITEMS = new Set([
-  'mcp_list_tools', 'mcp_approval_request', 'mcp_approval_response', 'compaction', 'compaction_trigger',
-  'additional_tools', 'configuration_update', 'item_reference',
+  'mcp_list_tools',
+  'mcp_approval_request',
+  'mcp_approval_response',
+  'compaction',
+  'compaction_trigger',
+  'additional_tools',
+  'configuration_update',
+  'item_reference',
 ]);
 
 /** First present (non-null) field among `names`. */
@@ -91,7 +97,10 @@ function reasoningText(item: Item): string {
   // An empty summary falls through to the raw reasoning content (open-weight models send only that).
   const summary: Item[] | undefined = field(item, 'summary');
   const parts: Item[] = (summary?.length ? summary : field(item, 'content')) ?? [];
-  return parts.map((p) => p?.text).filter(Boolean).join('\n');
+  return parts
+    .map((p) => p?.text)
+    .filter(Boolean)
+    .join('\n');
 }
 
 export interface ResponseItemsContext {

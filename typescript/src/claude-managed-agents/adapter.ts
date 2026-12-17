@@ -81,7 +81,10 @@ const THREAD_MESSAGES: Record<string, ['tool_call' | 'tool_result', string, stri
 };
 
 const messageText = (content: any[] | null | undefined) =>
-  (content ?? []).filter((b) => b?.type === 'text').map((b) => b.text ?? '').join('\n');
+  (content ?? [])
+    .filter((b) => b?.type === 'text')
+    .map((b) => b.text ?? '')
+    .join('\n');
 
 export interface RecordsFromEventsInput {
   sessionId: string;
@@ -236,9 +239,7 @@ export class ClaudeManagedAgentsAdapter extends RuntimeAdapter {
     if (!payload) return false;
     const client = await this.getClient();
     await client.beta.sessions.events.send(sessionId, {
-      events: [
-        { type: 'user.custom_tool_result', custom_tool_use_id: event.id, content: [{ type: 'text', text: toText(payload) }], is_error: false },
-      ],
+      events: [{ type: 'user.custom_tool_result', custom_tool_use_id: event.id, content: [{ type: 'text', text: toText(payload) }], is_error: false }],
     });
     return true;
   }

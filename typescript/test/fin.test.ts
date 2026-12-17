@@ -105,7 +105,10 @@ describe('pushConversation', () => {
     await fin.close();
     expect(fake.entryPosts()).toHaveLength(1);
     expect(fake.entryPosts()[0]!.headers.owner_id).toBe(PY.owner_id);
-    const text = fake.entries().map((e: { content: string }) => e.content).join('\n');
+    const text = fake
+      .entries()
+      .map((e: { content: string }) => e.content)
+      .join('\n');
     expect(text).toContain('Jordan here');
     expect(text).not.toContain('Internal: VIP');
   });

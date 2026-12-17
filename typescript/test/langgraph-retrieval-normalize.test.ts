@@ -20,7 +20,12 @@ import {
 // Generated from the Python helpers by scripts/build_langgraph_context_fixture.py.
 type Payload = Record<string, unknown> | null;
 const fixture: {
-  format_context_block: Array<{ name: string; payload: Payload; options: { header?: string; dedupe?: boolean; rank_urgent?: boolean; urgent_types?: string[] }; expected: string }>;
+  format_context_block: Array<{
+    name: string;
+    payload: Payload;
+    options: { header?: string; dedupe?: boolean; rank_urgent?: boolean; urgent_types?: string[] };
+    expected: string;
+  }>;
   conversation_to_messages: Array<{ name: string; payload: Payload; expected: unknown[] }>;
   context_to_system_message: Array<{ name: string; payload: Payload; expected: { id: string; content: string } | null }>;
   resolve_policy: Array<{ slug: string | null; expected: string }>;

@@ -5,16 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { ContextResponse, OwnerType } from './api-types.ts';
 import { UserContextAuth } from './auth.ts';
-import {
-  AdapterConnections,
-  checkOwnerId,
-  checkSessionOwner,
-  knownOwner,
-  requireAuth,
-  userOwner,
-  type Connection,
-  type PerCallAuth,
-} from './connections.ts';
+import { AdapterConnections, checkOwnerId, checkSessionOwner, knownOwner, requireAuth, userOwner, type Connection, type PerCallAuth } from './connections.ts';
 import { toEntries, type AceRecord } from './models.ts';
 import { PackCatalog } from './retrieval.ts';
 import { SessionManager, type IngestionCallbacks } from './session.ts';
@@ -106,7 +97,11 @@ const MAX_SENT_PER_CONVERSATION = 20_000;
  */
 function sentKeys(records: readonly AceRecord[]): string[] {
   return toEntries(records, '').map((entry, i) =>
-    createHash('sha1').update(records[i]!.event_id).update(JSON.stringify({ ...entry, timestamp: undefined })).digest('base64'));
+    createHash('sha1')
+      .update(records[i]!.event_id)
+      .update(JSON.stringify({ ...entry, timestamp: undefined }))
+      .digest('base64'),
+  );
 }
 
 /**
@@ -455,7 +450,12 @@ export class ContextRuntime {
    * Body of the recall tool. Never throws: a released auth, another owner's
    * session or no session yet answer "not_ready".
    */
-  async recall(sessionId: string | undefined, call: CallOptions, topic = '', { onMiss = 'not_ready' }: { onMiss?: 'not_ready' | 'empty' } = {}): Promise<RecallResult> {
+  async recall(
+    sessionId: string | undefined,
+    call: CallOptions,
+    topic = '',
+    { onMiss = 'not_ready' }: { onMiss?: 'not_ready' | 'empty' } = {},
+  ): Promise<RecallResult> {
     // Without an owner, connection or conversation: a "not_ready" status, or (Claude) an empty context.
     const miss = (message: string): RecallResult => (onMiss === 'empty' ? { userContext: [] } : { status: 'not_ready', message });
     let resolved: Resolved;
@@ -506,9 +506,7 @@ export class ContextRuntime {
       return {
         status: 'not_ready',
         context_pack_id: contextPackId,
-        message:
-          'Context pack retrieval is a preview capability and is not available in this environment yet. ' +
-          'Fall back to the context you already have.',
+        message: 'Context pack retrieval is a preview capability and is not available in this environment yet. ' + 'Fall back to the context you already have.',
         detail,
       };
     };
@@ -610,7 +608,7 @@ export class ContextRuntime {
       // Not JSON: no arguments.
     }
     if (name === RECALL_TOOL_NAME) {
-      return (await this.recall(sessionId, call, String(input.topic ?? ''), { onMiss: 'empty' }));
+      return await this.recall(sessionId, call, String(input.topic ?? ''), { onMiss: 'empty' });
     }
     return this.getContextPack(sessionId, call, String(input.context_pack_id ?? ''), {
       params: input.params,
@@ -732,7 +730,7 @@ export function newTurnId(): string {
 
 /** Render a GET /context payload as a prompt block (empty when there is none). */
 export function defaultContextFormatter(context: ContextResponse): string {
-  const entries = (context.userContext) ?? [];
+  const entries = context.userContext ?? [];
   if (!entries.length) return '';
   const lines = ['[Context from prior conversations]'];
   for (const entry of entries) {

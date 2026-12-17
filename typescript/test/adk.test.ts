@@ -56,7 +56,10 @@ async function setup(script: LlmResponse[], fakeOpts: FakeBeaconOptions = {}, op
   return { fake, adapter, sent, model, runner, open, run };
 }
 
-const say = (text: string): LlmResponse => ({ content: { role: 'model', parts: [{ text }] }, usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 } });
+const say = (text: string): LlmResponse => ({
+  content: { role: 'model', parts: [{ text }] },
+  usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 },
+});
 const call = (name: string, args: Record<string, unknown>, text?: string): LlmResponse => ({
   content: { role: 'model', parts: [...(text ? [{ text }] : []), { functionCall: { id: `fc-${name}`, name, args } }] },
 });
@@ -131,10 +134,14 @@ describe('GoogleAdkAdapter', () => {
   });
 
   it('the pack tool falls back to its ids until the agent has a catalog', async () => {
-    const t = await setup([call('get_context_pack', { context_pack_id: 'PlanRules', params: { plan: 'gold' } }), say('done')], { pack: { rules: ['30 days'] } }, {
-      contextMode: 'manual',
-      packs: ['PlanRules'],
-    });
+    const t = await setup(
+      [call('get_context_pack', { context_pack_id: 'PlanRules', params: { plan: 'gold' } }), say('done')],
+      { pack: { rules: ['30 days'] } },
+      {
+        contextMode: 'manual',
+        packs: ['PlanRules'],
+      },
+    );
     await t.open('s1');
     await t.run('s1', 'refund?');
     await t.adapter.close();
@@ -156,7 +163,9 @@ describe('GoogleAdkAdapter', () => {
     await t.open('s1');
     await t.run('s1', 'hi');
     await t.adapter.close();
-    expect(String(t.model.requests[0]!.system)).toBe(`[Cross-session context from Data Cloud]\nPrefers email\n\nYou are Ava.\n\n${CONTEXT_PACK_LIST_MARKER}\n{}`);
+    expect(String(t.model.requests[0]!.system)).toBe(
+      `[Cross-session context from Data Cloud]\nPrefers email\n\nYou are Ava.\n\n${CONTEXT_PACK_LIST_MARKER}\n{}`,
+    );
   });
 
   it('a failed run still delivers what it buffered', async () => {

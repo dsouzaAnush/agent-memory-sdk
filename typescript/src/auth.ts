@@ -258,10 +258,7 @@ export class ContextAuth extends ExchangeAuth {
 
   protected async coreLeg(): Promise<CoreLeg> {
     const { loginUrl, consumerKey, subject, privateKey } = this.opts;
-    const assertion = signJwt(
-      { sub: subject, iss: consumerKey, aud: `https://${loginUrl}`, exp: Math.floor(Date.now() / 1000) + this.tokenTtl },
-      privateKey,
-    );
+    const assertion = signJwt({ sub: subject, iss: consumerKey, aud: `https://${loginUrl}`, exp: Math.floor(Date.now() / 1000) + this.tokenTtl }, privateKey);
     return this.coreFrom(
       await this.postForm(`https://${loginUrl}/services/oauth2/token`, {
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -411,7 +408,14 @@ export class UserContextAuth extends ExchangeAuth {
     const state = newState();
     const codeVerifier = newVerifier();
     return {
-      url: authorizeUrl({ loginUrl, consumerKey: opts.consumerKey, redirectUri: opts.redirectUri, scope: opts.scope ?? DEFAULT_LOGIN_SCOPE, state, verifier: codeVerifier }),
+      url: authorizeUrl({
+        loginUrl,
+        consumerKey: opts.consumerKey,
+        redirectUri: opts.redirectUri,
+        scope: opts.scope ?? DEFAULT_LOGIN_SCOPE,
+        state,
+        verifier: codeVerifier,
+      }),
       state,
       codeVerifier,
       redirectUri: opts.redirectUri,
@@ -694,9 +698,7 @@ export class ApiKeyAuth implements TokenProvider, CoreCredentialsProvider {
           return parseSecretResponse(await res.json());
         } catch (error) {
           // Logged without the bundle or its (possibly crafted) login host.
-          this.log.warn(
-            `[ApiKeyAuth] credential bundle rejected: actor=${keyHint(this.apiKey)} target=${url} outcome=rejected reason=invalid_bundle`,
-          );
+          this.log.warn(`[ApiKeyAuth] credential bundle rejected: actor=${keyHint(this.apiKey)} target=${url} outcome=rejected reason=invalid_bundle`);
           throw error;
         }
       } catch (error) {
@@ -739,9 +741,7 @@ function parseSecretResponse(payload: unknown): { secret: SecretBundle; agentId:
 
 function requireHttpsSecretUrl(value: string): string {
   if (!value) {
-    throw new Error(
-      `ApiKeyAuth requires an explicit secretServerUrl (or the ${SECRET_SERVER_URL_ENV} env var); no default secret server is built in`,
-    );
+    throw new Error(`ApiKeyAuth requires an explicit secretServerUrl (or the ${SECRET_SERVER_URL_ENV} env var); no default secret server is built in`);
   }
   if (!value.startsWith('https://')) {
     throw new Error('secretServerUrl must be https:// (refusing to send the api key over an unencrypted connection)');
@@ -757,9 +757,7 @@ function keyHint(apiKey: string): string {
 function allowlistedLoginHost(value: string, field: string): string {
   const host = value.replace(/\/+$/, '');
   if (!ALLOWED_HOST.test(host)) {
-    throw new Error(
-      `${field} is outside the allowlist (expected a bare *.salesforce.com host with no scheme, path, port, or userinfo)`,
-    );
+    throw new Error(`${field} is outside the allowlist (expected a bare *.salesforce.com host with no scheme, path, port, or userinfo)`);
   }
   return host;
 }

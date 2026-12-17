@@ -114,9 +114,23 @@ it('takes an outcome as the request and subagent exchanges as tool traces (SDK e
       max_iterations: null,
       processed_at: at(0),
     },
-    { id: 's1', type: 'agent.thread_message_sent', to_session_thread_id: 'sthr_1', to_agent_name: 'researcher', content: text('Find it.'), processed_at: at(1) },
+    {
+      id: 's1',
+      type: 'agent.thread_message_sent',
+      to_session_thread_id: 'sthr_1',
+      to_agent_name: 'researcher',
+      content: text('Find it.'),
+      processed_at: at(1),
+    },
     { id: 'x1', type: 'agent.custom_tool_use', name: 'lookup', input: {}, session_thread_id: 'sthr_1', processed_at: at(2) },
-    { id: 'r1', type: 'agent.thread_message_received', from_session_thread_id: 'sthr_1', from_agent_name: 'researcher', content: text('30 days.'), processed_at: at(3) },
+    {
+      id: 'r1',
+      type: 'agent.thread_message_received',
+      from_session_thread_id: 'sthr_1',
+      from_agent_name: 'researcher',
+      content: text('30 days.'),
+      processed_at: at(3),
+    },
   ];
   const records = recordsFromEvents(events, { sessionId: 's', agentId: 'bot', ownerParticipantId: 'o', agentParticipantId: 'bot' });
   expect(records.map((r) => [r.event_id, r.event_type, r.interaction_id, r.content ?? r.variable])).toEqual([
@@ -181,7 +195,13 @@ it('offers the context-pack tool only when asked', async () => {
   const packs = { validPackIds: ['PlanRules'] };
   expect(ace.toolDefinitions(packs)[1]).toMatchObject({ type: 'custom', name: 'get_context_pack' });
 
-  const call = { id: 'sevt_p', type: 'agent.custom_tool_use', name: 'get_context_pack', input: { context_pack_id: 'PlanRules', params: '{}' }, processed_at: at(0) };
+  const call = {
+    id: 'sevt_p',
+    type: 'agent.custom_tool_use',
+    name: 'get_context_pack',
+    input: { context_pack_id: 'PlanRules', params: '{}' },
+    processed_at: at(0),
+  };
   await ace.answerToolUse('sesn_1', call, { auth: ALICE, contextPacks: packs });
   await ace.answerToolUse('sesn_1', call, { auth: ALICE });
   const [ok, invalid] = sent.map(([, p]) => JSON.parse((p.events[0] as any).content[0].text));

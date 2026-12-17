@@ -12,7 +12,14 @@ import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
 
 // Generated from the Python adapter by scripts/build_bedrock_fixture.py.
 const FIXTURE: {
-  cases: Array<{ name: string; session_id: string; include_collaborator_traces: boolean; invocations: any[]; turn_key: string; records: Array<Record<string, unknown>> }>;
+  cases: Array<{
+    name: string;
+    session_id: string;
+    include_collaborator_traces: boolean;
+    invocations: any[];
+    turn_key: string;
+    records: Array<Record<string, unknown>>;
+  }>;
 } = JSON.parse(readFileSync(new URL('./fixtures/frameworks/bedrock_agents_turns.json', import.meta.url), 'utf8'));
 
 /** `{$bytes}` / `{$datetime}` back to what the AWS JS SDK yields: Uint8Array and Date. */
@@ -68,7 +75,11 @@ describe('Python stringification', () => {
 describe('BedrockAgentsAdapter.invoke', () => {
   const chunk = (text: string) => ({ chunk: { bytes: new TextEncoder().encode(text) } });
   const memoryCall = (topic: string) => ({
-    functionInvocationInput: { actionGroup: MEMORY_ACTION_GROUP, function: 'recall_customer_context', parameters: [{ name: 'topic', type: 'string', value: topic }] },
+    functionInvocationInput: {
+      actionGroup: MEMORY_ACTION_GROUP,
+      function: 'recall_customer_context',
+      parameters: [{ name: 'topic', type: 'string', value: topic }],
+    },
   });
 
   let stop: (() => Promise<void>) | undefined;
@@ -82,7 +93,11 @@ describe('BedrockAgentsAdapter.invoke', () => {
       send: vi.fn(async (command: { input: unknown }) => {
         requests.push(structuredClone(command.input));
         const events = script.shift()!;
-        return { completion: (async function* () { yield* events; })() };
+        return {
+          completion: (async function* () {
+            yield* events;
+          })(),
+        };
       }),
     };
     const ace = new BedrockAgentsAdapter({
@@ -147,7 +162,10 @@ describe('BedrockAgentsAdapter.invoke', () => {
     const t = await setup([[{ returnControl: { invocationId: 'inv-3', invocationInputs: [memoryCall('x')] } }], [chunk('ok')]]);
     t.recall.mockRejectedValueOnce(new TypeError('network'));
     await t.ace.invoke('hi', { sessionId: 's1', auth: testAuth() });
-    expect(t.requests[1].sessionState.returnControlInvocationResults[0].functionResult).toMatchObject({ responseState: 'FAILURE', responseBody: { TEXT: { body: '{"status":"error","error":"TypeError"}' } } });
+    expect(t.requests[1].sessionState.returnControlInvocationResults[0].functionResult).toMatchObject({
+      responseState: 'FAILURE',
+      responseBody: { TEXT: { body: '{"status":"error","error":"TypeError"}' } },
+    });
   });
 
   it('action group schema', () => {

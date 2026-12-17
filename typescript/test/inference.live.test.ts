@@ -42,12 +42,19 @@ const herokuFetch: typeof fetch = async (input, init) => {
       }
     }
     const dropTitles = (s: any): any =>
-      Array.isArray(s) ? s.map(dropTitles)
+      Array.isArray(s)
+        ? s.map(dropTitles)
         : s && typeof s === 'object'
-          ? Object.fromEntries(Object.entries(s).filter(([k, v]) => !(k === 'title' && typeof v === 'string'))
-              .map(([k, v]) => [k, k === 'properties' && v && typeof v === 'object'
-                ? Object.fromEntries(Object.entries(v).map(([n, sub]) => [n, dropTitles(sub)]))
-                : dropTitles(v)]))
+          ? Object.fromEntries(
+              Object.entries(s)
+                .filter(([k, v]) => !(k === 'title' && typeof v === 'string'))
+                .map(([k, v]) => [
+                  k,
+                  k === 'properties' && v && typeof v === 'object'
+                    ? Object.fromEntries(Object.entries(v).map(([n, sub]) => [n, dropTitles(sub)]))
+                    : dropTitles(v),
+                ]),
+            )
           : s;
     for (const t of body.tools ?? []) if (t.function?.parameters) t.function.parameters = dropTitles(t.function.parameters);
     init = { ...init, body: JSON.stringify(body) };
@@ -55,7 +62,12 @@ const herokuFetch: typeof fetch = async (input, init) => {
   return fetch(input, init);
 };
 
-interface BeaconCall { method: string; path: string; status: number; body: any }
+interface BeaconCall {
+  method: string;
+  path: string;
+  status: number;
+  body: any;
+}
 
 it.skipIf(!enabled)('a real model reads memory, uses a tool, and every turn lands in Beacon', { timeout: 180_000 }, async () => {
   const agentId = env.BEACON_AGENT_ID!;
@@ -90,7 +102,9 @@ it.skipIf(!enabled)('a real model reads memory, uses a tool, and every turn land
     lookup_order: tool({
       description: 'Look up the shipping status of a customer order by its order id.',
       inputSchema: jsonSchema<{ order_id: string }>({
-        type: 'object', properties: { order_id: { type: 'string' } }, required: ['order_id'],
+        type: 'object',
+        properties: { order_id: { type: 'string' } },
+        required: ['order_id'],
       }),
       execute: async ({ order_id }) => `Order ${order_id} shipped on 2026-11-10 via UPS.`,
     }),

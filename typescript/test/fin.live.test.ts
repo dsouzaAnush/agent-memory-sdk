@@ -19,7 +19,11 @@ const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/frameworks/fin_conve
 const SECRET = 'live-test-secret';
 const sign = (body: string) => `sha1=${createHmac('sha1', SECRET).update(body).digest('hex')}`;
 
-interface BeaconCall { method: string; path: string; status: number }
+interface BeaconCall {
+  method: string;
+  path: string;
+  status: number;
+}
 
 it.skipIf(!liveEnabled())('Intercom webhooks land in Agent Memory once each, and the connector reads them back', { timeout: 120_000 }, async () => {
   const agentId = env.BEACON_AGENT_ID!;

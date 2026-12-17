@@ -201,11 +201,7 @@ export class OpenAIAdapter extends RuntimeAdapter {
       ...result.newItems.filter((i) => i.type !== 'tool_approval_item').map(responsesItem),
     ].filter((i): i is Entry => i != null);
     const interactionId = opts.interactionId ?? newTurnId();
-    return this.runtime.ingestTurn(
-      sessionId,
-      (owner) => this.transformer.transform(items, sessionId, { ownerId: owner, interactionId }),
-      opts,
-    );
+    return this.runtime.ingestTurn(sessionId, (owner) => this.transformer.transform(items, sessionId, { ownerId: owner, interactionId }), opts);
   }
 
   // ── Instructions and tools ──
@@ -229,7 +225,9 @@ export class OpenAIAdapter extends RuntimeAdapter {
     return async (runContext, agent) => {
       const text = typeof base === 'function' ? await base(runContext, agent) : (base ?? '');
       if (runtime.connections.gone(user)) {
-        runtime.log.warn(`[${NAME}] instructionsProvider [session=${sessionId.slice(0, 8)}]: the auth was released or the adapter closed; returning base instructions`);
+        runtime.log.warn(
+          `[${NAME}] instructionsProvider [session=${sessionId.slice(0, 8)}]: the auth was released or the adapter closed; returning base instructions`,
+        );
         return text;
       }
       const resolved = await runtime.resolve(sessionId, { auth: user, ownerId }, false);
@@ -266,12 +264,7 @@ export class OpenAIAdapter extends RuntimeAdapter {
    * server's pack list replaces it). Never throws: every outcome is a status.
    * One adapter has one pinned set; a different second set throws.
    */
-  makeGetContextPackTool(
-    validPackIds: string[],
-    sessionId?: string,
-    ownerId?: string,
-    opts: ContextPackToolBuildOptions = {},
-  ): FunctionTool<any, any, any> {
+  makeGetContextPackTool(validPackIds: string[], sessionId?: string, ownerId?: string, opts: ContextPackToolBuildOptions = {}): FunctionTool<any, any, any> {
     const user = this.runtime.bindAuth(opts.auth, sessionId, ownerId);
     this.runtime.catalog.pin(validPackIds, NAME);
     return tool({

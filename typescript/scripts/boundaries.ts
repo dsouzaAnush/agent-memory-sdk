@@ -53,7 +53,11 @@ const UNIMPORTED_PEERS: Record<string, string> = {
 };
 
 const BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
-const packageName = (spec: string) => spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
+const packageName = (spec: string) =>
+  spec
+    .split('/')
+    .slice(0, spec.startsWith('@') ? 2 : 1)
+    .join('/');
 
 /** The file a relative specifier names: as written, `.js` for `.ts`, or a directory's index. */
 function resolveSource(from: string, spec: string): string {

@@ -81,11 +81,7 @@ export class RecordTransformer {
    * groups one turn; `fallbackOffset` is the first fallback idx (for a turn
    * transformed in several slices).
    */
-  transform(
-    entries: Entry[],
-    sessionId: string,
-    opts: { ownerId?: string; interactionId?: string; fallbackOffset?: number } = {},
-  ): AceRecord[] {
+  transform(entries: Entry[], sessionId: string, opts: { ownerId?: string; interactionId?: string; fallbackOffset?: number } = {}): AceRecord[] {
     const participant = opts.ownerId || this.participantId;
     this.fallbackIdx = opts.fallbackOffset ?? 0;
     const records: AceRecord[] = [];

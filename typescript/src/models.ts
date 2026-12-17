@@ -33,8 +33,7 @@ const HAS_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/i;
 
 /** UTC, millisecond precision, `Z` suffix. The only form the Data Cloud transform accepts. */
 export function toAceTimestamp(value: Date | string = new Date()): string {
-  const date =
-    typeof value === 'string' ? new Date(HAS_OFFSET.test(value) ? value : `${value}Z`) : value;
+  const date = typeof value === 'string' ? new Date(HAS_OFFSET.test(value) ? value : `${value}Z`) : value;
   if (Number.isNaN(date.getTime())) {
     throw new TypeError(`Invalid timestamp: ${String(value)}`);
   }

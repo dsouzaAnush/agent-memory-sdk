@@ -375,13 +375,28 @@ describe('batch results', () => {
       { custom_id: 'c1', response: { status_code: 200, body: { choices: [{ index: 0, message: { role: 'assistant', content: 'Hi there.' } }] } } },
       {
         custom_id: 'r1',
-        response: { status_code: 200, body: { output: [{ type: 'message', id: 'msg_r', role: 'assistant', content: [{ type: 'output_text', text: 'Hey.' }] }] } },
+        response: {
+          status_code: 200,
+          body: { output: [{ type: 'message', id: 'msg_r', role: 'assistant', content: [{ type: 'output_text', text: 'Hey.' }] }] },
+        },
       },
       { custom_id: 'bad', response: null, error: { code: 'x', message: 'failed' } },
     ];
     expect(batchConversations(openaiRequests, lines)).toEqual([
-      ['c1', [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hi there.' }]],
-      ['r1', [{ role: 'user', content: 'Hey' }, { type: 'message', id: 'msg_r', role: 'assistant', content: [{ type: 'output_text', text: 'Hey.' }] }]],
+      [
+        'c1',
+        [
+          { role: 'user', content: 'Hi' },
+          { role: 'assistant', content: 'Hi there.' },
+        ],
+      ],
+      [
+        'r1',
+        [
+          { role: 'user', content: 'Hey' },
+          { type: 'message', id: 'msg_r', role: 'assistant', content: [{ type: 'output_text', text: 'Hey.' }] },
+        ],
+      ],
     ]);
   });
 

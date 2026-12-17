@@ -244,11 +244,7 @@ export class MessagesAdapter extends RuntimeAdapter {
   }
 
   /** A `callTool` payload in the shape the API takes it back (see `toolResultMessage`). */
-  toolResultMessage<F extends ToolResultFormat = 'openai_chat'>(
-    callId: string,
-    payload: unknown,
-    opts?: { format?: F; name?: string },
-  ): ToolResultMessages[F] {
+  toolResultMessage<F extends ToolResultFormat = 'openai_chat'>(callId: string, payload: unknown, opts?: { format?: F; name?: string }): ToolResultMessages[F] {
     return toolResultMessage(callId, payload, opts);
   }
 

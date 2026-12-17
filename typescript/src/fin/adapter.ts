@@ -51,14 +51,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AceRecord } from '../models.ts';
 import { RecordTransformer } from '../openai/transformer.ts';
 import { pyJsonDumps } from '../py-json.ts';
-import {
-  RuntimeAdapter,
-  defaultContextFormatter,
-  describe,
-  type AdapterOptions,
-  type CallOptions,
-  type ContextFormatter,
-} from '../runtime.ts';
+import { RuntimeAdapter, defaultContextFormatter, describe, type AdapterOptions, type CallOptions, type ContextFormatter } from '../runtime.ts';
 import { CONTEXT_PACK_TIMEOUT_MS } from '../tool-specs.ts';
 
 export { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_TIMEOUT_MS } from '../tool-specs.ts';
@@ -128,9 +121,21 @@ const LATIN1 =
   'THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ' +
   'ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml';
 const ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
-  mdash: '—', ndash: '–', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
-  bull: '•', euro: '€', trade: '™',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  bull: '•',
+  euro: '€',
+  trade: '™',
   ...Object.fromEntries(LATIN1.split(' ').map((name, i) => [name, String.fromCodePoint(160 + i)])),
 };
 
@@ -168,8 +173,7 @@ export function conversationParts(conversation: Obj): Obj[] {
 }
 
 /** Epoch seconds as microseconds, or undefined. */
-const micros = (value: unknown): number | undefined =>
-  typeof value === 'number' && value > 0 ? Math.round(value * 1_000_000) : undefined;
+const micros = (value: unknown): number | undefined => (typeof value === 'number' && value > 0 ? Math.round(value * 1_000_000) : undefined);
 
 /** Python `datetime.isoformat()` in UTC: `+00:00`, and six fraction digits unless they are all zero. */
 function isoMicros(us: number): string {
@@ -385,7 +389,12 @@ export class FinAdapter extends RuntimeAdapter {
    * conversations `auth` cannot attribute, post nothing. Throws
    * `WebhookVerificationError` on a bad signature: answer 401.
    */
-  async handleWebhook(rawBody: RawBody, signature: string | null | undefined, clientSecret: string, { auth, accessToken, ...call }: WebhookCall): Promise<number> {
+  async handleWebhook(
+    rawBody: RawBody,
+    signature: string | null | undefined,
+    clientSecret: string,
+    { auth, accessToken, ...call }: WebhookCall,
+  ): Promise<number> {
     if (!FinAdapter.verifySignature(rawBody, signature, clientSecret)) throw new WebhookVerificationError('bad X-Hub-Signature');
     const payload = JSON.parse(toBuffer(rawBody).toString('utf8'));
     const item = payload?.data?.item;
@@ -413,11 +422,19 @@ export class FinAdapter extends RuntimeAdapter {
     const sessionId = this.sessionIdFor(conversation.id);
     await this.runtime.resolve(sessionId, call); // fail fast on a missing or released auth
     const items = itemsFromConversation(conversation, { includeTeammates: this.includeTeammates });
-    const unsent = new Set(await this.store.unsent(sessionId, items.map((i) => i.id as string)));
+    const unsent = new Set(
+      await this.store.unsent(
+        sessionId,
+        items.map((i) => i.id as string),
+      ),
+    );
     const fresh = items.filter((i) => unsent.has(i.id as string));
     if (!fresh.length) return 0;
     await this.pushItems(sessionId, fresh, fresh.at(-1)!.id as string, call);
-    await this.store.add(sessionId, fresh.map((i) => i.id as string));
+    await this.store.add(
+      sessionId,
+      fresh.map((i) => i.id as string),
+    );
     return fresh.length;
   }
 

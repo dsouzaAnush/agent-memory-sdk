@@ -25,7 +25,8 @@ function isLogCall(node) {
   const callee = node.callee;
   if (callee.type !== 'MemberExpression' || callee.property.type !== 'Identifier' || !LOG_METHODS.has(callee.property.name)) return false;
   const object = callee.object;
-  const name = object.type === 'Identifier' ? object.name : object.type === 'MemberExpression' && object.property.type === 'Identifier' ? object.property.name : '';
+  const name =
+    object.type === 'Identifier' ? object.name : object.type === 'MemberExpression' && object.property.type === 'Identifier' ? object.property.name : '';
   return /^(console|log|logger)$/.test(name);
 }
 
@@ -48,7 +49,11 @@ const noSecretInLog = {
   create(context) {
     const check = (node) => {
       const name =
-        node.type === 'Identifier' ? node.name : node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier' ? node.property.name : undefined;
+        node.type === 'Identifier'
+          ? node.name
+          : node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier'
+            ? node.property.name
+            : undefined;
       if (name && SECRET.test(name) && !SAFE.test(name)) context.report({ node, messageId: 'secret', data: { name } });
     };
     const walk = (node) => {

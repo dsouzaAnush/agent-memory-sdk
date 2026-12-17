@@ -6,13 +6,7 @@
 // provider, plus a real Vercel AI SDK trace (`@ai-sdk/otel`).
 import { LegacyOpenTelemetry, OpenTelemetry } from '@ai-sdk/otel';
 import { context, trace, type Attributes, type Span } from '@opentelemetry/api';
-import {
-  BasicTracerProvider,
-  InMemorySpanExporter,
-  SimpleSpanProcessor,
-  type ReadableSpan,
-  type SpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan, type SpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { generateText, jsonSchema, stepCountIs, tool, type ModelMessage } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, expect, it } from 'vitest';
@@ -64,7 +58,8 @@ function agentTurn(p: BasicTracerProvider, history: object[], answer: object, ro
   // otherwise be ordered by their random span ids.
   let at = (clock = Math.max(clock, Date.now()));
   const root = tracer.startSpan('invoke_agent shop', {
-    attributes: { 'gen_ai.operation.name': 'invoke_agent', ...rootAttrs }, startTime: at++,
+    attributes: { 'gen_ai.operation.name': 'invoke_agent', ...rootAttrs },
+    startTime: at++,
   });
   const ctx = trace.setSpan(context.active(), root);
   const child = (name: string, attributes: Attributes) => {
@@ -113,7 +108,12 @@ it('ingests each message of an agent loop once across turns', async () => {
     ['tool_result', 'support-bot'],
     ['agent_response', 'support-bot'],
   ]);
-  expect(sent.entries().slice(1, 3).map((e) => e.id)).toEqual(['call_1', 'call_1-result']);
+  expect(
+    sent
+      .entries()
+      .slice(1, 3)
+      .map((e) => e.id),
+  ).toEqual(['call_1', 'call_1-result']);
   expect(entries[1].variable).toEqual({ Name: 'lookup_order', InputValueText: '{"order_id":"A1"}' });
   expect(entries[2].variable).toEqual({ Name: 'lookup_order', OutputValueText: '{"status":"shipped"}' });
   expect(new Set(entries.map((e) => e.interactionId)).size).toBe(1);
@@ -140,11 +140,24 @@ it('orders spans that start in the same millisecond by when they ended', () => {
   // end times of same-millisecond spans say nothing about which ran first.
   const ms = 1_793_285_387_328_000_000n;
   const span = (spanId: string, name: string, endNs: bigint, endOrder: number, attributes: Attributes): OtelSpan => ({
-    traceId: 't1', spanId, parentSpanId: 'root', name, startNs: ms, endNs, attributes, resource: {}, events: [], isRoot: false, endOrder,
+    traceId: 't1',
+    spanId,
+    parentSpanId: 'root',
+    name,
+    startNs: ms,
+    endNs,
+    attributes,
+    resource: {},
+    events: [],
+    isRoot: false,
+    endOrder,
   });
   const spans = [
     span('a', 'execute_tool lookup_order', ms + 17_125n, 1, {
-      'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup_order', 'gen_ai.tool.call.id': 'call_1', 'gen_ai.tool.call.result': '{"status":"shipped"}',
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': 'lookup_order',
+      'gen_ai.tool.call.id': 'call_1',
+      'gen_ai.tool.call.result': '{"status":"shipped"}',
     }),
     span('b', 'chat', ms + 48_042n, 0, { 'gen_ai.operation.name': 'chat', 'gen_ai.input.messages': J([USER]), 'gen_ai.output.messages': J([CALL]) }),
   ];
@@ -155,14 +168,26 @@ it('orders spans that start in the same millisecond by when they ended', () => {
 it('keeps the reasoning that issued a call before it when the tool span starts before the model span ends', () => {
   const ms = 1_793_285_387_328_000_000n;
   const span = (spanId: string, name: string, startNs: bigint, endNs: bigint, attributes: Attributes): OtelSpan => ({
-    traceId: 't1', spanId, parentSpanId: 'root', name, startNs, endNs, attributes, resource: {}, events: [], isRoot: false,
+    traceId: 't1',
+    spanId,
+    parentSpanId: 'root',
+    name,
+    startNs,
+    endNs,
+    attributes,
+    resource: {},
+    events: [],
+    isRoot: false,
   });
   const thinking = { role: 'assistant', parts: [{ type: 'reasoning', content: 'Need the order.' }, ...CALL.parts] };
   const spans = [
     span('b', 'chat', ms, ms + 3_000_000n, { 'gen_ai.operation.name': 'chat', 'gen_ai.input.messages': J([USER]), 'gen_ai.output.messages': J([thinking]) }),
     // The tool starts 1 ms before the chat span ends (its output is stamped then).
     span('a', 'execute_tool lookup_order', ms + 2_000_000n, ms + 4_000_000n, {
-      'gen_ai.operation.name': 'execute_tool', 'gen_ai.tool.name': 'lookup_order', 'gen_ai.tool.call.id': 'call_1', 'gen_ai.tool.call.result': '{"status":"shipped"}',
+      'gen_ai.operation.name': 'execute_tool',
+      'gen_ai.tool.name': 'lookup_order',
+      'gen_ai.tool.call.id': 'call_1',
+      'gen_ai.tool.call.result': '{"status":"shipped"}',
     }),
   ];
   const records = recordsFromSpans(spans, { sessionId: 's', agentId: 'a', ownerParticipantId: 'o', agentParticipantId: 'p' });
@@ -215,7 +240,11 @@ it('bounds the buffer: drops the oldest trace and a trace past its span cap, wit
   const tracer = p.getTracer('test');
   const chat = (text: string, parent: Span) =>
     tracer
-      .startSpan('chat', { attributes: { 'gen_ai.input.messages': J([{ role: 'user', parts: [{ type: 'text', content: text }] }]) } }, trace.setSpan(context.active(), parent))
+      .startSpan(
+        'chat',
+        { attributes: { 'gen_ai.input.messages': J([{ role: 'user', parts: [{ type: 'text', content: text }] }]) } },
+        trace.setSpan(context.active(), parent),
+      )
       .end();
 
   const first = tracer.startSpan('root-1');
@@ -299,10 +328,16 @@ it('reads OTel JS 1.x spans (parentSpanId) and keeps Python JSON text for number
   // Python json.dumps writes 2.0, 1e-05 and 20-digit integers back as Python reads them; plain JSON.stringify would not.
   const records = adapter.recordsFromSpans([
     span('a000000000000001', undefined, { 'gen_ai.operation.name': 'invoke_agent' }, 0, 100),
-    span('a000000000000002', 'a000000000000001', {
-      'gen_ai.input.messages': `[{"role":"user","parts":[{"type":"text","content":"pay"}]}]`,
-      'gen_ai.output.messages': `[{"role":"assistant","parts":[{"type":"tool_call","id":"call_9","name":"pay","arguments":{"qty": 2.0, "rate": 0.00001, "ref": 12345678901234567890}}]}]`,
-    }, 10, 20),
+    span(
+      'a000000000000002',
+      'a000000000000001',
+      {
+        'gen_ai.input.messages': `[{"role":"user","parts":[{"type":"text","content":"pay"}]}]`,
+        'gen_ai.output.messages': `[{"role":"assistant","parts":[{"type":"tool_call","id":"call_9","name":"pay","arguments":{"qty": 2.0, "rate": 0.00001, "ref": 12345678901234567890}}]}]`,
+      },
+      10,
+      20,
+    ),
   ]);
   expect(records.map((r) => [r.session_id, r.event_type])).toEqual([
     ['s-v1', 'user_message'],
@@ -380,7 +415,12 @@ it('maps a real Vercel AI SDK trace (@ai-sdk/otel, GenAI semconv) across two tur
     ['tool_result', { Name: 'lookupOrder', OutputValueText: '{"orderId":"A1","status":"shipped"}' }],
     ['agent_response', 'Order A1 shipped.'],
   ]);
-  expect(sent.entries().slice(2, 4).map((e) => e.id)).toEqual(['call_1', 'call_1-result']);
+  expect(
+    sent
+      .entries()
+      .slice(2, 4)
+      .map((e) => e.id),
+  ).toEqual(['call_1', 'call_1-result']);
   expect(entries[0].participantId).toBe('vera');
 
   // Turn 2 re-sends the history; only the new user message and answer go out.

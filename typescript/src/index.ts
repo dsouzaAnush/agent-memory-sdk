@@ -36,14 +36,7 @@ export {
   type TokenProvider,
   type UserContextAuthOptions,
 } from './auth.ts';
-export {
-  DEFAULT_LOGIN_PORT,
-  DEFAULT_LOGIN_SCOPE,
-  ReauthRequired,
-  type AuditLogger,
-  type AuthorizationRequest,
-  type UserLogin,
-} from './pkce.ts';
+export { DEFAULT_LOGIN_PORT, DEFAULT_LOGIN_SCOPE, ReauthRequired, type AuditLogger, type AuthorizationRequest, type UserLogin } from './pkce.ts';
 export {
   DEFAULT_STATE_TTL_S,
   FileLoginStateStore,

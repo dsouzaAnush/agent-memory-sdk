@@ -58,10 +58,7 @@ export interface SessionConfig {
   contextMode?: ContextMode;
 }
 
-export type OnConversationStart = (
-  sessionId: string,
-  ctx: { sessionId: string; userId?: string; currentOwner?: string },
-) => SessionConfig | undefined | void;
+export type OnConversationStart = (sessionId: string, ctx: { sessionId: string; userId?: string; currentOwner?: string }) => SessionConfig | undefined | void;
 
 export interface ContextPackToolBuildOptions {
   /** Fixed pack params merged into every call; the model's values override. */
@@ -132,7 +129,16 @@ class AgenticContextPlugin extends BasePlugin {
     return undefined;
   }
 
-  override async afterToolCallback({ tool, toolContext: ctx, result }: { tool: BaseTool; toolArgs: Record<string, unknown>; toolContext: Context; result: Record<string, unknown> }) {
+  override async afterToolCallback({
+    tool,
+    toolContext: ctx,
+    result,
+  }: {
+    tool: BaseTool;
+    toolArgs: Record<string, unknown>;
+    toolContext: Context;
+    result: Record<string, unknown>;
+  }) {
     this.adapter.afterTool(tool, ctx, result);
     return undefined;
   }
@@ -227,16 +233,20 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
   }
 
   /** Register another participant on the session's conversation (best-effort; after its first turn). */
-  async addParticipant(sessionId: string, participantId: string, participantType = 'agent', role = 'participant', { auth }: { auth?: PerCallAuth } = {}): Promise<void> {
+  async addParticipant(
+    sessionId: string,
+    participantId: string,
+    participantType = 'agent',
+    role = 'participant',
+    { auth }: { auth?: PerCallAuth } = {},
+  ): Promise<void> {
     try {
       const resolved = auth ? await this.runtime.resolve(sessionId, { auth }, false) : await this.target(sessionId);
       if (!resolved) {
         this.runtime.log.warn('add_participant: no connection for this session');
         return;
       }
-      await this.runtime
-        .manager(sessionId, resolved.owner, resolved.conn)
-        .addParticipants([{ id: participantId, type: participantType, role } as Participant]);
+      await this.runtime.manager(sessionId, resolved.owner, resolved.conn).addParticipants([{ id: participantId, type: participantType, role } as Participant]);
     } catch (error) {
       this.runtime.log.warn(`add_participant: failed to add ${JSON.stringify(participantId)}: ${describe(error)}`);
     }
@@ -360,7 +370,8 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
       if (open && mode === 'auto') {
         const context = await this.runtime.read(target);
         this.runtime.log.info(`[ADK] get_context: owner=${target.owner} session_id=${sid} → has_context=${!!context?.userContext?.length}`);
-        if (context) setInstruction(request, `[Cross-session context from Data Cloud]\n${contextText(context)}\n\n${instructionText(request.config?.systemInstruction)}`);
+        if (context)
+          setInstruction(request, `[Cross-session context from Data Cloud]\n${contextText(context)}\n\n${instructionText(request.config?.systemInstruction)}`);
       }
     } catch (error) {
       this.runtime.log.warn(`[ADK] before_model injection failed; continuing without it: ${describe(error)}`);
@@ -392,7 +403,15 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
   beforeTool(tool: BaseTool, args: Record<string, unknown>, ctx: Context): void {
     const sid = ctx.sessionId;
     this.toolStarts.set(`${sid}:${tool.name}`, Date.now());
-    this.buffer(sid, this.record(sid, 'step', { event_type: 'tool_call', category: 'Trace', variable: { Name: tool.name, InputValueText: pyJsonDumps(args) }, metadata: { source: 'before_tool_callback' } }));
+    this.buffer(
+      sid,
+      this.record(sid, 'step', {
+        event_type: 'tool_call',
+        category: 'Trace',
+        variable: { Name: tool.name, InputValueText: pyJsonDumps(args) },
+        metadata: { source: 'before_tool_callback' },
+      }),
+    );
   }
 
   /** @internal */
@@ -473,7 +492,17 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
     if (current) this.endTurn(sid);
     this.turns.set(sid, { interactionId: randomUUID(), invocationId: ctx.invocationId, records: [] });
     const text = userText(request);
-    if (text) this.buffer(sid, this.record(sid, 'msg', { event_type: 'user_message', category: 'Message', content: text, participant_id: this.ownerOf(sid) ?? null, metadata: { source: 'before_model_callback' } }));
+    if (text)
+      this.buffer(
+        sid,
+        this.record(sid, 'msg', {
+          event_type: 'user_message',
+          category: 'Message',
+          content: text,
+          participant_id: this.ownerOf(sid) ?? null,
+          metadata: { source: 'before_model_callback' },
+        }),
+      );
   }
 
   private record(sessionId: string, prefix: 'msg' | 'step', fields: Partial<AceRecord> & Pick<AceRecord, 'event_type'>): AceRecord {

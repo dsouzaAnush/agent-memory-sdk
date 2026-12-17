@@ -27,7 +27,16 @@ function fakeSalesforce(a360: (n: number) => Record<string, unknown>, core: Reco
 }
 
 const auth = (fetchImpl: typeof fetch, extra: Partial<ConstructorParameters<typeof ContextAuth>[0]> = {}) =>
-  new ContextAuth({ aid: 'support-bot', xid: 'alice', privateKey: PEM, consumerKey: '3MVG-key', subject: 'svc@acme.com', loginUrl: 'login.salesforce.com', fetch: fetchImpl, ...extra });
+  new ContextAuth({
+    aid: 'support-bot',
+    xid: 'alice',
+    privateKey: PEM,
+    consumerKey: '3MVG-key',
+    subject: 'svc@acme.com',
+    loginUrl: 'login.salesforce.com',
+    fetch: fetchImpl,
+    ...extra,
+  });
 
 const CDP = { access_token: 'cdp-tok', instance_url: 'https://acme.c360a.salesforce.com', expires_in: 7200 };
 
@@ -43,7 +52,9 @@ describe('ContextAuth', () => {
     const [h, p, sig] = leg1!.form.get('assertion')!.split('.');
     expect(createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, Buffer.from(sig!, 'base64url'))).toBe(true);
     expect(JSON.parse(Buffer.from(p!, 'base64url').toString())).toMatchObject({
-      sub: 'svc@acme.com', iss: '3MVG-key', aud: 'https://login.salesforce.com',
+      sub: 'svc@acme.com',
+      iss: '3MVG-key',
+      aud: 'https://login.salesforce.com',
     });
     expect(leg2!.url).toBe('https://acme.my.salesforce.com/services/a360/token');
     expect(Object.fromEntries(leg2!.form)).toMatchObject({ subject_token: 'core-tok', aid: 'agent-1', xid: 'alice' });

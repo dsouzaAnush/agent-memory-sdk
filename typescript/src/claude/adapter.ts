@@ -36,22 +36,8 @@ import {
 import { z } from 'zod';
 import type { PerCallAuth } from '../connections.ts';
 import { toAceTimestamp, type AceRecord } from '../models.ts';
-import {
-  RuntimeAdapter,
-  defaultContextFormatter,
-  describe,
-  type AdapterOptions,
-  type CallOptions,
-  type ContextFormatter,
-  type Resolved,
-} from '../runtime.ts';
-import {
-  CONTEXT_PACK_TIMEOUT_MS,
-  CONTEXT_PACK_TOOL_DESCRIPTION,
-  CONTEXT_PACK_TOOL_NAME,
-  RECALL_TOOL_DESCRIPTION,
-  RECALL_TOOL_NAME,
-} from '../tool-specs.ts';
+import { RuntimeAdapter, defaultContextFormatter, describe, type AdapterOptions, type CallOptions, type ContextFormatter, type Resolved } from '../runtime.ts';
+import { CONTEXT_PACK_TIMEOUT_MS, CONTEXT_PACK_TOOL_DESCRIPTION, CONTEXT_PACK_TOOL_NAME, RECALL_TOOL_DESCRIPTION, RECALL_TOOL_NAME } from '../tool-specs.ts';
 import { TranscriptParser } from './parser.ts';
 import { RecordTransformer } from './transformer.ts';
 
@@ -92,7 +78,10 @@ export interface ContextPackToolBuildOptions {
 /** MCP tool-result envelope. */
 const reply = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }] });
 
-const hex = (chars: number) => randomBytes(Math.ceil(chars / 2)).toString('hex').slice(0, chars);
+const hex = (chars: number) =>
+  randomBytes(Math.ceil(chars / 2))
+    .toString('hex')
+    .slice(0, chars);
 
 /** The literal text of a `systemPrompt`, if any: a string, a preset's `append`, or a custom `prompt`. */
 function systemPromptText(prompt: SystemPrompt): string | undefined {

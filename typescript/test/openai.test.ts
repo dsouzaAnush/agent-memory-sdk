@@ -26,8 +26,7 @@ async function setup(fakeOpts: FakeBeaconOptions = {}, opts: Partial<AdapterOpti
   return { fake, adapter, sent };
 }
 
-const contextReads = (fake: Awaited<ReturnType<typeof startFakeBeacon>>) =>
-  fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context');
+const contextReads = (fake: Awaited<ReturnType<typeof startFakeBeacon>>) => fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context');
 
 const lookupOrder = tool({
   name: 'lookup_order',
@@ -62,7 +61,12 @@ describe('run', () => {
       ['tool_result', 'support-bot', 'participant'],
       ['agent_response', 'support-bot', 'participant'],
     ]);
-    expect(sent.entries().map((e) => e.id).slice(1)).toEqual(['call_1', 'call_1-out', 'msg_1']);
+    expect(
+      sent
+        .entries()
+        .map((e) => e.id)
+        .slice(1),
+    ).toEqual(['call_1', 'call_1-out', 'msg_1']);
     expect(entries[1].variable).toEqual({ Name: 'lookup_order', InputValueText: '{"order_id":"A1"}' });
     // The tool's real return value, as Python json.dumps text.
     expect(entries[2]).toMatchObject({ variable: { Name: 'lookup_order', OutputValueText: '{"order_id": "A1", "status": "shipped"}' } });
@@ -166,7 +170,7 @@ describe('push and snapshot', () => {
     expect(fake.seen).toHaveLength(0);
   });
 
-  it('a call without a session goes to the owner\'s last-written session', async () => {
+  it("a call without a session goes to the owner's last-written session", async () => {
     const { fake, adapter } = await setup({ context: CONTEXT }, { contextMode: 'manual' });
     const alice = testAuth('alice');
     await expect(adapter.push(undefined, { auth: alice, messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow(/no session yet/);
@@ -200,10 +204,12 @@ describe('per-call auth', () => {
     await adapter.close();
   });
 
-  it("a UserContextAuth owns its calls as the signed-in user; another ownerId throws", async () => {
+  it('a UserContextAuth owns its calls as the signed-in user; another ownerId throws', async () => {
     const { fake, adapter } = await setup({}, { contextMode: 'manual' });
     const auth = testUserAuth('005ALICE');
-    await expect(adapter.push('ses-1', { auth, ownerId: '005BOB', messages: [{ role: 'user', content: 'x' }] })).rejects.toThrow(/doesn't match the signed-in user/);
+    await expect(adapter.push('ses-1', { auth, ownerId: '005BOB', messages: [{ role: 'user', content: 'x' }] })).rejects.toThrow(
+      /doesn't match the signed-in user/,
+    );
     await adapter.push('ses-1', { auth, messages: [{ role: 'user', content: 'hi' }] });
     await adapter.close();
     expect(fake.entries()[0]).toMatchObject({ participantId: '005ALICE', role: 'owner' });
@@ -275,7 +281,8 @@ describe('context packs', () => {
     expect(packTool.strict).toBe(true);
     await adapter.instructionsProvider('', 'ses-1', undefined, { auth })(new RunContext(), new Agent({ name: 'a' }));
 
-    const call = (args: Record<string, unknown>) => packTool.invoke(new RunContext(), JSON.stringify({ params: '', context_pack_version: null, ...args })).then((o) => JSON.parse(o as string));
+    const call = (args: Record<string, unknown>) =>
+      packTool.invoke(new RunContext(), JSON.stringify({ params: '', context_pack_version: null, ...args })).then((o) => JSON.parse(o as string));
     expect(await call({ context_pack_id: 'Nope' })).toMatchObject({ status: 'invalid_pack', valid_pack_ids: ['PlanRules'] });
     expect(await call({ context_pack_id: 'PlanRules', params: '{"plan": "gold"}' })).toMatchObject({
       status: 'version_expired',

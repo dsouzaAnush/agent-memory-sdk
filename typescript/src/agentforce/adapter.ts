@@ -452,8 +452,7 @@ export class AgentforceAdapter extends RuntimeAdapter {
       if (!coreAuth) throw new Error('AgentforceAdapter: auth has no Salesforce core credentials; pass accessToken and instanceUrl');
       core = await coreAuth.getCoreCreds();
     }
-    const token =
-      this.accessToken === undefined ? core!.accessToken : typeof this.accessToken === 'string' ? this.accessToken : await this.accessToken();
+    const token = this.accessToken === undefined ? core!.accessToken : typeof this.accessToken === 'string' ? this.accessToken : await this.accessToken();
     if (!token) throw new Error('AgentforceAdapter: the Agent API token is empty');
     return { accessToken: token, instanceUrl: this.instanceUrl ?? httpsOrigin(core!.instanceUrl, 'instanceUrl') };
   }

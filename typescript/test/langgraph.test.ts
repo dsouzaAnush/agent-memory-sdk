@@ -58,10 +58,13 @@ async function setup(fakeOpts: FakeBeaconOptions | FakeBeaconOptions['script'] =
   const fake = await startFakeBeacon(fakeOpts);
   stop = fake.close;
   const sent = deliveryRecorder();
-  const callbacks = { ...opts.callbacks, onSuccess: (records: AceRecord[], status: number) => {
-    sent.callbacks.onSuccess(records);
-    opts.callbacks?.onSuccess?.(records, status);
-  } };
+  const callbacks = {
+    ...opts.callbacks,
+    onSuccess: (records: AceRecord[], status: number) => {
+      sent.callbacks.onSuccess(records);
+      opts.callbacks?.onSuccess?.(records, status);
+    },
+  };
   const ace = new LangGraphAdapter({ agentId: 'support-bot', fetch: fake.fetch, logger: quietLogger, contextMode: 'manual', ...opts, callbacks });
   return { fake, ace, sent };
 }
@@ -143,7 +146,10 @@ it('does not break the run when Beacon rejects the entries', async () => {
   });
   const graph = buildGraph(new ScriptedChatModel([new AIMessage('Still here.')]), [lookupOrder]);
 
-  const out = await graph.invoke({ messages: [{ role: 'user', content: 'Hi' }] }, { callbacks: [ace.handler({ auth: testAuth('alice') })], configurable: { thread_id: 'th-3' } });
+  const out = await graph.invoke(
+    { messages: [{ role: 'user', content: 'Hi' }] },
+    { callbacks: [ace.handler({ auth: testAuth('alice') })], configurable: { thread_id: 'th-3' } },
+  );
   await ace.close();
 
   expect(out.messages.at(-1)!.text).toBe('Still here.');
@@ -165,7 +171,10 @@ it('records a failing tool as an error result and still ingests the turn', async
   ]);
   const graph = buildGraph(model, [broken]);
 
-  await graph.invoke({ messages: [{ role: 'user', content: 'Where is B2?' }] }, { callbacks: [ace.handler({ auth: testAuth('alice') })], configurable: { thread_id: 'th-4' } });
+  await graph.invoke(
+    { messages: [{ role: 'user', content: 'Where is B2?' }] },
+    { callbacks: [ace.handler({ auth: testAuth('alice') })], configurable: { thread_id: 'th-4' } },
+  );
   await ace.close();
 
   const entries = fake.entries();
@@ -210,7 +219,10 @@ it('leaves out internal model calls tagged nostream, as LangGraph streaming does
     .addEdge('route', 'agent')
     .compile();
 
-  await graph.invoke({ messages: [new HumanMessage({ content: 'Send my invoice', id: 'h-b' })] }, { callbacks: [ace.handler({ auth: testAuth('alice') })], configurable: { thread_id: 'th-8' } });
+  await graph.invoke(
+    { messages: [new HumanMessage({ content: 'Send my invoice', id: 'h-b' })] },
+    { callbacks: [ace.handler({ auth: testAuth('alice') })], configurable: { thread_id: 'th-8' } },
+  );
   await ace.close();
 
   expect(sent.entries().map((e) => e.id)).toEqual(['h-b', 'ai-b']);

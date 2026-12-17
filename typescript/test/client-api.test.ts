@@ -20,12 +20,16 @@ afterEach(() => vi.restoreAllMocks());
 describe('listSessions', () => {
   it('sends the conversation-read headers and filters, encodes the id, and follows nextPageToken', async () => {
     const { client: c, sent } = client((_r, n) => ({
-      body: n === 0
-        ? { conversationId: 'conv/1 a', sessions: [{ id: 's1', status: 'ACTIVE' }], nextPageToken: 'p2' }
-        : { conversationId: 'conv/1 a', sessions: [{ id: 's2', status: 'CLOSED' }] },
+      body:
+        n === 0
+          ? { conversationId: 'conv/1 a', sessions: [{ id: 's1', status: 'ACTIVE' }], nextPageToken: 'p2' }
+          : { conversationId: 'conv/1 a', sessions: [{ id: 's2', status: 'CLOSED' }] },
     }));
     const sessions = await c.listSessions('conv/1 a', caller, {
-      status: 'ACTIVE', timeRange: 'LAST_7_DAYS', fields: ['id', 'status'], participantId: 'alice',
+      status: 'ACTIVE',
+      timeRange: 'LAST_7_DAYS',
+      fields: ['id', 'status'],
+      participantId: 'alice',
     });
 
     expect(sessions.map((s) => s.id)).toEqual(['s1', 's2']);
@@ -38,7 +42,11 @@ describe('listSessions', () => {
     expect(first!.headers.get('authorization')).toBe('Bearer tok');
     const q = first!.url.searchParams;
     expect(Object.fromEntries(q)).toMatchObject({
-      owner_id: 'alice', owner_type: 'individual', status: 'ACTIVE', time_range: 'LAST_7_DAYS', participant_id: 'alice',
+      owner_id: 'alice',
+      owner_type: 'individual',
+      status: 'ACTIVE',
+      time_range: 'LAST_7_DAYS',
+      participant_id: 'alice',
     });
     expect(q.getAll('fields')).toEqual(['id', 'status']);
     expect(q.has('page_token')).toBe(false);
@@ -79,7 +87,12 @@ describe('listConversations and getConversation', () => {
     expect(Object.fromEntries(sent[0]!.url.searchParams)).toEqual({ owner_id: 'alice', scope: 'all' });
     await c.getConversation('c1', caller, 'traces', { ownerType: 'individual', sessionId: 's1', participantId: 'p', pageToken: 'n' });
     expect(Object.fromEntries(sent[1]!.url.searchParams)).toEqual({
-      owner_id: 'alice', owner_type: 'individual', scope: 'traces', session_id: 's1', participant_id: 'p', page_token: 'n',
+      owner_id: 'alice',
+      owner_type: 'individual',
+      scope: 'traces',
+      session_id: 's1',
+      participant_id: 'p',
+      page_token: 'n',
     });
   });
 });
@@ -154,7 +167,12 @@ describe('memory', () => {
     }));
     expect((await c.listMemory(caller, { pageSize: 50, includeMetadata: true })).map((m) => m.memoryId)).toEqual(['m1', 'm2']);
     expect(Object.fromEntries(sent[0]!.url.searchParams)).toEqual({
-      profile_id: 'alice', profile_type: 'individual', category: 'PROFILE_FACT', page_size: '50', is_unified: 'false', include_metadata: 'true',
+      profile_id: 'alice',
+      profile_type: 'individual',
+      category: 'PROFILE_FACT',
+      page_size: '50',
+      is_unified: 'false',
+      include_metadata: 'true',
     });
     expect(sent[0]!.headers.get('x-sfdc-dataspace')).toBe('ds1');
     expect(sent[1]!.url.searchParams.get('page_token')).toBe('p2');

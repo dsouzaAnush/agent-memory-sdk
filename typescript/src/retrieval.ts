@@ -33,11 +33,7 @@ export class SessionPrompt {
   private failedAt?: number;
   private readonly log: Logger;
 
-  constructor(
-    fallback: string,
-    promptType: string = SYSTEM_PROMPT_TYPE_CONTEXT_PACK,
-    opts: { maxSessions?: number; logger?: Logger } = {},
-  ) {
+  constructor(fallback: string, promptType: string = SYSTEM_PROMPT_TYPE_CONTEXT_PACK, opts: { maxSessions?: number; logger?: Logger } = {}) {
     this.fallback = fallback;
     this.promptType = promptType;
     this.maxSessions = opts.maxSessions ?? SessionPrompt.DEFAULT_MAX_SESSIONS;
@@ -78,9 +74,7 @@ export class SessionPrompt {
           (text) => this.pin(sessionId, text),
           (error: unknown) => {
             this.failedAt = Date.now();
-            this.log.warn(
-              `server-side ${this.promptType} fetch failed; using bundled fallback for session ${sessionId.slice(0, 8)}: ${String(error)}`,
-            );
+            this.log.warn(`server-side ${this.promptType} fetch failed; using bundled fallback for session ${sessionId.slice(0, 8)}: ${String(error)}`);
             return this.pin(sessionId, undefined);
           },
         )

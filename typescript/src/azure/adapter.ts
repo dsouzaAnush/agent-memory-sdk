@@ -30,22 +30,10 @@
  */
 import type { FunctionTool } from '@azure/ai-projects';
 import type OpenAI from 'openai';
-import type {
-  Response,
-  ResponseCreateParamsNonStreaming,
-  ResponseFunctionToolCall,
-  ResponseInputItem,
-} from 'openai/resources/responses/responses';
+import type { Response, ResponseCreateParamsNonStreaming, ResponseFunctionToolCall, ResponseInputItem } from 'openai/resources/responses/responses';
 import { recordsFromResponseItems, toText } from '../mappers/responses-items.ts';
 import type { AceRecord } from '../models.ts';
-import {
-  RuntimeAdapter,
-  newTurnId,
-  type AdapterOptions,
-  type CallOptions,
-  type ContextFormatter,
-  type ContextPackToolOptions,
-} from '../runtime.ts';
+import { RuntimeAdapter, newTurnId, type AdapterOptions, type CallOptions, type ContextFormatter, type ContextPackToolOptions } from '../runtime.ts';
 import { CONTEXT_PACK_TOOL_NAME, RECALL_TOOL_NAME, toolSpecs } from '../tool-specs.ts';
 
 type Item = Record<string, any>;

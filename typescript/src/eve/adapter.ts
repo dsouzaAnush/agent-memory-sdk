@@ -187,4 +187,3 @@ export class EveAdapter extends RuntimeAdapter {
     return this.runtime.ingest(sessionId, records, call);
   }
 }
-

@@ -77,7 +77,15 @@ describe('hooks', () => {
     const { adapter, sent } = await setup({}, { contextMode: 'manual' });
     const t = transcript();
     t.line('user', 'u1', 'hi');
-    t.line('assistant', 'a1', [{ type: 'text', text: 'Done.' }, { type: 'tool_use', id: 't1', name: 'x', input: {} }], 'm1');
+    t.line(
+      'assistant',
+      'a1',
+      [
+        { type: 'text', text: 'Done.' },
+        { type: 'tool_use', id: 't1', name: 'x', input: {} },
+      ],
+      'm1',
+    );
     await adapter.push('ses-1', { session_id: 'sdk-1', transcript_path: t.path, last_assistant_message: ' Done. ' }, { auth: testAuth('alice') });
     await adapter.close();
     expect(sent.delivered[0]!.map((r) => r.event_type)).toEqual(['user_message', 'tool_call', 'agent_response']);
@@ -113,7 +121,10 @@ describe('hooks', () => {
 
   it('skips the instruction when the system prompt already has it', async () => {
     const { adapter } = await setup({ packs: PACKS }, { contextMode: 'manual' });
-    const hooks = adapter.hooks('ses-1', undefined, { auth: testAuth('alice'), systemPrompt: { type: 'preset', preset: 'claude_code', append: `Be brief.\n${CONTEXT_PACK_INSTRUCTION}` } });
+    const hooks = adapter.hooks('ses-1', undefined, {
+      auth: testAuth('alice'),
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: `Be brief.\n${CONTEXT_PACK_INSTRUCTION}` },
+    });
     expect(additional(await fire(hooks, 'UserPromptSubmit'))).toMatch(new RegExp(`^\\${CONTEXT_PACK_LIST_MARKER.slice(0, -1)}`));
     await adapter.close();
   });
@@ -135,7 +146,12 @@ describe('applyTo', () => {
   it('adds the server, both tools and the hooks without touching the system prompt', async () => {
     const { adapter } = await setup();
     const auth = testAuth('alice');
-    const base: Options = { model: 'claude-sonnet-5-5', systemPrompt: 'Be brief.', allowedTools: ['Read'], mcpServers: { files: { type: 'stdio', command: 'x' } } };
+    const base: Options = {
+      model: 'claude-sonnet-5-5',
+      systemPrompt: 'Be brief.',
+      allowedTools: ['Read'],
+      mcpServers: { files: { type: 'stdio', command: 'x' } },
+    };
     const options = adapter.applyTo(base, 'ses-1', undefined, { auth });
     expect(Object.keys(options.mcpServers!)).toEqual(['files', 'context']);
     expect(options.allowedTools).toEqual(['Read', 'mcp__context__get_context_pack', 'mcp__context__recall_customer_context']);

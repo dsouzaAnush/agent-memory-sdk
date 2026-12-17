@@ -43,6 +43,7 @@ jobs:
           cache-dependency-path: typescript/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run format:check
       - run: npm run lint
       - name: Import boundaries (each entry reaches only its own optional peers)
         run: npm run boundaries

@@ -104,27 +104,33 @@ export function recordsFromMessages(input: RecordsFromMessagesInput): AceRecord[
           return;
         case 'toolUseBlock':
           toolNames.set(block.toolUseId, block.name);
-          add({
-            ...agent,
-            event_id: block.toolUseId,
-            event_type: 'tool_call',
-            category: 'Trace',
-            variable: { Name: block.name, InputValueText: toText(block.input) },
-          }, at);
+          add(
+            {
+              ...agent,
+              event_id: block.toolUseId,
+              event_type: 'tool_call',
+              category: 'Trace',
+              variable: { Name: block.name, InputValueText: toText(block.input) },
+            },
+            at,
+          );
           return;
         case 'toolResultBlock':
-          add({
-            ...agent,
-            event_id: `${block.toolUseId}-result`,
-            event_type: 'tool_result',
-            category: 'Trace',
-            variable: {
-              Name: toolNames.get(block.toolUseId) ?? '',
-              OutputValueText: block.content
-                .flatMap((part) => (part.type === 'textBlock' ? [part.text] : part.type === 'jsonBlock' ? [toText(part.json)] : []))
-                .join('\n'),
+          add(
+            {
+              ...agent,
+              event_id: `${block.toolUseId}-result`,
+              event_type: 'tool_result',
+              category: 'Trace',
+              variable: {
+                Name: toolNames.get(block.toolUseId) ?? '',
+                OutputValueText: block.content
+                  .flatMap((part) => (part.type === 'textBlock' ? [part.text] : part.type === 'jsonBlock' ? [toText(part.json)] : []))
+                  .join('\n'),
+              },
             },
-          }, at);
+            at,
+          );
           return;
         case 'reasoningBlock':
           if (block.text) {

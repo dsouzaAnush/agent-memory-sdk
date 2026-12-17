@@ -34,7 +34,15 @@ afterEach(() => vi.unstubAllEnvs());
 describe('ContextAuth core credentials', () => {
   it('keeps the leg-1 token and instance URL, refreshed together with the Beacon token', async () => {
     const sf = salesforce();
-    const auth = new ContextAuth({ aid: 'support-bot', xid: 'alice', privateKey: PEM, consumerKey: 'k', subject: 's', loginUrl: 'login.salesforce.com', fetch: sf.fetchImpl });
+    const auth = new ContextAuth({
+      aid: 'support-bot',
+      xid: 'alice',
+      privateKey: PEM,
+      consumerKey: 'k',
+      subject: 's',
+      loginUrl: 'login.salesforce.com',
+      fetch: sf.fetchImpl,
+    });
     expect(await auth.getCoreCreds()).toEqual({ accessToken: 'core-tok-1', instanceUrl: ORG });
     expect(await auth.getToken()).toBe('cdp-tok');
     auth.invalidate();
@@ -47,7 +55,12 @@ describe('UserContextAuth', () => {
   it('trades the refresh token and pins the logged-in user as xid', async () => {
     const sf = salesforce();
     const auth = new UserContextAuth({
-      refreshToken: 'rt', consumerKey: 'ck', consumerSecret: 'cs', loginUrl: 'login.salesforce.com', aid: 'bot', fetch: sf.fetchImpl,
+      refreshToken: 'rt',
+      consumerKey: 'ck',
+      consumerSecret: 'cs',
+      loginUrl: 'login.salesforce.com',
+      aid: 'bot',
+      fetch: sf.fetchImpl,
     });
     expect(auth.userId).toBe('');
     expect(await auth.getToken()).toBe('cdp-tok');
@@ -63,7 +76,14 @@ describe('UserContextAuth', () => {
 
   it("sends the signed-in user's id as xid", async () => {
     const sf = salesforce();
-    await new UserContextAuth({ aid: 'support-bot', refreshToken: 'rt', consumerKey: 'ck', consumerSecret: 'cs', loginUrl: 'login.salesforce.com', fetch: sf.fetchImpl }).getToken();
+    await new UserContextAuth({
+      aid: 'support-bot',
+      refreshToken: 'rt',
+      consumerKey: 'ck',
+      consumerSecret: 'cs',
+      loginUrl: 'login.salesforce.com',
+      fetch: sf.fetchImpl,
+    }).getToken();
     expect(form(sf.sent[1]!)).toMatchObject({ aid: 'support-bot', xid: '005USER' });
   });
 
@@ -84,7 +104,14 @@ describe('ApiKeyAuth', () => {
   it('downloads the bundle once, then behaves like ContextAuth', async () => {
     const sf = salesforce();
     const log = logger();
-    const auth = new ApiKeyAuth({ aid: 'support-bot', xid: 'alice', apiKey: API_KEY, secretServerUrl: 'https://secrets.example.com/', fetch: sf.fetchImpl, logger: log });
+    const auth = new ApiKeyAuth({
+      aid: 'support-bot',
+      xid: 'alice',
+      apiKey: API_KEY,
+      secretServerUrl: 'https://secrets.example.com/',
+      fetch: sf.fetchImpl,
+      logger: log,
+    });
     expect(auth.agentId).toBe('');
     const [token] = await Promise.all([auth.getToken(), auth.getToken(), auth.getBaseUrl()]);
     expect(token).toBe('cdp-tok');
@@ -116,7 +143,14 @@ describe('ApiKeyAuth', () => {
   it('rejects a bundle whose login host is not Salesforce, before sending any assertion', async () => {
     const sf = salesforce({ secret: { secret: { ...BUNDLE, loginUrl: 'login.evil.example.com' } } });
     const log = logger();
-    const auth = new ApiKeyAuth({ aid: 'support-bot', xid: 'alice', apiKey: API_KEY, secretServerUrl: 'https://secrets.example.com', fetch: sf.fetchImpl, logger: log });
+    const auth = new ApiKeyAuth({
+      aid: 'support-bot',
+      xid: 'alice',
+      apiKey: API_KEY,
+      secretServerUrl: 'https://secrets.example.com',
+      fetch: sf.fetchImpl,
+      logger: log,
+    });
     await expect(auth.getToken()).rejects.toThrow(/login host outside the allowlist/);
     expect(sf.sent.map((s) => s.url.pathname)).toEqual(['/api/secret']);
     expect(log.warn).toHaveBeenCalledOnce();
@@ -127,7 +161,14 @@ describe('ApiKeyAuth', () => {
   it('rejects malformed and incomplete bundles', async () => {
     for (const secret of [{}, { secret: 'x' }, { secret: { ...BUNDLE, privateKey: '' } }]) {
       const sf = salesforce({ secret });
-      const auth = new ApiKeyAuth({ aid: 'support-bot', xid: 'alice', apiKey: API_KEY, secretServerUrl: 'https://secrets.example.com', fetch: sf.fetchImpl, logger: logger() });
+      const auth = new ApiKeyAuth({
+        aid: 'support-bot',
+        xid: 'alice',
+        apiKey: API_KEY,
+        secretServerUrl: 'https://secrets.example.com',
+        fetch: sf.fetchImpl,
+        logger: logger(),
+      });
       await expect(auth.getToken()).rejects.toThrow(/malformed|incomplete/);
     }
   });
@@ -135,7 +176,14 @@ describe('ApiKeyAuth', () => {
   it('logs a failed download by key fingerprint and status, without the key or body, and retries on the next call', async () => {
     const sf = salesforce({ secretStatus: 403 });
     const log = logger();
-    const auth = new ApiKeyAuth({ aid: 'support-bot', xid: 'alice', apiKey: API_KEY, secretServerUrl: 'https://secrets.example.com', fetch: sf.fetchImpl, logger: log });
+    const auth = new ApiKeyAuth({
+      aid: 'support-bot',
+      xid: 'alice',
+      apiKey: API_KEY,
+      secretServerUrl: 'https://secrets.example.com',
+      fetch: sf.fetchImpl,
+      logger: log,
+    });
     await expect(auth.getToken()).rejects.toMatchObject({ statusCode: 403 });
     expect(logged(log)).toMatch(/outcome=failure http_status=403/);
     expect(logged(log)).not.toContain(API_KEY);
@@ -145,7 +193,14 @@ describe('ApiKeyAuth', () => {
 
   it('invalidate re-exchanges without re-downloading the bundle', async () => {
     const sf = salesforce();
-    const auth = new ApiKeyAuth({ aid: 'support-bot', xid: 'alice', apiKey: API_KEY, secretServerUrl: 'https://secrets.example.com', fetch: sf.fetchImpl, logger: logger() });
+    const auth = new ApiKeyAuth({
+      aid: 'support-bot',
+      xid: 'alice',
+      apiKey: API_KEY,
+      secretServerUrl: 'https://secrets.example.com',
+      fetch: sf.fetchImpl,
+      logger: logger(),
+    });
     auth.invalidate(); // no-op before resolution
     await auth.getToken();
     auth.invalidate();

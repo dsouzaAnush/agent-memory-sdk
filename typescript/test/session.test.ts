@@ -51,14 +51,20 @@ describe('SessionManager', () => {
       sessionId: 'ses-1',
       conversationOwnerId: 'u@x.com',
       // No client id (Beacon assigns it); role is "owner" only for the conversation owner's entries.
-      entries: [{ participantId: 'bot', type: 'user_message', role: 'participant', timestamp: '2026-01-01T00:00:00.000Z', category: 'Message', content: 'hi 0' }],
+      entries: [
+        { participantId: 'bot', type: 'user_message', role: 'participant', timestamp: '2026-01-01T00:00:00.000Z', category: 'Message', content: 'hi 0' },
+      ],
     });
     expect(fake.seen[0]!.body.variable).toMatchObject({ Name: 'Conversation ses-1', ConversationState: 'ACTIVE', ExternalRecordId: 'ext-ses-1' });
     expect(fake.seen[1]!.body.participants).toEqual([
       { id: 'u@x.com', type: 'individual', role: 'owner', startTime: expect.any(String), endTime: null, orgId: 'default', variable: {} },
     ]);
     expect(fake.seen[2]!.body.participants[0]).toMatchObject({
-      id: 'bot', type: 'agent', role: 'participant', endTime: null, orgId: 'default',
+      id: 'bot',
+      type: 'agent',
+      role: 'participant',
+      endTime: null,
+      orgId: 'default',
       variable: { AiAgentType: 'Custom', AiAgentApiName: 'bot', AiAgentVersionApiName: 'v1', AiAgentTemplateApiName: 'default' },
     });
   });

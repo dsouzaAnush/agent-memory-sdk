@@ -149,9 +149,7 @@ export class ContextClient {
   }
 
   addParticipants(caller: Caller, conversationId: string, sessionId: string, participants: Participant[]) {
-    return this.write(this.writeHeaders(caller), (api, o) =>
-      api.sessions.addParticipants({ conversationId, sessionId, participants }, o),
-    );
+    return this.write(this.writeHeaders(caller), (api, o) => api.sessions.addParticipants({ conversationId, sessionId, participants }, o));
   }
 
   addEntries(caller: Caller, conversationId: string, body: AddEntriesRequest) {
@@ -177,7 +175,11 @@ export class ContextClient {
   /** Add memories to the owner's profile. An empty list is a no-op. */
   async createMemories(caller: Caller, contents: string[], scope: MemoryScope = {}): Promise<MemoryWriteResponse> {
     if (!contents.length) return { memories: [] };
-    return this.writeMemories(caller, contents.map((content) => ({ content })), scope);
+    return this.writeMemories(
+      caller,
+      contents.map((content) => ({ content })),
+      scope,
+    );
   }
 
   /**
@@ -188,7 +190,11 @@ export class ContextClient {
     if (!updates.length) return { memories: [] };
     // Without an id the same body shape is a create, which would duplicate the memory.
     if (updates.some((u) => !u.memoryId)) throw new Error('updateMemories: every update needs a memoryId');
-    return this.writeMemories(caller, updates.map(({ memoryId, content }) => ({ memoryId, content })), scope);
+    return this.writeMemories(
+      caller,
+      updates.map(({ memoryId, content }) => ({ memoryId, content })),
+      scope,
+    );
   }
 
   /**
@@ -201,7 +207,7 @@ export class ContextClient {
     const data = await this.read({ agent_id: caller.agentId }, (api, o) =>
       api.memory.delete({ ...this.profile(caller, scope), memories: memoryIds.map((memoryId) => ({ memoryId })) }, o),
     );
-    return (data ?? {});
+    return data ?? {};
   }
 
   // ── Reads (transient failures retried with the shared backoff) ──
@@ -222,7 +228,7 @@ export class ContextClient {
         o,
       ),
     );
-    return (data ?? {});
+    return data ?? {};
   }
 
   /** PREVIEW pack read. A deep fan-out, so callers pass a longer `timeoutMs`. */
@@ -246,7 +252,7 @@ export class ContextClient {
         ),
       timeoutMs,
     );
-    return (data ?? {});
+    return data ?? {};
   }
 
   /**
@@ -262,7 +268,7 @@ export class ContextClient {
     const url = `${baseUrl}/api/v1/agentic/prompts/system/${encodeURIComponent(promptType)}`;
     const fetchImpl = this.fetchImpl ?? fetch;
     let refreshed = false;
-    for (let attempt = 0; ; ) {
+    for (let attempt = 0; ;) {
       try {
         const token = typeof this.auth === 'string' ? this.auth : await this.auth.getToken();
         const res = await fetchImpl(url, {
@@ -345,9 +351,7 @@ export class ContextClient {
    */
   async listConversations(caller: Caller, filters: ListFilters = {}): Promise<Record<string, unknown>[]> {
     return this.pages(filters.maxPages, async (pageToken) => {
-      const data = await this.read(this.readHeaders(caller), (api, o) =>
-        api.conversations.list(this.listQuery(caller, filters, pageToken), o),
-      );
+      const data = await this.read(this.readHeaders(caller), (api, o) => api.conversations.list(this.listQuery(caller, filters, pageToken), o));
       return { items: normalizeList(data), next: nextToken(data) };
     });
   }
@@ -420,17 +424,12 @@ export class ContextClient {
   }
 
   private async writeMemories(caller: Caller, memories: Array<{ memoryId?: string; content: string }>, scope: MemoryScope) {
-    const data = await this.call({ agent_id: caller.agentId }, (api, o) =>
-      api.memory.write({ ...this.profile(caller, scope), memories }, o),
-    );
-    return (data ?? {});
+    const data = await this.call({ agent_id: caller.agentId }, (api, o) => api.memory.write({ ...this.profile(caller, scope), memories }, o));
+    return data ?? {};
   }
 
   /** Follow `nextPageToken` until it runs out or `maxPages` is reached (a guard against a mis-paginating server). */
-  private async pages<T>(
-    maxPages = MAX_PAGES,
-    fetchPage: (pageToken: string | undefined) => Promise<{ items: T[]; next?: string }>,
-  ): Promise<T[]> {
+  private async pages<T>(maxPages = MAX_PAGES, fetchPage: (pageToken: string | undefined) => Promise<{ items: T[]; next?: string }>): Promise<T[]> {
     const items: T[] = [];
     let pageToken: string | undefined;
     for (let page = 0; page < maxPages; page++) {
@@ -480,8 +479,7 @@ export class ContextClient {
   }
 
   private baseUrlOnce(): Promise<string> {
-    this.resolvedBaseUrl ??= (async () =>
-      this.baseUrl ?? (await (this.auth as TokenProvider & { getBaseUrl(): Promise<string> }).getBaseUrl()))().catch(
+    this.resolvedBaseUrl ??= (async () => this.baseUrl ?? (await (this.auth as TokenProvider & { getBaseUrl(): Promise<string> }).getBaseUrl()))().catch(
       (error) => {
         this.resolvedBaseUrl = undefined; // a failed discovery is retried on the next call, not cached
         throw error;

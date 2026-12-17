@@ -7,12 +7,7 @@
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  ElevenLabsAdapter,
-  WebhookVerificationError,
-  recordsFromConversation,
-  type ElevenLabsAdapterOptions,
-} from '../src/elevenlabs/index.ts';
+import { ElevenLabsAdapter, WebhookVerificationError, recordsFromConversation, type ElevenLabsAdapterOptions } from '../src/elevenlabs/index.ts';
 import { toEntries } from '../src/index.ts';
 import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
 
@@ -25,16 +20,13 @@ const RAW = JSON.stringify(FIXTURE.payload);
 const SECRET = 'wsec_test';
 
 const nowS = () => Math.floor(Date.now() / 1000);
-const sign = (body: string, ts = nowS(), secret = SECRET) =>
-  `t=${ts},v0=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
+const sign = (body: string, ts = nowS(), secret = SECRET) => `t=${ts},v0=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
 
 /** What `@elevenlabs/elevenlabs-js` returns: the same object, camelCased. */
 function camelize(value: any): any {
   if (Array.isArray(value)) return value.map(camelize);
   if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), camelize(v)]),
-    );
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), camelize(v)]));
   }
   return value;
 }

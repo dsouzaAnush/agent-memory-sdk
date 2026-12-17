@@ -21,7 +21,10 @@ const response = (id: string, createdAt: number, ...output: any[]) => ({
   object: 'response',
   created_at: createdAt,
   output,
-  output_text: output.filter((i) => i.type === 'message').map((m) => m.content[0].text).join(''),
+  output_text: output
+    .filter((i) => i.type === 'message')
+    .map((m) => m.content[0].text)
+    .join(''),
 });
 // Foundry returns function calls without an item id.
 const call = (callId: string, name: string, args: object) => ({ type: 'function_call', call_id: callId, name, arguments: JSON.stringify(args) });
@@ -43,8 +46,10 @@ function fakeOpenAI(script: any[], items: any[] = []) {
         requests.push(body);
         const response = script.shift();
         // Foundry stores the request input with server-assigned item ids.
-        stored.set(response.id, body.input.map((item: any, i: number) =>
-          item.role ? { ...item, type: 'message', id: `msg_in_${requests.length}_${i}` } : item));
+        stored.set(
+          response.id,
+          body.input.map((item: any, i: number) => (item.role ? { ...item, type: 'message', id: `msg_in_${requests.length}_${i}` } : item)),
+        );
         return response;
       },
       inputItems: {
@@ -74,10 +79,7 @@ function fakeOpenAI(script: any[], items: any[] = []) {
 let stop: (() => Promise<void>) | undefined;
 afterEach(() => stop?.());
 
-async function setup(
-  openai: OpenAI,
-  opts: { context?: Record<string, unknown>; pack?: Record<string, unknown>; contextMode?: 'auto' | 'manual' } = {},
-) {
+async function setup(openai: OpenAI, opts: { context?: Record<string, unknown>; pack?: Record<string, unknown>; contextMode?: 'auto' | 'manual' } = {}) {
   const fake = await startFakeBeacon({ context: opts.context ?? {}, pack: opts.pack });
   stop = fake.close;
   const ace = new AzureFoundryAdapter({
@@ -156,14 +158,7 @@ it('returns on a function it does not own and sends its own output with the call
   expect(final.output_text).toBe('Order A1 shipped.');
   expect(requests[1].input.map((i: any) => i.call_id)).toEqual(['call_a', 'call_b']);
   expect(fake.entryPosts()).toHaveLength(2);
-  expect(fake.entries().map((e: any) => e.type)).toEqual([
-    'user_message',
-    'tool_call',
-    'tool_call',
-    'tool_result',
-    'tool_result',
-    'agent_response',
-  ]);
+  expect(fake.entries().map((e: any) => e.type)).toEqual(['user_message', 'tool_call', 'tool_call', 'tool_result', 'tool_result', 'agent_response']);
 });
 
 it('snapshots a stored conversation with Azure-specific items, stable across re-reads', async () => {

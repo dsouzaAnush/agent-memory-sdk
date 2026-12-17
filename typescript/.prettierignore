@@ -1,0 +1,8 @@
+dist/
+skills/
+src/generated/
+node_modules/
+test/fixtures/
+spec/
+*.md
+package-lock.json

@@ -31,13 +31,7 @@
  * ingested once when that run ends. One POST per turn.
  */
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
-import {
-  AIMessage,
-  ToolMessage,
-  coerceMessageLikeToMessage,
-  type BaseMessage,
-  type BaseMessageLike,
-} from '@langchain/core/messages';
+import { AIMessage, ToolMessage, coerceMessageLikeToMessage, type BaseMessage, type BaseMessageLike } from '@langchain/core/messages';
 import type { LLMResult } from '@langchain/core/outputs';
 import { tool, type DynamicStructuredTool, type ToolRunnableConfig } from '@langchain/core/tools';
 import type { PerCallAuth } from '../connections.ts';
@@ -196,7 +190,7 @@ function parseArgs(input: string): Record<string, unknown> {
 
 const nostream = (tags?: string[]) => tags?.some((t) => NOSTREAM_TAGS.has(t)) ?? false;
 const metaString = (metadata: Record<string, unknown> | undefined, key: string) =>
-  typeof metadata?.[key] === 'string' && metadata[key] ? (metadata[key]) : undefined;
+  typeof metadata?.[key] === 'string' && metadata[key] ? metadata[key] : undefined;
 
 export interface HandlerOptions {
   /** The end user's auth: the turn is posted on its connection, and the memory tools read with it. Required. */
@@ -250,14 +244,7 @@ export class LangChainCallbackHandler extends BaseCallbackHandler {
 
   // The declared signature puts `runType` fourth and `parentRunId` eighth, but the
   // callback manager passes (chain, inputs, runId, parentRunId, tags, metadata, runType, runName).
-  override handleChainStart(
-    _chain: unknown,
-    inputs: unknown,
-    runId: string,
-    parentRunId?: string,
-    _tags?: string[],
-    metadata?: Record<string, unknown>,
-  ): void {
+  override handleChainStart(_chain: unknown, inputs: unknown, runId: string, parentRunId?: string, _tags?: string[], metadata?: Record<string, unknown>): void {
     this.guard(() => {
       const turn = this.start(runId, parentRunId, metadata);
       if (turn.id === runId) turn.inputs = inputs;
@@ -288,7 +275,15 @@ export class LangChainCallbackHandler extends BaseCallbackHandler {
     });
   }
 
-  override handleLLMStart(_llm: unknown, _prompts: string[], runId: string, parentRunId?: string, _extra?: Record<string, unknown>, _tags?: string[], metadata?: Record<string, unknown>): void {
+  override handleLLMStart(
+    _llm: unknown,
+    _prompts: string[],
+    runId: string,
+    parentRunId?: string,
+    _extra?: Record<string, unknown>,
+    _tags?: string[],
+    metadata?: Record<string, unknown>,
+  ): void {
     this.guard(() => this.start(runId, parentRunId, metadata));
   }
 
@@ -337,11 +332,7 @@ export class LangChainCallbackHandler extends BaseCallbackHandler {
       const turn = this.turnOf(runId);
       const run = turn?.toolRuns.get(runId);
       if (turn && run) {
-        turn.messages.push(
-          ToolMessage.isInstance(output)
-            ? output
-            : new ToolMessage({ content: toText(output), tool_call_id: run.callId, name: run.name }),
-        );
+        turn.messages.push(ToolMessage.isInstance(output) ? output : new ToolMessage({ content: toText(output), tool_call_id: run.callId, name: run.name }));
       }
       this.end(runId);
     });
@@ -389,9 +380,7 @@ export class LangChainCallbackHandler extends BaseCallbackHandler {
 
     const sessionId = this.opts.sessionId ?? metaString(turn.metadata, THREAD_KEY);
     if (!sessionId) {
-      this.adapter.runtime.log.warn(
-        `[LangChain] turn not ingested: no conversation id (pass handler({ sessionId }) or configurable.thread_id)`,
-      );
+      this.adapter.runtime.log.warn(`[LangChain] turn not ingested: no conversation id (pass handler({ sessionId }) or configurable.thread_id)`);
       return;
     }
     const messages = [...(turn.user ?? inputMessages(turn.inputs)), ...turn.messages];
@@ -436,7 +425,7 @@ type AceTool = DynamicStructuredTool;
 /** The run's conversation id and call: the turn's handler (`handler({ auth })`), found on the tool's callbacks. */
 function runCall(adapter: LangGraphAdapter, config: ToolRunnableConfig | undefined): { sessionId?: string; call: CallOptions } {
   const callbacks = config?.callbacks as { handlers?: unknown[] } | unknown[] | undefined;
-  const handlers = (Array.isArray(callbacks) ? callbacks : (callbacks?.handlers ?? []));
+  const handlers = Array.isArray(callbacks) ? callbacks : (callbacks?.handlers ?? []);
   const handler = handlers.find((h): h is LangChainCallbackHandler => h instanceof LangChainCallbackHandler && h.adapter === adapter);
   const configurable = (config?.configurable ?? {}) as Record<string, unknown>;
   const sessionId = handler?.sessionId ?? metaString(configurable, THREAD_KEY) ?? metaString(config?.metadata, THREAD_KEY);

@@ -10,7 +10,12 @@ import { quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions } from '
 
 const CONTEXT = { userContext: [{ sourceType: 'ProfileFact', entry: 'Prefers email' }] };
 const record: AceRecord = {
-  event_id: 'e1', session_id: 'ses-1', agent_id: 'bot', event_type: 'user_message', content: 'hi', timestamp: '2026-01-01T00:00:00Z',
+  event_id: 'e1',
+  session_id: 'ses-1',
+  agent_id: 'bot',
+  event_type: 'user_message',
+  content: 'hi',
+  timestamp: '2026-01-01T00:00:00Z',
 };
 
 let stop: (() => Promise<void>) | undefined;

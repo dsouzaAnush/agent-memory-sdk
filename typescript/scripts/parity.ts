@@ -30,8 +30,14 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG = resolve(HERE, '..');
 
 export type Kind = 'class' | 'protocol' | 'error' | 'function' | 'constant' | 'reexport' | 'unknown';
-export interface PySymbol { kind: Kind; methods?: string[]; from?: string }
-export interface Surface { packages: Record<string, { symbols: Record<string, PySymbol> }> }
+export interface PySymbol {
+  kind: Kind;
+  methods?: string[];
+  from?: string;
+}
+export interface Surface {
+  packages: Record<string, { symbols: Record<string, PySymbol> }>;
+}
 
 /** `{ ts }` ports a name, `{ na }` explains why it has no TypeScript form. */
 export type Port = { ts: string; methods?: Record<string, string | { na: string } | { pending: string }> } | { na: string };
@@ -39,8 +45,15 @@ export interface ParityMap {
   packages: Record<string, { entry: string | null; na?: string; todo?: string; pending?: string; symbols?: Record<string, Port> }>;
 }
 
-export interface Gap { kind: 'unmapped' | 'missing' | 'method' | 'stale' | 'todo'; where: string; detail: string }
-export interface Pending { where: string; detail: string }
+export interface Gap {
+  kind: 'unmapped' | 'missing' | 'method' | 'stale' | 'todo';
+  where: string;
+  detail: string;
+}
+export interface Pending {
+  where: string;
+  detail: string;
+}
 
 export const SURFACE = resolve(PKG, 'spec/sdk-surface.json');
 export const PARITY = resolve(PKG, 'parity.json');
@@ -89,11 +102,8 @@ export function checkParity(
     exports: Record<string, { types: string }>;
   };
   // Exports point at the build (dist/x.d.ts); parity reads the source (src/x.ts).
-  const entryFile = (entry: string) =>
-    resolve(PKG, pkgJson.exports[entry]!.types.replace(/^\.\/dist\//, './src/').replace(/\.d\.ts$/, '.ts'));
-  const entries = [
-    ...new Set(Object.values(map.packages).flatMap((p) => (p.entry && pkgJson.exports[p.entry] ? [entryFile(p.entry)] : []))),
-  ];
+  const entryFile = (entry: string) => resolve(PKG, pkgJson.exports[entry]!.types.replace(/^\.\/dist\//, './src/').replace(/\.d\.ts$/, '.ts'));
+  const entries = [...new Set(Object.values(map.packages).flatMap((p) => (p.entry && pkgJson.exports[p.entry] ? [entryFile(p.entry)] : [])))];
   const exported = exportsOf(entries);
   const gaps: Gap[] = [];
 

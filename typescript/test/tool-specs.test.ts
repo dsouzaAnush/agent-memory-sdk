@@ -60,9 +60,10 @@ describe('context-pack versions', () => {
     },
   );
 
-  it.each(
-    fixture.patch_pack_version_in_catalog as Array<{ name: string; catalog: string; pack_id: string; new_version: number | null; expected: string }>,
-  )('patchPackVersionInCatalog: $name', ({ catalog, pack_id, new_version, expected }) => {
-    expect(patchPackVersionInCatalog(catalog, pack_id, new_version)).toBe(expected);
-  });
+  it.each(fixture.patch_pack_version_in_catalog as Array<{ name: string; catalog: string; pack_id: string; new_version: number | null; expected: string }>)(
+    'patchPackVersionInCatalog: $name',
+    ({ catalog, pack_id, new_version, expected }) => {
+      expect(patchPackVersionInCatalog(catalog, pack_id, new_version)).toBe(expected);
+    },
+  );
 });

@@ -64,12 +64,19 @@ function truthy(value: unknown): boolean {
 // ── Format detection ──
 
 const ANTHROPIC_BLOCKS = new Set([
-  'tool_use', 'tool_result', 'thinking', 'redacted_thinking', 'server_tool_use',
-  'mcp_tool_use', 'mcp_tool_result', 'document', 'search_result', 'container_upload', 'compaction',
+  'tool_use',
+  'tool_result',
+  'thinking',
+  'redacted_thinking',
+  'server_tool_use',
+  'mcp_tool_use',
+  'mcp_tool_result',
+  'document',
+  'search_result',
+  'container_upload',
+  'compaction',
 ]);
-const VERCEL_PARTS = new Set([
-  'tool-call', 'tool-result', 'reasoning', 'redacted-reasoning', 'tool-approval-request', 'tool-approval-response',
-]);
+const VERCEL_PARTS = new Set(['tool-call', 'tool-result', 'reasoning', 'redacted-reasoning', 'tool-approval-request', 'tool-approval-response']);
 const RESPONSES_PARTS = new Set(['input_text', 'output_text', 'input_image', 'input_file']);
 const CHAT_PARTS = new Set(['image_url']);
 const REALTIME_PARTS = new Set(['output_audio', 'audio']);
@@ -81,8 +88,18 @@ const OBJECT_FORMATS: Record<string, MessageFormat> = {
   'thread.run.step': 'assistants',
 };
 const BEDROCK_KEYS = [
-  'text', 'toolUse', 'toolResult', 'reasoningContent', 'citationsContent', 'guardContent',
-  'image', 'document', 'video', 'audio', 'searchResult', 'cachePoint',
+  'text',
+  'toolUse',
+  'toolResult',
+  'reasoningContent',
+  'citationsContent',
+  'guardContent',
+  'image',
+  'document',
+  'video',
+  'audio',
+  'searchResult',
+  'cachePoint',
 ];
 
 function blockFormat(block: Item): MessageFormat | undefined {
@@ -297,12 +314,7 @@ class Message {
 
   result(callId: unknown, name: unknown, output: unknown, block: number): void {
     this.flush();
-    this.mapper.result(
-      truthy(callId) ? String(callId) : undefined,
-      truthy(name) ? String(name) : undefined,
-      output,
-      `${this.id}-call-${block}`,
-    );
+    this.mapper.result(truthy(callId) ? String(callId) : undefined, truthy(name) ? String(name) : undefined, output, `${this.id}-call-${block}`);
   }
 
   flush(): void {
@@ -443,7 +455,8 @@ const assistants: MapMessage = (msg, message) => {
       const spec = field(toolCall, kind) ?? {}; // function / code_interpreter / file_search
       let name: unknown, args: unknown, output: unknown;
       if (kind === 'function') [name, args, output] = [field(spec, 'name'), field(spec, 'arguments') ?? '', field(spec, 'output')];
-      else if (kind === 'code_interpreter') [name, args, output] = [kind, field(spec, 'input') ?? '', truthy(field(spec, 'outputs')) ? field(spec, 'outputs') : undefined];
+      else if (kind === 'code_interpreter')
+        [name, args, output] = [kind, field(spec, 'input') ?? '', truthy(field(spec, 'outputs')) ? field(spec, 'outputs') : undefined];
       else [name, args, output] = [kind, '', truthy(field(spec, 'results')) ? field(spec, 'results') : undefined];
       msg.call(field(toolCall, 'id'), name, args, block);
       if (output !== undefined) msg.result(field(toolCall, 'id'), name, output, block);
@@ -500,11 +513,7 @@ export interface MessagesContext {
  * records before the first one use `idPrefix`; a full re-send then regroups
  * identically. Throws for an unknown or undetectable format.
  */
-export function recordsFromMessages(
-  messages: Iterable<object>,
-  ctx: MessagesContext,
-  format: MessageFormat | 'auto' = 'auto',
-): AceRecord[] {
+export function recordsFromMessages(messages: Iterable<object>, ctx: MessagesContext, format: MessageFormat | 'auto' = 'auto'): AceRecord[] {
   const list = [...messages] as Item[];
   const resolved = format === 'auto' ? detectFormat(list) : format;
   const offset = ctx.offset ?? 0;

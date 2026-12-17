@@ -200,4 +200,3 @@ export class VercelAiAdapter extends RuntimeAdapter {
     return this.runtime.ingest(sessionId, records, call);
   }
 }
-
