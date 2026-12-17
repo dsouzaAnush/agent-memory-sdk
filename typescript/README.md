@@ -8,8 +8,30 @@ TypeScript SDK. Names are the Python names in camelCase. It also has adapters
 for JavaScript frameworks Python doesn't cover, such as the Vercel AI SDK and
 eve.
 
-> **Experimental.** Not published yet (`private: true`). Built and tested
-> against a fake Beacon; not yet exercised against a live tenant.
+> **Community package.** Maintained alongside the Python SDK, not an
+> official Salesforce release, and published under the same license
+> (`LICENSE.txt`, shipped in the package). Tested offline against a fake Beacon and
+> live against a Data 360 org with Heroku Managed Inference.
+
+## Install
+
+```sh
+npm install agent-context-sdk
+```
+
+Node 22 or later. The core has no dependencies; each adapter imports its
+framework, so install the one you use (for example `@langchain/core` for
+`agent-context-sdk/langgraph`).
+
+## Build and release
+
+```sh
+npm run build      # dist/ (JavaScript + types), skills/, LICENSE.txt
+npm pack           # builds, then writes agent-context-sdk-<version>.tgz
+```
+
+Releases run from `.github/workflows/typescript.yml`:
+bump `version` in `package.json`, then push the tag `ts-v<version>`.
 
 ## Layout
 

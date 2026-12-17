@@ -1,0 +1,80 @@
+# Copyright (c) 2026, Salesforce, Inc.,
+# All rights reserved.
+# For full license text, see the LICENSE.txt file
+
+# TypeScript SDK (typescript/): check every change, publish to npm on a tag.
+#
+#   Check       : every push and pull request that touches typescript/
+#   Dry run     : Actions -> typescript -> Run workflow (packs, publishes nothing)
+#   Real release: bump "version" in typescript/package.json, then push a tag
+#                 ts-v<that version>, e.g. git tag ts-v0.11.0 && git push origin ts-v0.11.0
+#
+# Publishing uses npm trusted publishing (OIDC): no token is stored. npm side
+# (one-time, after the first manual publish): package settings -> Trusted
+# publishing -> GitHub Actions, this repository, workflow typescript.yml,
+# environment npm. Provenance is attached only from a public repository.
+name: typescript
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["typescript/**", "skills/**", ".github/workflows/typescript.yml"]
+    tags: ["ts-v*"]
+  pull_request:
+    paths: ["typescript/**", "skills/**", ".github/workflows/typescript.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: typescript
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: typescript/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run parity
+      - run: npm run check:generated
+      - name: Pack and load the package with plain Node
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          npm init -y >/dev/null && npm pkg set type=module
+          npm install "$RUNNER_TEMP"/agent-context-sdk-*.tgz
+          node -e "import('agent-context-sdk').then(m => m.AgentContextClient.toolSkillDir())"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/agent-context-sdk-*.tgz
+
+  publish:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/ts-v')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "ts-v${version}" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package version ${version}"; exit 1; }
+      - run: npm ci
+      - run: npm publish ${{ github.event.repository.private && '' || '--provenance' }}

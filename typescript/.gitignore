@@ -1,0 +1,5 @@
+# npm package build output (npm run build)
+dist/
+skills/
+LICENSE.txt
+*.tgz

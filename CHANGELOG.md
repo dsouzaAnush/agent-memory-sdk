@@ -45,7 +45,7 @@ follows [Semantic Versioning](https://semver.org/).
 - `ItemsAdapterBase.get_context_pack()` reads a named pack with the owner
   bound from `auth`.
 
-### Added — TypeScript SDK (experimental, not published)
+### Added — TypeScript SDK (community package, `agent-context-sdk` on npm)
 - **`typescript/`**: the core (`ContextAuth`, `UserContextAuth`, `ApiKeyAuth`,
   the Context Service client, `SessionManager`, `AgentContextClient`) and the
   LangGraph, OpenAI, Claude and Google ADK adapters, with the same per-call

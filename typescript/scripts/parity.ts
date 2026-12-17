@@ -79,8 +79,12 @@ export function checkParity(
   surface: Surface = JSON.parse(readFileSync(SURFACE, 'utf8')),
   map: ParityMap = JSON.parse(readFileSync(PARITY, 'utf8')),
 ): Gap[] {
-  const pkgJson = JSON.parse(readFileSync(resolve(PKG, 'package.json'), 'utf8')) as { exports: Record<string, string> };
-  const entryFile = (entry: string) => resolve(PKG, pkgJson.exports[entry]!);
+  const pkgJson = JSON.parse(readFileSync(resolve(PKG, 'package.json'), 'utf8')) as {
+    exports: Record<string, { types: string }>;
+  };
+  // Exports point at the build (dist/x.d.ts); parity reads the source (src/x.ts).
+  const entryFile = (entry: string) =>
+    resolve(PKG, pkgJson.exports[entry]!.types.replace(/^\.\/dist\//, './src/').replace(/\.d\.ts$/, '.ts'));
   const entries = [
     ...new Set(Object.values(map.packages).flatMap((p) => (p.entry && pkgJson.exports[p.entry] ? [entryFile(p.entry)] : []))),
   ];
