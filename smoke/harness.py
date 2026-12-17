@@ -8,12 +8,14 @@ Every adapter's smoke module drives the same two-turn scenario through its
 real framework and hands the captured Beacon traffic to the same checks, so
 adapter drift shows up as a failing check rather than a silent difference.
 
-Both tiers use the same scripted fake LLM, so every run sees the same model
-replies and the checks are deterministic. No real LLM is ever called.
+The first two tiers use the same scripted fake LLM, so every run sees the
+same model replies and the checks are deterministic.
 
 * Offline tier: mocked Beacon. No credentials.
 * Live tier: real auth + real dev Beacon. Wire traffic is passed through and
   recorded, so the same checks run against Beacon's real responses.
+* Inference tier: the live tier with a real LLM (Heroku Managed Inference);
+  ``InferenceContract`` checks behaviour where the others pin scripted text.
 
 Recorded calls never keep the bearer token, only whether one was sent, so a
 failing check can't print it.
@@ -617,15 +619,242 @@ class LiveContract(SmokeContract):
             return reason
         return None
 
+    def _readback_replies(self, capture: Capture) -> list[str] | None:
+        """The replies the read-back must hold; None means the scripted ones."""
+        return None
+
     def test_readback(self, capture: Capture) -> None:
         """The conversation read back from Beacon holds every user message and reply."""
         def check() -> None:
             rb = capture.readback
             assert rb is not None, "GET conversation returned nothing"
             text = json.dumps(rb)
-            missing = [s for s in readback_expected() if s not in text]
+            expected = readback_expected(self._readback_replies(capture))
+            missing = [s for s in expected if not in_json(s, text)]
             assert not missing, f"missing from Beacon read-back: {missing}; got {text[:1000]}"
         self._check("readback", check, capture)
+
+
+# ─── Tier 3: a real model ─────────────────────────────────────────────
+
+# The model is told to read memory, so the run shows a real model choosing
+# the SDK's tools rather than a script calling them.
+INFERENCE_PROMPT = (
+    f"{SYSTEM_PROMPT} Before you answer, check what you already know about the "
+    "customer with your customer-context tool. Use lookup_order for order questions."
+)
+# On-demand memory tools the adapters hand the model next to its own tools.
+SDK_TOOLS = frozenset({"recall_customer_context", "get_context_pack"})
+# Turn 1's reply has to use what lookup_order returned.
+SHIPPING_FACT = re.compile(r"2026-11-10|Nov(?:ember|\.)?\s+10|\bUPS\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class InferenceConfig:
+    """An OpenAI-compatible chat endpoint, e.g. Heroku Managed Inference."""
+
+    base_url: str
+    api_key: str
+    model: str
+
+
+def build_inference_config(env: Mapping[str, str] = os.environ) -> InferenceConfig:
+    """``INFERENCE_URL`` / ``INFERENCE_KEY`` / ``INFERENCE_MODEL_ID`` (Heroku's names), or skip."""
+    url, key = env.get("INFERENCE_URL"), env.get("INFERENCE_KEY")
+    if not (url and key):
+        pytest.skip("inference tier needs INFERENCE_URL and INFERENCE_KEY (Heroku Managed Inference)")
+    url = url.rstrip("/")
+    return InferenceConfig(
+        base_url=url if url.endswith("/v1") else f"{url}/v1",
+        api_key=key,
+        model=env.get("INFERENCE_MODEL_ID") or "claude-sonnet-5-5",
+    )
+
+
+# Heroku Managed Inference's /v1/chat/completions differs from OpenAI's in
+# three ways that break stock OpenAI clients (checked Dec 2026):
+# * an assistant tool-call message with empty content is rejected ("content is
+#   required"), even the one it just returned, so the second step of every
+#   tool loop fails; any non-blank text is accepted;
+# * the JSON Schema "title" keyword in tool parameters is rejected
+#   ("unrecognized request argument supplied: title"); Pydantic emits it;
+# * streamed tool-call deltas after the first carry ``"name": ""`` where OpenAI
+#   leaves name out. LangGraph's astream_events(version="v3") then stores the
+#   tool call with an empty name, so the graph's ToolNode can't run it.
+# HerokuChatCompat rewrites all three on the wire; nothing in the SDK changes.
+TOOL_CALL_FILLER = "Calling tools."
+
+
+def _drop_schema_titles(schema: Any) -> Any:
+    """``schema`` without ``title`` keywords; property names called "title" stay."""
+    if isinstance(schema, list):
+        return [_drop_schema_titles(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out: dict[str, Any] = {}
+    for k, v in schema.items():
+        if k == "title" and isinstance(v, str):
+            continue
+        if k in ("properties", "$defs", "definitions") and isinstance(v, dict):
+            out[k] = {name: _drop_schema_titles(sub) for name, sub in v.items()}
+        else:
+            out[k] = _drop_schema_titles(v)
+    return out
+
+
+def _compat_request(body: dict[str, Any]) -> dict[str, Any]:
+    for m in body.get("messages", []):
+        content = m.get("content")
+        if m.get("role") == "assistant" and m.get("tool_calls") and not (
+            isinstance(content, list) or (content or "").strip()
+        ):
+            m["content"] = TOOL_CALL_FILLER
+    for t in body.get("tools") or []:
+        fn = t.get("function") or {}
+        if "parameters" in fn:
+            fn["parameters"] = _drop_schema_titles(fn["parameters"])
+    return body
+
+
+def _compat_sse_line(line: bytes) -> bytes:
+    if not (line.startswith(b"data:") and b'"tool_calls"' in line):
+        return line
+    chunk = json.loads(line[5:])
+    for choice in chunk.get("choices") or []:
+        for call in (choice.get("delta") or {}).get("tool_calls") or []:
+            fn = call.get("function") or {}
+            if fn.get("name") == "":
+                del fn["name"]
+    return b"data: " + json.dumps(chunk).encode()
+
+
+class _CompatSSE(httpx.AsyncByteStream):
+    def __init__(self, inner: httpx.AsyncByteStream) -> None:
+        self._inner = inner
+
+    async def __aiter__(self):  # type: ignore[override]
+        pending = b""
+        async for part in self._inner:
+            pending += part
+            *lines, pending = pending.split(b"\n")
+            for line in lines:
+                yield _compat_sse_line(line) + b"\n"
+        if pending:
+            yield _compat_sse_line(pending)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+class HerokuChatCompat(httpx.AsyncBaseTransport):
+    """An httpx transport that irons out the differences above."""
+
+    def __init__(self) -> None:
+        self._inner = httpx.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if not (request.method == "POST" and request.url.path.endswith("/chat/completions")):
+            return await self._inner.handle_async_request(request)
+        body = _compat_request(json.loads(await request.aread()))
+        headers = [(k, v) for k, v in request.headers.multi_items() if k.lower() != "content-length"]
+        request = httpx.Request(
+            request.method, request.url, headers=headers, content=json.dumps(body).encode(),
+            extensions=request.extensions,
+        )
+        response = await self._inner.handle_async_request(request)
+        if not body.get("stream"):
+            return response
+        return httpx.Response(
+            response.status_code,
+            headers=[(k, v) for k, v in response.headers.multi_items() if k.lower() != "content-length"],
+            stream=_CompatSSE(response.stream),  # type: ignore[arg-type]
+            extensions=response.extensions,
+            request=request,
+        )
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+def inference_http_client() -> httpx.AsyncClient:
+    """An httpx client for OpenAI-compatible SDKs pointed at Heroku."""
+    return httpx.AsyncClient(transport=HerokuChatCompat(), timeout=120.0)
+
+
+class InferenceContract(LiveContract):
+    """Tier 3: a real model picks its words and its tools.
+
+    Lifecycle, ownership, grouping and one-POST-per-turn are checked exactly
+    as in tier 2. The checks that pin scripted text check behaviour instead:
+    the model looked the order up, read memory, and what the framework
+    returned is what Beacon saved.
+    """
+
+    def _readback_replies(self, capture: Capture) -> list[str] | None:
+        return capture.replies
+
+    def _tool_names(self, entries: list[dict[str, Any]]) -> list[str]:
+        return [(e.get("variable") or {}).get("Name") or "" for e in entries if e.get("type") == "tool_call"]
+
+    def test_entry_order(self, capture: Capture) -> None:
+        """Each turn opens with the user, ends with the agent, and every tool call has its result."""
+        def check() -> None:
+            segments = _turn_segments(capture.entries)
+            assert len(segments) == len(TURNS), f"{len(segments)} turns, expected {len(TURNS)}"
+            for i, seg in enumerate(segments):
+                types = [e.get("type") for e in seg if e.get("type") not in OPTIONAL_TYPES]
+                assert types[0] == "user_message" and types[-1] == "agent_response", f"turn {i}: {types}"
+                assert types.count("tool_call") == types.count("tool_result"), f"turn {i}: {types}"
+            assert self.tool_wire_name in self._tool_names(segments[0]), (
+                f"turn 1 never called {self.tool_wire_name}: {self._tool_names(segments[0])}"
+            )
+        self._check("entry_order", check, capture)
+
+    def test_tool_traces(self, capture: Capture) -> None:
+        """Tool use is saved as Traces, and lookup_order's input and output are intact."""
+        def check() -> None:
+            traces = [e for e in capture.entries if e.get("type") in ("tool_call", "tool_result")]
+            for e in traces:
+                assert e.get("category") == "Trace", f"{e.get('type')} category={e.get('category')!r}"
+                assert not e.get("content"), "tool payloads must ride in variable, not content"
+            names = set(self._tool_names(capture.entries))
+            assert names <= {self.tool_wire_name, *SDK_TOOLS}, f"unknown tools called: {names}"
+            looked_up = [
+                (e.get("variable") or {}) for e in traces
+                if e.get("type") == "tool_call" and (e.get("variable") or {}).get("Name") == self.tool_wire_name
+            ]
+            assert any(ORDER_ID in (v.get("InputValueText") or "") for v in looked_up), looked_up
+            outputs = [(e.get("variable") or {}).get("OutputValueText") or "" for e in traces]
+            assert any(TOOL_OUTPUT in o for o in outputs), "lookup_order's output was not saved"
+        self._check("tool_traces", check, capture)
+
+    def test_model_read_memory(self, capture: Capture) -> None:
+        """The model chose to call one of the SDK's memory tools."""
+        def check() -> None:
+            names = self._tool_names(capture.entries)
+            assert SDK_TOOLS & set(names), f"model never read memory; tools called: {names}"
+        self._check("model_read_memory", check, capture)
+
+    def test_agent_responses(self, capture: Capture) -> None:
+        """Each turn's last saved agent message is the reply the framework returned."""
+        def check() -> None:
+            agent_id = _agent_participant(capture).get("id")
+            last = []
+            for seg in _turn_segments(capture.entries):
+                responses = [e for e in seg if e.get("type") == "agent_response"]
+                for r in responses:
+                    assert r.get("category") == "Message", f"agent_response category={r.get('category')!r}"
+                    assert r.get("participantId") == agent_id, f"agent_response participantId={r.get('participantId')!r}"
+                last.append((responses[-1].get("content") or "").strip() if responses else None)
+            assert last == [r.strip() for r in capture.replies], f"saved {last}, returned {capture.replies}"
+        self._check("agent_responses", check, capture)
+
+    def test_framework_replies(self, capture: Capture) -> None:
+        """The model answered every turn, and turn 1 used the order lookup."""
+        def check() -> None:
+            assert len(capture.replies) == len(TURNS) and all(r.strip() for r in capture.replies), capture.replies
+            assert SHIPPING_FACT.search(capture.replies[0]), f"turn 1 reply ignores the lookup: {capture.replies[0]!r}"
+        self._check("framework_replies", check, capture)
 
 
 # ─── Live environment ─────────────────────────────────────────────────
@@ -753,12 +982,23 @@ def _save_refresh_token(token: str) -> None:
         pass
 
 
-def readback_expected() -> list[str]:
-    """Text the read-back must contain: every user message and scripted reply."""
-    return [s for t in TURNS for s in (t.user, t.reply)]
+def in_json(text: str, dumped: str) -> bool:
+    """Whether ``text`` appears in ``dumped`` (a ``json.dumps`` result), escapes and all."""
+    return json.dumps(text)[1:-1] in dumped
 
 
-async def read_back(cfg: LiveConfig, session_id: str) -> dict[str, Any] | None:
+def readback_expected(replies: list[str] | None = None) -> list[str]:
+    """Text the read-back must contain: every user message and reply.
+
+    ``replies`` defaults to the scripted ones; a real model passes its own.
+    """
+    replies = [t.reply for t in TURNS] if replies is None else replies
+    return [*(t.user for t in TURNS), *replies]
+
+
+async def read_back(
+    cfg: LiveConfig, session_id: str, replies: list[str] | None = None,
+) -> dict[str, Any] | None:
     """GET the conversation from Beacon, polling briefly while the write lands."""
     from agentic_context import AsyncRetrievalClient
 
@@ -775,6 +1015,6 @@ async def read_back(cfg: LiveConfig, session_id: str) -> dict[str, Any] | None:
             except Exception as e:  # noqa: BLE001 — surfaced through the readback check
                 result = {"error": repr(e)}
             text = json.dumps(result)
-            if all(s in text for s in readback_expected()) or loop.time() >= deadline:
+            if all(in_json(s, text) for s in readback_expected(replies)) or loop.time() >= deadline:
                 return result
             await asyncio.sleep(1.0)

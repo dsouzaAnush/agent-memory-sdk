@@ -18,9 +18,9 @@ from uuid import uuid4
 import pytest
 
 from harness import (
-    AGENT_ID, OWNER_ID, SYSTEM_PROMPT, TOOL_NAME, TURNS,
-    Capture, fake_auth, LiveConfig, LiveContract, MockBeacon, RecordingPassThrough,
-    SmokeContract, lookup_order, new_session_id, read_back, script_next,
+    AGENT_ID, INFERENCE_PROMPT, OWNER_ID, SYSTEM_PROMPT, TOOL_NAME, TURNS,
+    Capture, fake_auth, InferenceConfig, InferenceContract, LiveConfig, LiveContract, MockBeacon,
+    RecordingPassThrough, SmokeContract, inference_http_client, lookup_order, new_session_id, read_back, script_next,
 )
 
 pytestmark = pytest.mark.langgraph
@@ -77,7 +77,7 @@ class ScriptedChatModel(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=msg)])
 
 
-def build_graph(model: BaseChatModel):
+def build_graph(model: BaseChatModel, prompt: str = SYSTEM_PROMPT):
     """Builder ``(sdk_tools) -> compiled graph`` handed to the adapter."""
 
     def build(sdk_tools: list[Any]):
@@ -85,7 +85,7 @@ def build_graph(model: BaseChatModel):
         bound = model.bind_tools(tools)
 
         async def agent(state: MessagesState) -> dict[str, Any]:
-            reply = await bound.ainvoke([SystemMessage(SYSTEM_PROMPT), *state["messages"]])
+            reply = await bound.ainvoke([SystemMessage(prompt), *state["messages"]])
             return {"messages": [reply]}
 
         g = StateGraph(MessagesState)
@@ -99,8 +99,8 @@ def build_graph(model: BaseChatModel):
     return build
 
 
-async def drive(model: BaseChatModel, capture: Capture, auth: Any) -> None:
-    async with LangGraphAdapter(capture.agent_id, graph=build_graph(model)) as adapter:
+async def drive(model: BaseChatModel, capture: Capture, auth: Any, prompt: str = SYSTEM_PROMPT) -> None:
+    async with LangGraphAdapter(capture.agent_id, graph=build_graph(model, prompt)) as adapter:
         for turn in TURNS:
             records = await adapter.run(turn.user, session_id=capture.session_id, auth=auth)
             replies = [r.content for r in records if r.event_type == "agent_response"]
@@ -156,3 +156,35 @@ class TestLangGraphLive(LiveContract):
     @pytest.fixture
     def capture(self, live_capture: Capture) -> Capture:
         return live_capture
+
+
+# ─── Tier 3: real model ──────────────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def inference_capture(live_config: LiveConfig, inference_config: InferenceConfig) -> Capture:
+    langchain_openai = pytest.importorskip("langchain_openai")
+    cfg = live_config
+    capture = Capture("langgraph", new_session_id("langgraph-llm"), cfg.owner_id, cfg.agent_id)
+    model = langchain_openai.ChatOpenAI(
+        model=inference_config.model, base_url=inference_config.base_url, api_key=inference_config.api_key,
+        http_async_client=inference_http_client(),
+    )
+
+    async def run() -> None:
+        with RecordingPassThrough(capture):
+            await drive(model, capture, cfg.auth, INFERENCE_PROMPT)
+        capture.readback = await read_back(cfg, capture.session_id, capture.replies)
+
+    asyncio.run(run())
+    return capture
+
+
+@pytest.mark.inference
+class TestLangGraphInference(InferenceContract):
+    agent_type = "LangGraph"
+    known_gaps = KNOWN_GAPS
+
+    @pytest.fixture
+    def capture(self, inference_capture: Capture) -> Capture:
+        return inference_capture

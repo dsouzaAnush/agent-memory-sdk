@@ -5,12 +5,13 @@ One scenario, one set of checks, every adapter. Each adapter runs the same two-t
 1. "Where is my order A-1001?" → the agent calls `lookup_order` → it replies.
 2. "Thanks! Please send me updates by email." → it replies with no tool call.
 
-No real LLM is ever called. Both tiers use the same scripted fake model, plugged into each framework's own model seam (Claude gets a fake `claude` CLI). Every run sees the same replies, so the checks are deterministic.
+Tiers 1 and 2 use the same scripted fake model, plugged into each framework's own model seam (Claude gets a fake `claude` CLI). Every run sees the same replies, so the checks are deterministic. Tier 3 swaps in a real model.
 
-| Tier | Marker | Beacon | Needs |
-|---|---|---|---|
-| 1 — offline | `offline` | `respx` mock that records every call | nothing |
-| 2 — live | `live` | real dev Beacon (traffic passed through and recorded) | `SMOKE_LIVE=1` + Beacon credentials |
+| Tier | Marker | Model | Beacon | Needs |
+|---|---|---|---|---|
+| 1 — offline | `offline` | scripted | `respx` mock that records every call | nothing |
+| 2 — live | `live` | scripted | real dev Beacon (traffic passed through and recorded) | `SMOKE_LIVE=1` + Beacon credentials |
+| 3 — inference | `inference` | real LLM on Heroku Managed Inference | real dev Beacon | tier 2 setup + `INFERENCE_URL`, `INFERENCE_KEY` |
 
 ## Running
 
@@ -18,7 +19,8 @@ No real LLM is ever called. Both tiers use the same scripted fake model, plugged
 .venv/bin/python smoke/run_smoke.py                         # all adapters, offline
 .venv/bin/python smoke/run_smoke.py -a adk openai           # a subset
 .venv/bin/python smoke/run_smoke.py -t live -a claude       # one adapter, live
-.venv/bin/python smoke/run_smoke.py -t all                  # both tiers, everything
+.venv/bin/python smoke/run_smoke.py -t all                  # offline + live, everything
+.venv/bin/python smoke/run_smoke.py -t inference -a openai langgraph   # real model
 .venv/bin/python smoke/run_smoke.py --list
 .venv/bin/python smoke/run_smoke.py -a foundry -- -x -vv    # extra args go to pytest
 ```
@@ -91,3 +93,25 @@ Copy `test_openai.py` and follow these steps:
 4. Add the adapter's marker to `pytest.ini` and its name to `run_smoke.py`.
 
 Agentforce isn't covered yet; its adapter has no tracked source in this repo.
+
+## Inference tier (real model)
+
+Runs the same scenario with a real LLM on [Heroku Managed Inference](https://devcenter.heroku.com/articles/heroku-inference), so a real model decides when to read memory and call `lookup_order`. Today it covers the OpenAI Agents SDK and LangGraph adapters; the TypeScript Vercel AI SDK adapter has the same test in `typescript/test/inference.test.ts`.
+
+```bash
+export INFERENCE_URL=$(heroku config:get INFERENCE_URL -a <app>)
+export INFERENCE_KEY=$(heroku config:get INFERENCE_KEY -a <app>)
+export INFERENCE_MODEL_ID=claude-sonnet-5-5   # optional; this is the default
+.venv/bin/python smoke/run_smoke.py -t inference -a openai langgraph
+(cd typescript && SMOKE_LIVE=1 npx vitest run test/inference.test.ts)
+```
+
+A real model's wording changes run to run, so the checks that pin scripted text check behaviour instead: turn 1 called `lookup_order` with the order id and its reply uses the result, the model called an SDK memory tool, each turn's last saved `agent_response` is the reply the framework returned, and the read-back holds the real replies. Lifecycle, ownership, grouping and one POST per turn are checked exactly as in tier 2.
+
+Heroku's `/v1/chat/completions` differs from OpenAI's in three ways that break stock OpenAI clients. `harness.HerokuChatCompat` rewrites them on the wire; nothing in the SDK changes:
+
+- An assistant tool-call message with empty `content` is rejected, even the one Heroku just returned.
+- The JSON Schema `title` keyword in tool parameters is rejected. Pydantic emits it.
+- Streamed tool-call deltas after the first carry `"name": ""`. LangGraph's `astream_events(version="v3")`, which the LangGraph adapter drives, then stores the call with an empty name.
+
+Heroku's `/v1/messages` stream labels every event `event: message`, which the Anthropic SDK can't parse, so the Claude adapter isn't on this tier yet.

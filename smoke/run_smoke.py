@@ -35,7 +35,8 @@ ADAPTERS = {
 TIERS = {
     "offline": "real framework + scripted LLM + mocked Beacon; no credentials",
     "live": "real framework + scripted LLM + real dev Beacon; needs credentials in examples/ace_agent.env or the shell",
-    "all": "both tiers",
+    "inference": "real framework + real LLM (Heroku Managed Inference) + real dev Beacon; live setup plus INFERENCE_URL/INFERENCE_KEY",
+    "all": "offline + live (inference costs money, so run it by name)",
 }
 
 
@@ -75,6 +76,10 @@ def main(argv: list[str] | None = None) -> int:
     cmd = [sys.executable, "-m", "pytest", "-c", str(SMOKE_DIR / "pytest.ini"), *files]
     if args.tier == "all":
         env["SMOKE_LIVE"] = "1"
+        cmd += ["-m", "offline or live"]
+    elif args.tier == "inference":
+        env["SMOKE_LIVE"] = "1"
+        cmd += ["-m", "inference"]
     elif args.tier == "live":
         env["SMOKE_LIVE"] = "1"
         cmd += ["-m", "live"]

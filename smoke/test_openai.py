@@ -19,9 +19,9 @@ from uuid import uuid4
 import pytest
 
 from harness import (
-    AGENT_ID, OWNER_ID, SYSTEM_PROMPT, TOOL_NAME, TURNS,
-    Capture, fake_auth, LiveConfig, LiveContract, MockBeacon, RecordingPassThrough,
-    SmokeContract, lookup_order, new_session_id, read_back, script_next,
+    AGENT_ID, INFERENCE_PROMPT, OWNER_ID, SYSTEM_PROMPT, TOOL_NAME, TURNS,
+    Capture, fake_auth, InferenceConfig, InferenceContract, LiveConfig, LiveContract, MockBeacon,
+    RecordingPassThrough, SmokeContract, inference_http_client, lookup_order, new_session_id, read_back, script_next,
 )
 
 pytestmark = pytest.mark.openai
@@ -90,12 +90,12 @@ class ScriptedModel(Model):
 
 
 async def drive(
-    adapter: OpenAIAdapter, model: Model, capture: Capture, auth: Any,
+    adapter: OpenAIAdapter, model: Model, capture: Capture, auth: Any, prompt: str = SYSTEM_PROMPT,
 ) -> None:
     sid = capture.session_id
     agent = Agent(
         name="smoke-openai",
-        instructions=adapter.instructions_provider(SYSTEM_PROMPT, session_id=sid, auth=auth),
+        instructions=adapter.instructions_provider(prompt, session_id=sid, auth=auth),
         model=model,
         tools=[*adapter.default_tools(sid, auth=auth), function_tool(lookup_order)],
     )
@@ -168,3 +168,40 @@ class TestOpenAILive(LiveContract):
     @pytest.fixture
     def capture(self, live_capture: Capture) -> Capture:
         return live_capture
+
+
+# ─── Tier 3: real model ──────────────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def inference_capture(live_config: LiveConfig, inference_config: InferenceConfig) -> Capture:
+    from agents import OpenAIChatCompletionsModel
+    from openai import AsyncOpenAI
+
+    capture = Capture("openai", new_session_id("openai-llm"), live_config.owner_id, live_config.agent_id)
+    model = OpenAIChatCompletionsModel(
+        model=inference_config.model,
+        openai_client=AsyncOpenAI(
+            base_url=inference_config.base_url, api_key=inference_config.api_key,
+            http_client=inference_http_client(),
+        ),
+    )
+
+    async def run() -> None:
+        with RecordingPassThrough(capture):
+            adapter = OpenAIAdapter(live_config.agent_id)
+            await drive(adapter, model, capture, live_config.auth, INFERENCE_PROMPT)
+        capture.readback = await read_back(live_config, capture.session_id, capture.replies)
+
+    asyncio.run(run())
+    return capture
+
+
+@pytest.mark.inference
+class TestOpenAIInference(InferenceContract):
+    agent_type = "OpenAI"
+    known_gaps = KNOWN_GAPS
+
+    @pytest.fixture
+    def capture(self, inference_capture: Capture) -> Capture:
+        return inference_capture

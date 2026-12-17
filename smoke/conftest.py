@@ -9,7 +9,9 @@ from collections.abc import Iterator
 
 import pytest
 
-from harness import LiveConfig, build_live_config, env_file_applied, live_enabled
+from harness import (
+    InferenceConfig, LiveConfig, build_inference_config, build_live_config, env_file_applied, live_enabled,
+)
 
 
 @pytest.fixture(scope="module")
@@ -23,3 +25,9 @@ def live_config() -> Iterator[LiveConfig]:
         pytest.skip("live tier disabled; run with SMOKE_LIVE=1 (or run_smoke.py --tier live)")
     with env_file_applied():
         yield build_live_config(os.environ)
+
+
+@pytest.fixture(scope="module")
+def inference_config(live_config: LiveConfig) -> InferenceConfig:
+    """The real model for tier 3; needs the live tier too."""
+    return build_inference_config(os.environ)
