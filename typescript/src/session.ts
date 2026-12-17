@@ -33,7 +33,7 @@ export interface SessionManagerOptions {
 }
 
 /** Port of the Python `_build_agent_participant`: the agent participant `add_participants` registers. */
-export function buildAgentParticipant(agentId: string, startTime: string, variable?: Record<string, unknown>) {
+function buildAgentParticipant(agentId: string, startTime: string, variable?: Record<string, unknown>) {
   return {
     id: agentId,
     type: 'agent',
@@ -117,6 +117,7 @@ export class SessionManager {
 
     if (this.pending.size >= MAX_PENDING) {
       const error = new Error(`Dropped ${records.length} records: ${MAX_PENDING} deliveries already in flight`);
+      // eslint-disable-next-line no-console -- SessionManager has no logger; callbacks.onError below gets the records
       console.error(`[agentic-context] ${error.message}`);
       this.safe('onError', records, error, 0);
       return;

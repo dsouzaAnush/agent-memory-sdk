@@ -1,3 +1,7 @@
+// Copyright (c) 2026, Salesforce, Inc.,
+// All rights reserved.
+// For full license text, see the LICENSE.txt file
+
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { BedrockAgentsAdapter, MEMORY_ACTION_GROUP, recordsFromInvocations, turnKey } from '../src/bedrock-agents/index.ts';
@@ -85,7 +89,7 @@ describe('BedrockAgentsAdapter.invoke', () => {
       agentId: 'support-bot',
       fetch: fake.fetch,
       logger: quietLogger,
-      client: client as never,
+      client: client,
       bedrockAgentId: 'AG',
       bedrockAgentAliasId: 'AL',
     });

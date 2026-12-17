@@ -419,7 +419,7 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
     this.turns.delete(sessionId);
     if (!turn?.records.length) return;
     const records = turn.records;
-    this.runtime.track(
+    void this.runtime.track(
       (async () => {
         try {
           const target = await this.target(sessionId);

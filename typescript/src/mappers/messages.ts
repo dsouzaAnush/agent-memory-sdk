@@ -153,7 +153,7 @@ export function detectFormat(messages: Iterable<object>): MessageFormat {
   const found = new Set<MessageFormat>();
   let index = 0;
   for (const message of messages) {
-    for (const format of messageFormats(index++, message as Item)) found.add(format);
+    for (const format of messageFormats(index++, message)) found.add(format);
   }
   if (found.has('realtime')) found.delete('responses');
   if (found.size > 1) {

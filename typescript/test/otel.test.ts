@@ -431,7 +431,7 @@ function toOtlp(spans: ReadableSpan[]) {
   return {
     resourceSpans: [
       {
-        resource: { attributes: attributes(spans[0]?.resource.attributes as Attributes) },
+        resource: { attributes: attributes(spans[0]?.resource.attributes) },
         scopeSpans: [
           {
             scope: { name: 'test' },

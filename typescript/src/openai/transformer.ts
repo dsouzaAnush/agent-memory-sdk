@@ -268,7 +268,7 @@ export class RecordTransformer {
 }
 
 /** Text out of OpenAI's content shapes: a string, or the text parts of a list. */
-export function extractText(content: unknown): string {
+function extractText(content: unknown): string {
   if (content == null) return '';
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';

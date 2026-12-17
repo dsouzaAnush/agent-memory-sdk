@@ -1,3 +1,7 @@
+// Copyright (c) 2026, Salesforce, Inc.,
+// All rights reserved.
+// For full license text, see the LICENSE.txt file
+
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexAdapter, pyJsonDumps, recordsFromTurn } from '../src/codex/index.ts';

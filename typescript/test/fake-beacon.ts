@@ -7,7 +7,7 @@ import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ContextAuth, UserContextAuth, toAceTimestamp, type AceRecord, type IngestionCallbacks } from '../src/index.ts';
 
-export interface Seen {
+interface Seen {
   method: string;
   /** Path without the query string. */
   path: string;
@@ -81,15 +81,15 @@ export async function startFakeBeacon(opts: FakeBeaconOptions | FakeBeaconOption
 }
 
 /** The Beacon host the test auths' token exchange discovers. */
-export const BEACON_URL = 'https://beacon.test.salesforce.com';
+const BEACON_URL = 'https://beacon.test.salesforce.com';
 
 /** A `fetch` that sends `BEACON_URL` requests to `baseUrl` (the local fake). */
-export function beaconFetch(baseUrl: string): typeof fetch {
+function beaconFetch(baseUrl: string): typeof fetch {
   return ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     const target = url.startsWith(BEACON_URL) ? baseUrl + url.slice(BEACON_URL.length) : url;
     return input instanceof Request ? fetch(new Request(target, input), init) : fetch(target, init);
-  }) as typeof fetch;
+  });
 }
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -106,7 +106,7 @@ function tokenFetch(userId: string): typeof fetch {
           id: `https://login.salesforce.com/id/00Dxx0000001gPFEAY/${userId}`,
         };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-  }) as typeof fetch;
+  });
 }
 
 /** A `ContextAuth` for end user `xid` whose token exchange never leaves the process. */

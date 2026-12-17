@@ -32,7 +32,7 @@ import type { OwnerType } from './api-types.ts';
 /** What a call may pass as `auth`. */
 export type PerCallAuth = UserContextAuth | ContextAuth | ApiKeyAuth;
 
-export function isPerCallAuth(auth: unknown): auth is PerCallAuth {
+function isPerCallAuth(auth: unknown): auth is PerCallAuth {
   return auth instanceof UserContextAuth || auth instanceof ContextAuth || auth instanceof ApiKeyAuth;
 }
 
@@ -45,7 +45,7 @@ export function requireAuth(auth: unknown, adapter: string): PerCallAuth {
     );
   }
   if (!isPerCallAuth(auth)) {
-    const name = (auth as object)?.constructor?.name ?? typeof auth;
+    const name = (auth)?.constructor?.name ?? typeof auth;
     throw new Error(
       `${adapter}: auth takes a UserContextAuth (a signed-in user), or a ContextAuth / ApiKeyAuth for one end user, got ${name}.`,
     );

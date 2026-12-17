@@ -102,7 +102,7 @@ export interface OtelConversation {
 export type ConversationResolver = (span: OtelSpan) => unknown;
 
 /** `[seconds, nanoseconds]`, as OTel JS reports times. */
-export type HrTime = readonly [number, number];
+type HrTime = readonly [number, number];
 
 /** The fields of an OTel JS `ReadableSpan` (sdk-trace-base 1.x / 2.x, sdk-trace 3.x) the mapper reads. */
 export interface ReadableSpanLike {
@@ -193,7 +193,7 @@ function parseJson(text: string): unknown {
     if (/[.eE]/.test(context.source)) return floatValue(value);
     return Number.isSafeInteger(value) ? value : rawJSON(context.source);
   };
-  return JSON.parse(text, revive as (key: string, value: unknown) => unknown);
+  return JSON.parse(text, revive);
 }
 
 /** Python truthiness. */
@@ -509,7 +509,7 @@ function blockText(block: unknown): string | undefined {
 }
 
 /** A tool payload as text: strings verbatim, a list of text blocks joined by newlines, anything else as compact JSON. */
-export function payloadText(value: unknown): string {
+function payloadText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (Array.isArray(value) && value.length) {
     const texts = value.map(blockText);
@@ -617,7 +617,7 @@ function messages(raw: unknown, timeNs: bigint, firstOnly = false): Message[] {
 function eventAttr(span: OtelSpan, key: string): unknown {
   const value = get(span.attributes, key);
   if (value != null) return value;
-  for (let i = span.events.length - 1; i >= 0; i--) if (has(span.events[i].attributes, key)) return span.events[i].attributes[key];
+  for (const event of [...span.events].reverse()) if (has(event.attributes, key)) return event.attributes[key];
   return undefined;
 }
 

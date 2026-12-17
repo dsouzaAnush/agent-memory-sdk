@@ -80,7 +80,7 @@ function send(res: ServerResponse, status: number, body?: unknown): void {
   res.end(body === undefined ? '' : JSON.stringify(body));
 }
 
-const server = createServer(async (req, res) => {
+async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
     if (req.method === 'POST' && req.url === '/fin/context') {
       if (!verifyConnectorToken(req.headers.authorization, connectorToken)) return send(res, 401);
@@ -103,7 +103,9 @@ const server = createServer(async (req, res) => {
     console.error(error);
     send(res, 500);
   }
-});
+}
+
+const server = createServer((req, res) => void handle(req, res));
 
 server.listen(Number(process.env.PORT ?? 3000), () => console.info(`fin-server on :${process.env.PORT ?? 3000}`));
 

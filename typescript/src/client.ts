@@ -201,7 +201,7 @@ export class ContextClient {
     const data = await this.read({ agent_id: caller.agentId }, (api, o) =>
       api.memory.delete({ ...this.profile(caller, scope), memories: memoryIds.map((memoryId) => ({ memoryId })) }, o),
     );
-    return (data ?? {}) as MemoryWriteResponse;
+    return (data ?? {});
   }
 
   // ── Reads (transient failures retried with the shared backoff) ──
@@ -222,7 +222,7 @@ export class ContextClient {
         o,
       ),
     );
-    return (data ?? {}) as ContextResponse;
+    return (data ?? {});
   }
 
   /** PREVIEW pack read. A deep fan-out, so callers pass a longer `timeoutMs`. */
@@ -246,7 +246,7 @@ export class ContextClient {
         ),
       timeoutMs,
     );
-    return (data ?? {}) as Record<string, unknown>;
+    return (data ?? {});
   }
 
   /**
@@ -423,7 +423,7 @@ export class ContextClient {
     const data = await this.call({ agent_id: caller.agentId }, (api, o) =>
       api.memory.write({ ...this.profile(caller, scope), memories }, o),
     );
-    return (data ?? {}) as MemoryWriteResponse;
+    return (data ?? {});
   }
 
   /** Follow `nextPageToken` until it runs out or `maxPages` is reached (a guard against a mis-paginating server). */
@@ -501,7 +501,7 @@ export interface WriteResult<T> {
 type Call<T> = (api: Client, options: RequestOptions) => Promise<T>;
 
 /** Forge's `ApiError` → the SDK's `IngestionError(status, body text)`. */
-export function toIngestionError(error: ApiError): IngestionError {
+function toIngestionError(error: ApiError): IngestionError {
   const { details } = error;
   return new IngestionError(error.status, typeof details === 'string' ? details : JSON.stringify(details ?? ''));
 }

@@ -16,7 +16,7 @@ import { createServer } from 'node:http';
 export const DEFAULT_LOGIN_SCOPE = 'api refresh_token cdp_ingest_api';
 /** Rarely occupied (the AWS CLI uses it too). Must match a callback URL on the ECA. */
 export const DEFAULT_LOGIN_PORT = 53682;
-export const DEFAULT_LOGIN_TIMEOUT_MS = 300_000;
+const DEFAULT_LOGIN_TIMEOUT_MS = 300_000;
 
 /**
  * The user's Salesforce grant is gone: they must sign in again. Raised when
@@ -66,7 +66,7 @@ const b64url = (bytes: Buffer) => bytes.toString('base64url');
 export const newVerifier = () => b64url(randomBytes(64)).slice(0, 128);
 /** A fresh, unguessable OAuth `state` (the CSRF guard for the callback). */
 export const newState = () => b64url(randomBytes(32));
-export const codeChallenge = (verifier: string) => b64url(createHash('sha256').update(verifier, 'ascii').digest());
+const codeChallenge = (verifier: string) => b64url(createHash('sha256').update(verifier, 'ascii').digest());
 
 export function authorizeUrl(o: { loginUrl: string; consumerKey: string; redirectUri: string; scope: string; state: string; verifier: string }): string {
   const query = new URLSearchParams({
@@ -179,11 +179,11 @@ export function auditLogin(
 }
 
 /** Open `url` in the user's browser (macOS `open`, Windows `start`, else `xdg-open`). */
-export async function openInBrowser(url: string): Promise<void> {
+async function openInBrowser(url: string): Promise<void> {
   const { spawn } = await import('node:child_process');
   const [cmd, args] =
     process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : ['xdg-open', [url]];
-  spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).unref();
+  spawn(cmd, args, { stdio: 'ignore', detached: true }).unref();
 }
 
 /**
@@ -243,7 +243,7 @@ export async function loopbackLogin(o: {
     );
     server.listen(port, '127.0.0.1', () => {
       const url = authorizeUrl({ loginUrl: o.loginUrl, consumerKey: o.consumerKey, redirectUri, scope: o.scope ?? DEFAULT_LOGIN_SCOPE, state, verifier });
-      Promise.resolve((o.openBrowser ?? openInBrowser)(url)).catch((e) => finish(() => reject(e)));
+      Promise.resolve((o.openBrowser ?? openInBrowser)(url)).catch((e: unknown) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))));
     });
   });
 

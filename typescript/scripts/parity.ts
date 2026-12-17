@@ -28,7 +28,6 @@ import ts from 'typescript';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG = resolve(HERE, '..');
-const ROOT = resolve(PKG, '..');
 
 export type Kind = 'class' | 'protocol' | 'error' | 'function' | 'constant' | 'reexport' | 'unknown';
 export interface PySymbol { kind: Kind; methods?: string[]; from?: string }

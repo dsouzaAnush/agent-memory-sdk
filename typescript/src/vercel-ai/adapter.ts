@@ -185,7 +185,7 @@ export class VercelAiAdapter extends RuntimeAdapter {
   onFinish({ sessionId, auth, ownerId, userMessage, turnId = newTurnId() }: TurnOptions) {
     const startedAt = new Date();
     return (event: { steps: ReadonlyArray<StepResult<ToolSet>> }) => {
-      this.runtime.track(
+      void this.runtime.track(
         this.runtime.ingestTurn(
           sessionId,
           (owner) => recordsFromSteps({ steps: event.steps, sessionId, agentId: this.agentId, ownerId: owner, userMessage, turnId, startedAt }),

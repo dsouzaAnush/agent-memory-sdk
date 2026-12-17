@@ -262,11 +262,6 @@ export class ContextRuntime {
     return [...fresh.values()];
   }
 
-  /**
-   * Map and ingest one finished turn without ever throwing: the turn already
-   * succeeded, so a mapping, auth or delivery problem is logged (and reported
-   * to `callbacks.onError`) instead of failing it. `build` gets the owner.
-   */
   /** Keep `work` (a turn ingested in the background) for `release`/`close` to wait on. */
   track<T>(work: Promise<T>): Promise<T> {
     this.pendingTurns.add(work);
@@ -286,6 +281,11 @@ export class ContextRuntime {
     await Promise.allSettled([...this.pendingTurns]);
   }
 
+  /**
+   * Map and ingest one finished turn without ever throwing: the turn already
+   * succeeded, so a mapping, auth or delivery problem is logged (and reported
+   * to `callbacks.onError`) instead of failing it. `build` gets the owner.
+   */
   async ingestTurn(sessionId: string | undefined, build: (owner: string) => AceRecord[], call: CallOptions): Promise<AceRecord[]> {
     try {
       const resolved = await this.resolve(sessionId, call);
@@ -610,7 +610,7 @@ export class ContextRuntime {
       // Not JSON: no arguments.
     }
     if (name === RECALL_TOOL_NAME) {
-      return (await this.recall(sessionId, call, String(input.topic ?? ''), { onMiss: 'empty' })) as Record<string, unknown>;
+      return (await this.recall(sessionId, call, String(input.topic ?? ''), { onMiss: 'empty' }));
     }
     return this.getContextPack(sessionId, call, String(input.context_pack_id ?? ''), {
       params: input.params,
@@ -732,7 +732,7 @@ export function newTurnId(): string {
 
 /** Render a GET /context payload as a prompt block (empty when there is none). */
 export function defaultContextFormatter(context: ContextResponse): string {
-  const entries = (context.userContext as Array<Record<string, unknown>> | undefined) ?? [];
+  const entries = (context.userContext) ?? [];
   if (!entries.length) return '';
   const lines = ['[Context from prior conversations]'];
   for (const entry of entries) {

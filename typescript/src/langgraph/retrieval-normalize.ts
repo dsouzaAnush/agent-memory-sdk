@@ -74,6 +74,7 @@ export class TopicShiftPolicy implements ContextPolicy {
     try {
       return cosine(await this.embedder(lastUserText), await this.embedder(summary)) < this.threshold;
     } catch (error) {
+      // eslint-disable-next-line no-console -- policies have no logger (as in Python, which uses the module logger)
       console.warn(`TopicShiftPolicy.shouldFetch: embedder failed (${(error as Error).name}); treating as no-shift`);
       return false;
     }

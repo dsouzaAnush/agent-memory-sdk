@@ -18,7 +18,7 @@ import { pyJsonDumps } from '../py-json.ts';
 type Entry = Record<string, any>;
 
 /** SDK-internal tools that are not part of the conversation. */
-export const FILTERED_TOOLS = new Set(['ToolSearch']);
+const FILTERED_TOOLS = new Set(['ToolSearch']);
 
 /**
  * Converts Claude transcript entries to records:

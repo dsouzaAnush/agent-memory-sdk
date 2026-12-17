@@ -4,7 +4,7 @@
 
 // The eve memory provider, driven through eve's own contract: the handler
 // contexts are typed by eve's exported types, and defineMemory accepts it.
-import { defineMemory, type MemoryProvider, type MemoryTurnCompletedContext, type MemoryTurnStartedContext } from 'eve/memory';
+import { defineMemory, type MemoryTurnCompletedContext, type MemoryTurnStartedContext } from 'eve/memory';
 import { byPrincipal } from 'eve/memory/scope';
 import { afterEach, expect, it } from 'vitest';
 import { EveAdapter, CONTEXT_PACKS_RECALL_ID, CONTEXT_RECALL_ID } from '../src/eve/index.ts';
@@ -69,7 +69,7 @@ const completed = (principalId: string | null) =>
 
 it('is a memory provider eve accepts', async () => {
   const { provider } = await setup();
-  const slot = defineMemory({ description: 'Agent Memory', provider: provider as MemoryProvider, scope: byPrincipal });
+  const slot = defineMemory({ description: 'Agent Memory', provider: provider, scope: byPrincipal });
   expect(slot.provider).toBe(provider);
 });
 

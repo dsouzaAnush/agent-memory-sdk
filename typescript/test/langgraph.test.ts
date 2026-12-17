@@ -93,7 +93,7 @@ it('ingests one LangGraph turn (user, reasoning, tool call, tool result, answer)
   expect(post.headers.owner_id).toBe('alice');
 
   // Event ids are the ones LangGraph stored (Beacon assigns the wire entry ids).
-  const [human, first] = out.messages as BaseMessage[];
+  const [human, first] = out.messages;
   const entries = fake.entries();
   expect(sent.entries().map((e) => [e.type, e.id, e.participantId])).toEqual([
     ['user_message', human!.id, 'alice'],
@@ -197,7 +197,7 @@ it('records a plain LangChain model call, reading the conversation from metadata
 });
 
 it('leaves out internal model calls tagged nostream, as LangGraph streaming does', async () => {
-  const { fake, ace, sent } = await setup();
+  const { ace, sent } = await setup();
   const router = new ScriptedChatModel([new AIMessage('billing')]);
   const model = new ScriptedChatModel([new AIMessage({ content: 'Your invoice is attached.', id: 'ai-b' })]);
   const graph = new StateGraph(MessagesAnnotation)

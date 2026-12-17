@@ -16,6 +16,8 @@ import {
   InMemoryRefreshTokenStore,
   ReauthRequired,
   UserContextAuth,
+  type LoginStateStore,
+  type RefreshTokenStore,
 } from '../src/index.ts';
 import { stubFetch, type Sent } from './stub-fetch.ts';
 
@@ -223,7 +225,7 @@ describe('stores', () => {
     ['memory', () => new InMemoryLoginStateStore()],
     ['file', () => new FileLoginStateStore(mkdtempSync(join(tmpdir(), 'ls-')))],
   ])('%s login state is consumed at most once', async (_, make) => {
-    const store = make();
+    const store: LoginStateStore = make();
     await store.save(request('s1'));
     expect(await store.consume('s1')).toEqual(request('s1'));
     expect(await store.consume('s1')).toBeUndefined();
@@ -234,7 +236,7 @@ describe('stores', () => {
     ['memory', () => new InMemoryLoginStateStore({ expirationSeconds: -1 })],
     ['file', () => new FileLoginStateStore(mkdtempSync(join(tmpdir(), 'ls-')), { expirationSeconds: -1 })],
   ])('%s login state expires', async (_, make) => {
-    const store = make();
+    const store: LoginStateStore = make();
     await store.save(request('s2'));
     expect(await store.consume('s2')).toBeUndefined();
   });
@@ -243,7 +245,7 @@ describe('stores', () => {
     ['memory', () => new InMemoryRefreshTokenStore(silent)],
     ['file', () => new FileRefreshTokenStore(mkdtempSync(join(tmpdir(), 'rt-')), silent)],
   ])('%s refresh tokens: save, load, compare-and-delete', async (_, make) => {
-    const store = make();
+    const store: RefreshTokenStore = make();
     expect(await store.load('o', 'u')).toBeUndefined();
     await store.save('o', 'u', 't1');
     expect(await store.load('o', 'u')).toBe('t1');

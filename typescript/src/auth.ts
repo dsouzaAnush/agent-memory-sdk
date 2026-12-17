@@ -543,6 +543,7 @@ export class UserContextAuth extends ExchangeAuth {
       try {
         await this.onReauth(this.refreshToken);
       } catch (cleanup) {
+        // eslint-disable-next-line no-console -- auth objects have no logger; this must not mask the original error
         console.warn('[UserContextAuth] failed to delete dead refresh token', cleanup);
       }
     }

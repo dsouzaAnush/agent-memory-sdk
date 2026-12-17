@@ -346,7 +346,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
         };
         const response = await this.client.send(new InvokeAgentCommand(request));
         const events: Obj[] = [];
-        for await (const event of (response.completion ?? []) as AsyncIterable<ResponseStream>) events.push(event as Obj);
+        for await (const event of (response.completion ?? []) as AsyncIterable<ResponseStream>) events.push(event);
         allEvents.push(...events);
         invocations.push({ inputText: text ?? null, sessionState: state, events });
         text = undefined;

@@ -82,7 +82,7 @@ function imageRef(image: Item | undefined): string {
   return typeof ref !== 'string' || !ref || ref.startsWith('data:') ? '[image]' : ref;
 }
 
-export function itemType(item: Item): string {
+function itemType(item: Item): string {
   // Agents SDK user input is often {role, content} with no type.
   return String(field(item, 'type') ?? (field(item, 'role') ? 'message' : ''));
 }

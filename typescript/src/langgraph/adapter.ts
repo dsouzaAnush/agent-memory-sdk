@@ -196,7 +196,7 @@ function parseArgs(input: string): Record<string, unknown> {
 
 const nostream = (tags?: string[]) => tags?.some((t) => NOSTREAM_TAGS.has(t)) ?? false;
 const metaString = (metadata: Record<string, unknown> | undefined, key: string) =>
-  typeof metadata?.[key] === 'string' && metadata[key] ? (metadata[key] as string) : undefined;
+  typeof metadata?.[key] === 'string' && metadata[key] ? (metadata[key]) : undefined;
 
 export interface HandlerOptions {
   /** The end user's auth: the turn is posted on its connection, and the memory tools read with it. Required. */
@@ -396,7 +396,7 @@ export class LangChainCallbackHandler extends BaseCallbackHandler {
     }
     const messages = [...(turn.user ?? inputMessages(turn.inputs)), ...turn.messages];
     const runtime = this.adapter.runtime;
-    runtime.track(
+    void runtime.track(
       runtime.ingestTurn(
         sessionId,
         (owner) => this.adapter.recordsFromMessages(messages, { sessionId, ownerId: owner, turnId: newTurnId(), timestamp: turn.startedAt }),
@@ -436,7 +436,7 @@ type AceTool = DynamicStructuredTool;
 /** The run's conversation id and call: the turn's handler (`handler({ auth })`), found on the tool's callbacks. */
 function runCall(adapter: LangGraphAdapter, config: ToolRunnableConfig | undefined): { sessionId?: string; call: CallOptions } {
   const callbacks = config?.callbacks as { handlers?: unknown[] } | unknown[] | undefined;
-  const handlers = (Array.isArray(callbacks) ? callbacks : (callbacks?.handlers ?? [])) as unknown[];
+  const handlers = (Array.isArray(callbacks) ? callbacks : (callbacks?.handlers ?? []));
   const handler = handlers.find((h): h is LangChainCallbackHandler => h instanceof LangChainCallbackHandler && h.adapter === adapter);
   const configurable = (config?.configurable ?? {}) as Record<string, unknown>;
   const sessionId = handler?.sessionId ?? metaString(configurable, THREAD_KEY) ?? metaString(config?.metadata, THREAD_KEY);

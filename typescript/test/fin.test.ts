@@ -273,9 +273,11 @@ describe('context (the data connector)', () => {
   });
 
   it('still answers when saving the lookup fails', async () => {
-    const { fin } = await setup({}, (req) => (req.path.endsWith('/entries') ? 500 : 200));
+    // 400: not retried, so close() does not wait out a retry backoff.
+    const { fake, fin } = await setup({}, (req) => (req.path.endsWith('/entries') ? 400 : 200));
     expect(await fin.context(CONVERSATION.id, { auth: USER })).toEqual({ status: 'no_context' });
     await fin.close();
+    expect(fake.entryPosts()).toHaveLength(1);
   });
 
   it('needs a conversation id', async () => {

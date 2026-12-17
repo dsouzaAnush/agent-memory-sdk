@@ -51,6 +51,7 @@ import {
   RECALL_TOOL_DESCRIPTION,
   RECALL_TOOL_NAME,
   RECALL_TOOL_PARAMETERS,
+  type ToolParametersSchema,
 } from '../tool-specs.ts';
 
 export interface RecordsFromMessagesInput {
@@ -130,7 +131,9 @@ export function recordsFromMessages(input: RecordsFromMessagesInput): AceRecord[
             add({ ...agent, event_id: blockId, event_type: 'agent_reasoning', category: 'Trace', variable: { OutputValueText: block.text } }, at);
           }
           return;
-        // Images, documents, cache points and redacted reasoning carry no text.
+        default:
+          // Images, documents, cache points and redacted reasoning carry no text.
+          return;
       }
     });
   });
@@ -231,7 +234,7 @@ export class StrandsAdapter extends RuntimeAdapter {
    */
   tools(sessionId: string, call: CallOptions, contextPacks?: ContextPackToolOptions): Tool[] {
     const runtime = this.runtime;
-    const memoryTool = (name: string, description: string, inputSchema: typeof RECALL_TOOL_PARAMETERS | typeof CONTEXT_PACK_TOOL_PARAMETERS) =>
+    const memoryTool = (name: string, description: string, inputSchema: ToolParametersSchema) =>
       tool({
         name,
         description,
