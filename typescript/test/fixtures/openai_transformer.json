@@ -57,7 +57,8 @@
           "category": "Message",
           "interaction_id": "turn-1",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-turn-1-1-a",
@@ -71,7 +72,8 @@
           "variable": {
             "OutputValueText": "Let me check."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "call_1",
@@ -86,7 +88,8 @@
             "Name": "lookup_order",
             "InputValueText": "{\"order\": 1042}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "call_1-out",
@@ -101,7 +104,8 @@
             "Name": "lookup_order",
             "OutputValueText": "late"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-turn-1-2-a",
@@ -113,7 +117,8 @@
           "category": "Message",
           "interaction_id": "turn-1",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         }
       ],
       "fallback_count": 3
@@ -208,7 +213,8 @@
           "category": "Message",
           "interaction_id": "turn-2",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "rs_1",
@@ -222,7 +228,8 @@
           "variable": {
             "OutputValueText": "Check policy. Then answer."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg_1",
@@ -236,7 +243,8 @@
           "variable": {
             "OutputValueText": "Looking it up."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "fc_1",
@@ -251,7 +259,8 @@
             "Name": "policy",
             "InputValueText": "{}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "fc_1-out",
@@ -266,7 +275,8 @@
             "Name": "policy",
             "OutputValueText": "{\"allowed\": true, \"days\": 30}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg_2",
@@ -278,7 +288,8 @@
           "category": "Message",
           "interaction_id": "turn-2",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         }
       ],
       "fallback_count": 1
@@ -346,7 +357,8 @@
           "category": "Message",
           "interaction_id": null,
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-snap-1-fc",
@@ -361,7 +373,8 @@
             "Name": "x",
             "InputValueText": "{\"a\": 1}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-snap-2-fco",
@@ -376,7 +389,8 @@
             "Name": "",
             "OutputValueText": "done"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-snap-3-to",
@@ -391,7 +405,8 @@
             "Name": "",
             "OutputValueText": "orphan"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-snap-4-tc",
@@ -406,7 +421,8 @@
             "Name": "y",
             "InputValueText": ""
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-snap-5-r",
@@ -420,7 +436,8 @@
           "variable": {
             "OutputValueText": "legacy text"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         }
       ],
       "fallback_count": 6
@@ -504,7 +521,8 @@
           "variable": {
             "OutputValueText": "Searching."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         }
       ],
       "fallback_count": 6
@@ -537,7 +555,8 @@
           "category": "Message",
           "interaction_id": "turn-5",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.000Z"
+          "timestamp": "2026-11-04T12:00:00.000Z",
+          "lineage": null
         },
         {
           "event_id": "msg-ses-1-turn-5-1-u",
@@ -549,7 +568,8 @@
           "category": "Message",
           "interaction_id": "turn-5",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.500Z"
+          "timestamp": "2026-11-04T12:00:00.500Z",
+          "lineage": null
         }
       ],
       "fallback_count": 2

@@ -37,6 +37,8 @@ describe('RecordTransformer', () => {
         content: null,
         participant_id: null,
         variable: null,
+        // Python-only until lineage is ported (parity.json: pending).
+        lineage: null,
         ...r,
         timestamp: toAceTimestamp(r.timestamp),
       }));

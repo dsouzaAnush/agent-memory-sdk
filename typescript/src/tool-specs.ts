@@ -41,7 +41,8 @@ export const CONTEXT_PACK_TOOL_NAME = 'get_context_pack';
 
 /**
  * The version block every pack tool description and `CONTEXT_PACK_INSTRUCTION`
- * end with: pin `context_pack_version`, and retry once on "version_expired".
+ * end with: pin `context_pack_version`, retry once on "version_expired", and
+ * re-call a pack whose catalog version moved past an earlier result's.
  */
 export const CONTEXT_PACK_VERSION_GUIDANCE = `VERSION — when a pack entry in the "[Available context packs]" block includes a
 \`version\`, you MUST pass it on every call to \`get_context_pack\` as
@@ -55,7 +56,11 @@ the new dataNeeds to your plan: if they still cover what you need, retry
 when it is an integer, or omit \`context_pack_version\` when \`latest_version\` is
 null and treat the next result as the new baseline. If the new dataNeeds no
 longer cover your plan, tell the user which piece is no longer available. Do
-NOT loop — retry at most once per turn.`;
+NOT loop — retry at most once per turn. Each "ok" result carries the
+\`context_pack_version\` it was read at. If the catalog now lists a higher
+\`version\` for a pack than an earlier result of yours (the entry then also
+carries a \`notice\`), that earlier result is out of date: call the pack again
+before answering from it.`;
 
 export const CONTEXT_PACK_TOOL_DESCRIPTION =
   `Retrieve one named context pack for the current subject. This is the same read as getContext(contextPack).
@@ -119,12 +124,15 @@ not be loaded because a parameter was missing. Do not pass the session owner
 unless a listed parameter asks for it.
 
 If the call returns status "invalid_pack", use "valid_pack_ids" and each pack's
-description to choose the next pack.
+description to choose the next pack. If it returns status "pack_removed", the
+pack was withdrawn: stop calling it, and do not answer from anything it returned
+earlier in the conversation.
 
-FETCH ONCE, THEN REUSE — a pack's content does not change from one turn to the
-next, so once you have pulled a pack in this conversation keep answering from
-what it returned. Re-call a pack only when you need a data need the earlier pull
-did not return, or when you now have a parameter value that was missing. Combine
+FETCH ONCE, THEN REUSE — once you have pulled a pack in this conversation keep
+answering from what it returned. Re-call a pack only when the catalog lists a
+higher \`version\` for it than your earlier result's \`context_pack_version\` (the
+pack was republished), when you need a data need the earlier pull did not
+return, or when you now have a parameter value that was missing. Combine
 every parameter into a SINGLE call per pack per turn.
 
 ` + CONTEXT_PACK_VERSION_GUIDANCE;

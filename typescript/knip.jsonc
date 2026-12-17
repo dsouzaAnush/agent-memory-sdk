@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Public entry points (package.json "exports" point at dist/, built from these).
+  "entry": ["src/index.ts", "src/*/index.ts", "scripts/**/*.ts", "examples/*.ts", "test/**/*.test.ts"],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
+  "ignore": ["src/generated/**"],
+  // scripts/generate.ts runs node_modules/.bin/forge by path, which knip cannot see.
+  "ignoreDependencies": ["@cloudflare/forge"],
+}

@@ -1,6 +1,0 @@
-{
-  "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/index.ts", "src/*/index.ts", "scripts/**/*.ts", "examples/*.ts", "test/**/*.test.ts"],
-  "project": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
-  "ignore": ["src/generated/**"]
-}

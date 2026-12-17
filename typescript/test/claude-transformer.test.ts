@@ -28,7 +28,8 @@ describe('RecordTransformer', () => {
   for (const c of fixture.cases) {
     it(c.name, () => {
       const records = transformer.transform(c.entries, fixture.session_id, { ownerId: c.options.owner_id, interactionId: c.options.interaction_id });
-      expect(records).toEqual(c.records);
+      // `lineage` is Python-only until lineage is ported (parity.json: pending).
+      expect(records.map((r) => ({ lineage: null, ...r }))).toEqual(c.records);
     });
   }
 });

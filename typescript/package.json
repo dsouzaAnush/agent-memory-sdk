@@ -119,7 +119,7 @@
     "scaffold": "node scripts/scaffold.ts",
     "prepack": "npm run build",
     "prepublishOnly": "npm run typecheck && npm test",
-    "check": "npm run format:check && npm run typecheck && npm run lint && npm run boundaries && npm run deadcode && npm run parity && npm test",
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm run boundaries && npm run deadcode && npm run parity && npm run check:generated && npm test",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -201,6 +201,7 @@
     "@anthropic-ai/sdk": "^0.137.0",
     "@aws-sdk/client-bedrock-agent-runtime": "^3.1189.0",
     "@azure/ai-projects": "^2.12.0",
+    "@cloudflare/forge": "^0.4.0",
     "@google/adk": "^2.5.0",
     "@langchain/core": "^1.3.1",
     "@langchain/langgraph": "^1.5.3",

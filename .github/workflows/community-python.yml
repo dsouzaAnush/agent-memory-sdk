@@ -1,0 +1,58 @@
+# Copyright (c) 2026, Salesforce, Inc.,
+# All rights reserved.
+# For full license text, see the LICENSE.txt file
+
+# Python side of the community edition: the core (kept identical to upstream)
+# and the community adapters still pass, ruff is clean on community code, and
+# the TypeScript fixtures still match what the Python SDK produces.
+#
+# Actions are pinned to commit SHAs (the comment names the tag).
+name: community-python
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+  pull_request:
+    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked --extra dev
+      - name: Ruff on community code
+        run: uv run ruff check adapters/pydantic_ai adapters/semantic_kernel adapters/bedrock_agents adapters/agentforce adapters/heroku adapters/fin typescript/scripts
+      - name: Core tests
+        run: uv run pytest tests -q -p no:cacheprovider
+      - name: Community adapter tests
+        run: |
+          for adapter in pydantic_ai bedrock_agents agentforce heroku fin; do
+            echo "::group::$adapter"
+            (cd "adapters/$adapter" && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider)
+            echo "::endgroup::"
+          done
+      - name: TypeScript fixtures match the Python SDK
+        run: uv run python typescript/scripts/build_fixtures.py --check
+
+  semantic-kernel:
+    # Semantic Kernel's pins conflict with the dev extra, so it gets its own environment.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --group semantic-kernel
+      - run: cd adapters/semantic_kernel && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider

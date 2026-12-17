@@ -123,7 +123,8 @@
           "category": "Message",
           "interaction_id": "turn-1",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "a1-thinking",
@@ -137,7 +138,8 @@
           "variable": {
             "OutputValueText": "Look it up."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "a2",
@@ -151,7 +153,8 @@
           "variable": {
             "OutputValueText": "Checking."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "toolu_1",
@@ -166,7 +169,8 @@
             "Name": "lookup",
             "InputValueText": "{\"order\": 1042}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "u2-toolu_1",
@@ -181,7 +185,8 @@
             "Name": "lookup",
             "OutputValueText": "late by 2 days"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "a4",
@@ -193,7 +198,8 @@
           "category": "Message",
           "interaction_id": "turn-1",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         }
       ]
     },
@@ -324,7 +330,8 @@
           "category": "Message",
           "interaction_id": null,
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "u3-2",
@@ -336,7 +343,8 @@
           "category": "Message",
           "interaction_id": null,
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "a5",
@@ -350,7 +358,8 @@
           "variable": {
             "OutputValueText": "Let me see."
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "toolu_3",
@@ -365,7 +374,8 @@
             "Name": "search",
             "InputValueText": "{\"q\": \"x\"}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "a7-1",
@@ -379,7 +389,8 @@
           "variable": {
             "OutputValueText": "after"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "u4-toolu_3",
@@ -394,7 +405,8 @@
             "Name": "search",
             "OutputValueText": "{\"rows\": 1}"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "u4-toolu_1",
@@ -409,7 +421,8 @@
             "Name": "lookup",
             "OutputValueText": "again"
           },
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         },
         {
           "event_id": "a8",
@@ -421,7 +434,8 @@
           "category": "Message",
           "interaction_id": null,
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.250Z"
+          "timestamp": "2026-11-04T12:00:00.250Z",
+          "lineage": null
         }
       ]
     },
@@ -468,7 +482,8 @@
           "category": "Message",
           "interaction_id": "turn-3",
           "variable": null,
-          "timestamp": "2026-11-04T12:00:00.000Z"
+          "timestamp": "2026-11-04T12:00:00.000Z",
+          "lineage": null
         }
       ]
     }
