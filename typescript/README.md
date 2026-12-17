@@ -138,6 +138,7 @@ export default defineMemory({
 | `./codex` | OpenAI Codex SDK and `codex exec --json` | `run(thread, prompt, { auth })` |
 | `./agentforce` | Salesforce Agent API | `openSession({ auth })`, `sendMessage` |
 | `./elevenlabs` | ElevenLabs Agents | `handleWebhook(body, signature, secret, { auth })` |
+| `./fin` | Fin (Intercom) | `handleConnector(body, { auth })` for a data connector, `handleWebhook(body, signature, secret, { auth })`; starter server in [`examples/fin-server.ts`](examples/fin-server.ts) |
 
 Each framework is an optional peer dependency: install only the ones you use.
 

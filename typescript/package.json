@@ -21,7 +21,8 @@
     "./codex": "./src/codex/index.ts",
     "./bedrock-agents": "./src/bedrock-agents/index.ts",
     "./agentforce": "./src/agentforce/index.ts",
-    "./elevenlabs": "./src/elevenlabs/index.ts"
+    "./elevenlabs": "./src/elevenlabs/index.ts",
+    "./fin": "./src/fin/index.ts"
   },
   "scripts": {
     "generate": "node scripts/generate.ts",

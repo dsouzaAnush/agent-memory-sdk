@@ -1,0 +1,182 @@
+{
+  "payload": {
+    "type": "notification_event",
+    "app_id": "abc123de",
+    "id": "notif_6f1c2b9e-1f7d-4b9a-9d0e-5c7b6a1d2e3f",
+    "topic": "conversation.user.replied",
+    "delivery_attempts": 1,
+    "first_sent_at": 1795003270,
+    "created_at": 1795003270,
+    "data": {
+      "type": "notification_event_data",
+      "item": {
+        "type": "conversation",
+        "id": "215467889012345",
+        "created_at": 1795003200,
+        "updated_at": 1795003270,
+        "state": "open",
+        "ai_agent_participated": true,
+        "ai_agent": {
+          "source_type": "essentials_plan_setup",
+          "resolution_state": "assumed_resolution"
+        },
+        "source": {
+          "type": "conversation",
+          "id": "2891047711",
+          "delivered_as": "customer_initiated",
+          "subject": "",
+          "body": "<p>Where is my order AIX-PRONTO-1842?</p>",
+          "author": {
+            "type": "user",
+            "id": "6650a1f2b4c3d2e1f0a9b8c7",
+            "name": "Sam Rivera",
+            "email": "sam@example.com"
+          },
+          "attachments": [],
+          "redacted": false
+        },
+        "contacts": {
+          "type": "contact.list",
+          "contacts": [
+            {
+              "type": "contact",
+              "id": "6650a1f2b4c3d2e1f0a9b8c7",
+              "external_id": "0PKao000000ExampleSam"
+            }
+          ]
+        },
+        "conversation_parts": {
+          "type": "conversation_part.list",
+          "total_count": 6,
+          "conversation_parts": [
+            {
+              "type": "conversation_part",
+              "id": "31790000001",
+              "part_type": "comment",
+              "body": "<p>Your order AIX-PRONTO-1842 is being prepared.</p><p>It should arrive between 6:40&nbsp;and 6:55&nbsp;pm.</p>",
+              "created_at": 1795003210,
+              "redacted": false,
+              "author": {
+                "type": "bot",
+                "id": "8812345",
+                "name": "Fin",
+                "from_ai_agent": true,
+                "is_ai_answer": true
+              }
+            },
+            {
+              "type": "conversation_part",
+              "id": "31790000002",
+              "part_type": "note",
+              "body": "<p>Internal: VIP customer, comp delivery if late.</p>",
+              "created_at": 1795003220,
+              "redacted": false,
+              "author": {
+                "type": "admin",
+                "id": "7001",
+                "name": "Jordan (Support)"
+              }
+            },
+            {
+              "type": "conversation_part",
+              "id": "31790000003",
+              "part_type": "comment",
+              "body": "<p>Thanks! Can you text me updates instead of email?</p>",
+              "created_at": 1795003240,
+              "redacted": false,
+              "author": {
+                "type": "user",
+                "id": "6650a1f2b4c3d2e1f0a9b8c7",
+                "name": "Sam Rivera"
+              }
+            },
+            {
+              "type": "conversation_part",
+              "id": "31790000004",
+              "part_type": "comment",
+              "body": "<p>Done &mdash; I&#39;ll text you <b>delivery updates</b> for this order &amp; future ones.</p>",
+              "created_at": 1795003250,
+              "redacted": false,
+              "author": {
+                "type": "bot",
+                "id": "8812345",
+                "name": "Fin",
+                "from_ai_agent": true,
+                "is_ai_answer": true
+              }
+            },
+            {
+              "type": "conversation_part",
+              "id": "31790000005",
+              "part_type": "assignment",
+              "body": null,
+              "created_at": 1795003260,
+              "redacted": false,
+              "author": {
+                "type": "bot",
+                "id": "8812345",
+                "name": "Fin",
+                "from_ai_agent": true
+              }
+            },
+            {
+              "type": "conversation_part",
+              "id": "31790000006",
+              "part_type": "comment",
+              "body": "<p>Hi Sam, Jordan here. I've added a credit for the wait.</p>",
+              "created_at": 1795003270,
+              "redacted": false,
+              "author": {
+                "type": "admin",
+                "id": "7001",
+                "name": "Jordan (Support)"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "args": {
+    "agent_id": "Pronto_Support_Fin",
+    "owner_id": "0PKao000000ExampleSam"
+  },
+  "entries": [
+    {
+      "participantId": "0PKao000000ExampleSam",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-11-18T12:00:00.000Z",
+      "category": "Message",
+      "interactionId": "intercom-215467889012345-turn-0",
+      "content": "Where is my order AIX-PRONTO-1842?"
+    },
+    {
+      "participantId": "Pronto_Support_Fin",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-11-18T12:00:10.000Z",
+      "category": "Message",
+      "interactionId": "intercom-215467889012345-turn-0",
+      "content": "Your order AIX-PRONTO-1842 is being prepared.\nIt should arrive between 6:40 and 6:55 pm."
+    },
+    {
+      "participantId": "0PKao000000ExampleSam",
+      "type": "user_message",
+      "role": "owner",
+      "timestamp": "2026-11-18T12:00:40.000Z",
+      "category": "Message",
+      "interactionId": "intercom-215467889012345-turn-1",
+      "content": "Thanks! Can you text me updates instead of email?"
+    },
+    {
+      "participantId": "Pronto_Support_Fin",
+      "type": "agent_response",
+      "role": "participant",
+      "timestamp": "2026-11-18T12:00:50.000Z",
+      "category": "Message",
+      "interactionId": "intercom-215467889012345-turn-1",
+      "content": "Done — I'll text you delivery updates for this order & future ones."
+    }
+  ]
+}

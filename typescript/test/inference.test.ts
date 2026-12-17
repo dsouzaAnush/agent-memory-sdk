@@ -11,35 +11,14 @@
  * plus INFERENCE_URL / INFERENCE_KEY (INFERENCE_MODEL_ID optional). Skipped
  * unless SMOKE_LIVE=1 and those are set. Costs a few cents of inference.
  */
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { generateText, jsonSchema, stepCountIs, tool, type ModelMessage } from 'ai';
 import { expect, it } from 'vitest';
-import { ContextAuth, ContextClient, RECALL_TOOL_NAME } from '../src/index.ts';
+import { ContextClient, RECALL_TOOL_NAME } from '../src/index.ts';
 import { VercelAiAdapter } from '../src/vercel-ai/index.ts';
+import { env, liveAuth, liveEnabled } from './live-env.ts';
 
-const ENV_FILE = new URL('../../examples/ace_agent.env', import.meta.url);
-
-function loadEnv(): Record<string, string | undefined> {
-  const file: Record<string, string> = {};
-  try {
-    for (const line of readFileSync(ENV_FILE, 'utf8').split('\n')) {
-      const m = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
-      if (m) file[m[1]!] = m[2]!.replace(/^['"]|['"]$/g, '');
-    }
-  } catch {
-    // no env file: the shell must carry everything
-  }
-  return { ...file, ...process.env };
-}
-
-const env = loadEnv();
-const REQUIRED = [
-  'SF_PRIVATE_KEY_PATH', 'SF_CONSUMER_KEY', 'SF_SUBJECT', 'SF_LOGIN_URL',
-  'BEACON_AGENT_ID', 'BEACON_OWNER_ID', 'INFERENCE_URL', 'INFERENCE_KEY',
-] as const;
-const enabled = env.SMOKE_LIVE === '1' && REQUIRED.every((k) => env[k]);
+const enabled = liveEnabled('INFERENCE_URL', 'INFERENCE_KEY');
 
 const SYSTEM_PROMPT =
   'You are a customer-support agent. Before you answer, check what you already know about the ' +
@@ -81,14 +60,7 @@ interface BeaconCall { method: string; path: string; status: number; body: any }
 it.skipIf(!enabled)('a real model reads memory, uses a tool, and every turn lands in Beacon', { timeout: 180_000 }, async () => {
   const agentId = env.BEACON_AGENT_ID!;
   const ownerId = env.BEACON_OWNER_ID!;
-  const auth = new ContextAuth({
-    privateKey: readFileSync(env.SF_PRIVATE_KEY_PATH!.replace(/^~/, homedir()), 'utf8'),
-    consumerKey: env.SF_CONSUMER_KEY!,
-    subject: env.SF_SUBJECT!,
-    loginUrl: env.SF_LOGIN_URL!,
-    aid: agentId,
-    xid: ownerId,
-  });
+  const auth = liveAuth();
 
   // Record Beacon traffic; never keep the token.
   const calls: BeaconCall[] = [];
