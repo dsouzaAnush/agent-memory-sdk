@@ -18,10 +18,10 @@ name: typescript
 on:
   push:
     branches: ["**"]
-    paths: ["typescript/**", "skills/**", ".github/workflows/typescript.yml"]
+    paths: ["typescript/**", "skills/**", "src/**", "adapters/**", ".github/workflows/typescript.yml"]
     tags: ["ts-v*"]
   pull_request:
-    paths: ["typescript/**", "skills/**", ".github/workflows/typescript.yml"]
+    paths: ["typescript/**", "skills/**", "src/**", "adapters/**", ".github/workflows/typescript.yml"]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Python surface snapshot is current
+        run: python3 scripts/sdk_surface.py --check
       - run: npm run parity
       - run: npm run check:generated
       - name: Pack and load the package with plain Node

@@ -90,7 +90,7 @@ it('maps a session to records, one interaction per user message', () => {
   expect(records.slice(0, 3).map((r) => (r.timestamp as Date).toISOString())).toEqual([at(0), at(2), at(3)]);
 });
 
-it('maps every event type exactly like the Python mapper', () => {
+it('maps every event type to the fixture', () => {
   const a = FIXTURE.args;
   const records = recordsFromEvents(FIXTURE.events, {
     sessionId: a.session_id,

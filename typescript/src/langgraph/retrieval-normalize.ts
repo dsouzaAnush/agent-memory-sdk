@@ -5,7 +5,7 @@
 // Context-fetch policies and context/conversation helpers for LangChain and
 // LangGraph JS. Port of agentic_context_langgraph's policies.py and
 // retrieval_normalize.py; pinned to the Python output by
-// conformance/langgraph_context.json (scripts/build_langgraph_context_fixture.py).
+// test/fixtures/langgraph_context.json (scripts/build_fixtures.py).
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import { randomUUID } from 'node:crypto';
 

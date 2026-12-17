@@ -3,8 +3,8 @@
 // For full license text, see the LICENSE.txt file
 
 /**
- * Chat-message histories from any LLM API → records. Port of
- * src/agentic_context/_messages.py; both are pinned to conformance/messages.json.
+ * Chat-message histories from any LLM API → records. TypeScript only (Python
+ * has no equivalent yet); pinned by test/fixtures/frameworks/messages.json.
  *
  * One mapper for callers that talk to a model API directly, or run a framework
  * without its own adapter. Messages are plain objects as the provider SDKs
@@ -54,7 +54,7 @@ const MAPPED_ROLES = new Set(['user', 'assistant', 'model', 'tool', 'function'])
 // Chat Completions-style reasoning fields: DeepSeek/vLLM, OpenRouter/Groq, Ollama, Cohere v2.
 const REASONING_FIELDS = ['reasoning_content', 'reasoning', 'thinking', 'tool_plan'];
 
-/** Python truthiness, so empty strings, lists and objects are skipped exactly as the Python mapper skips them. */
+/** Python truthiness: empty strings, lists and objects are skipped, as the Python adapters skip them. */
 function truthy(value: unknown): boolean {
   if (Array.isArray(value)) return value.length > 0;
   if (value && typeof value === 'object') return Object.keys(value).length > 0;

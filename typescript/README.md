@@ -178,8 +178,12 @@ Three checks keep this SDK from drifting:
   [Cloudflare Forge](https://github.com/cloudflare/forge). `npm run check:generated`
   fails if it is stale.
 - **Surface**: `scripts/sdk_surface.py` lists every public Python name into
-  `spec/sdk-surface.json`. `npm run parity` fails unless each one is ported or
-  marked not applicable, with the reason, in `parity.json`.
+  `spec/sdk-surface.json`; CI fails if that file is stale. `npm run parity`
+  fails unless each one is ported or marked not applicable, with the reason, in
+  `parity.json`. A port that exists but is behind Python is marked `pending`
+  and listed on every run: today lineage (`ingestLineage`) and the Agentforce,
+  Bedrock Agents and Fin adapters, whose TypeScript APIs predate the Python
+  community adapters.
 - **Behavior**: `scripts/build_fixtures.py` runs the Python SDK to write
   `test/fixtures/*.json` (record → entry, tool contract, pack versions, retry
   policy, OpenAI and Claude transcript mapping). The TypeScript tests must match

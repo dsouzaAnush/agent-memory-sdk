@@ -3,9 +3,9 @@
 // For full license text, see the LICENSE.txt file
 
 /**
- * OpenAI Responses / Conversations items → records. Port of
- * src/agentic_context/_responses_items.py; both are pinned to
- * conformance/response_items.json.
+ * OpenAI Responses / Conversations items → records, in the shape of the
+ * Python OpenAI adapter's items (agentic_context_openai); pinned by
+ * test/fixtures/frameworks/response_items.json.
  *
  * Shared by the OpenAI Agents adapter (run items, camelCase protocol items:
  * `callId`, `function_call_result`, `hosted_tool_call`), the Azure AI Foundry

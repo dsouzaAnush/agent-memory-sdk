@@ -84,8 +84,8 @@ function get(obj: Obj | null | undefined, snake: string): any {
 }
 
 /**
- * Pure mapping from a conversation object (webhook `data` or GET body). Port
- * of the Python `records_from_conversation`. `agentId` is the ACE agent id
+ * Pure mapping from a conversation object (webhook `data` or GET body).
+ * `agentId` is the ACE agent id
  * (the ElevenLabs one is kept in `metadata`). Participants are
  * the plain `ownerId` (`default` without an owner, so caller speech is
  * never attributed to the agent) and `agentId`, the ids the

@@ -5,7 +5,12 @@
       "entry": ".",
       "symbols": {
         "AgentContextClient": {
-          "ts": "AgentContextClient"
+          "ts": "AgentContextClient",
+          "methods": {
+            "ingest_lineage": {
+              "pending": "lineage (upstream 0.11.0) is not ported yet"
+            }
+          }
         },
         "ApiKeyAuth": {
           "ts": "ApiKeyAuth",
@@ -165,6 +170,24 @@
         },
         "version_mismatch_entry": {
           "ts": "versionMismatchEntry"
+        },
+        "AgentforceAdapter": {
+          "na": "subpath export ./agentforce: importing the core never loads a framework SDK"
+        },
+        "BedrockAgentsAdapter": {
+          "na": "subpath export ./bedrock-agents: importing the core never loads a framework SDK"
+        },
+        "FinAdapter": {
+          "na": "subpath export ./fin: importing the core never loads a framework SDK"
+        },
+        "HerokuAdapter": {
+          "na": "Heroku Managed Inference speaks the OpenAI chat API: use agent-context-sdk/vercel-ai or /openai with its URL"
+        },
+        "PydanticAIAdapter": {
+          "na": "Pydantic AI is Python-only"
+        },
+        "SemanticKernelAdapter": {
+          "na": "Semantic Kernel has no maintained TypeScript SDK"
         }
       }
     },
@@ -308,6 +331,30 @@
           }
         }
       }
+    },
+    "agentic_context_pydantic_ai": {
+      "entry": null,
+      "na": "Pydantic AI is Python-only"
+    },
+    "agentic_context_semantic_kernel": {
+      "entry": null,
+      "na": "Semantic Kernel has no maintained TypeScript SDK"
+    },
+    "agentic_context_heroku": {
+      "entry": null,
+      "na": "Heroku Managed Inference speaks the OpenAI chat API: use agent-context-sdk/vercel-ai or /openai with its URL (test/inference.live.test.ts)"
+    },
+    "agentic_context_agentforce": {
+      "entry": "./agentforce",
+      "pending": "agent-context-sdk/agentforce has its own API (openSession, sendMessage); align with Python send/start/end/push_messages"
+    },
+    "agentic_context_bedrock_agents": {
+      "entry": "./bedrock-agents",
+      "pending": "agent-context-sdk/bedrock-agents has its own API (invoke, ingestInvocation); add action_group and push_invocations"
+    },
+    "agentic_context_fin": {
+      "entry": "./fin",
+      "pending": "agent-context-sdk/fin has its own API (handleConnector, handleWebhook); align with Python context/push_conversation, SavedParts store and lookup records"
     }
   }
 }

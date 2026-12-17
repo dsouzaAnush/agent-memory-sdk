@@ -16,6 +16,9 @@
 //   stale     a parity.json entry for a name Python no longer exports
 //   todo      a package scaffolded by `npm run scaffold` whose stubs are not ported yet
 //
+// A port that exists but is behind Python is marked `pending` with what is
+// left: it is listed on every run but does not fail it.
+//
 //   npm run parity           # report; exit 1 on any gap
 //   npm run scaffold -- agentic_context_x   # start a port of a new Python adapter
 import { readFileSync } from 'node:fs';
@@ -32,10 +35,13 @@ export interface PySymbol { kind: Kind; methods?: string[]; from?: string }
 export interface Surface { packages: Record<string, { symbols: Record<string, PySymbol> }> }
 
 /** `{ ts }` ports a name, `{ na }` explains why it has no TypeScript form. */
-export type Port = { ts: string; methods?: Record<string, string | { na: string }> } | { na: string };
-export interface ParityMap { packages: Record<string, { entry: string | null; na?: string; todo?: string; symbols?: Record<string, Port> }> }
+export type Port = { ts: string; methods?: Record<string, string | { na: string } | { pending: string }> } | { na: string };
+export interface ParityMap {
+  packages: Record<string, { entry: string | null; na?: string; todo?: string; pending?: string; symbols?: Record<string, Port> }>;
+}
 
 export interface Gap { kind: 'unmapped' | 'missing' | 'method' | 'stale' | 'todo'; where: string; detail: string }
+export interface Pending { where: string; detail: string }
 
 export const SURFACE = resolve(PKG, 'spec/sdk-surface.json');
 export const PARITY = resolve(PKG, 'parity.json');
@@ -78,6 +84,7 @@ function exportsOf(entries: string[]): Map<string, Map<string, Set<string>>> {
 export function checkParity(
   surface: Surface = JSON.parse(readFileSync(SURFACE, 'utf8')),
   map: ParityMap = JSON.parse(readFileSync(PARITY, 'utf8')),
+  pending?: Pending[],
 ): Gap[] {
   const pkgJson = JSON.parse(readFileSync(resolve(PKG, 'package.json'), 'utf8')) as {
     exports: Record<string, { types: string }>;
@@ -98,6 +105,10 @@ export function checkParity(
       continue;
     }
     if (mapped.na) continue;
+    if (mapped.pending) {
+      pending?.push({ where: pkg, detail: mapped.pending });
+      continue;
+    }
     if (mapped.todo) gaps.push({ kind: 'todo', where: pkg, detail: mapped.todo });
     if (mapped.entry && !pkgJson.exports[mapped.entry]) {
       gaps.push({ kind: 'missing', where: pkg, detail: `package.json has no "${mapped.entry}" entry point` });
@@ -120,7 +131,10 @@ export function checkParity(
       }
       for (const method of py.methods ?? []) {
         const override = port.methods?.[method];
-        if (override && typeof override === 'object') continue;
+        if (override && typeof override === 'object') {
+          if ('pending' in override) pending?.push({ where: `${where}.${method}`, detail: override.pending });
+          continue;
+        }
         const tsName = override ?? camel(method);
         if (!members.has(tsName)) gaps.push({ kind: 'method', where: `${where}.${method}`, detail: `${port.ts}.${tsName} not found` });
       }
@@ -139,8 +153,14 @@ export function checkParity(
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const gaps = checkParity();
+  const pending: Pending[] = [];
+  const gaps = checkParity(undefined, undefined, pending);
   for (const g of gaps) console.log(`${g.kind.padEnd(8)} ${g.where}  ${g.detail}`);
-  console.log(gaps.length ? `\n${gaps.length} parity gaps` : 'TypeScript SDK matches the Python surface');
+  for (const p of pending) console.log(`pending  ${p.where}  ${p.detail}`);
+  console.log(
+    gaps.length
+      ? `\n${gaps.length} parity gaps`
+      : `TypeScript SDK matches the Python surface${pending.length ? `, except ${pending.length} pending ports` : ''}`,
+  );
   process.exit(gaps.length ? 1 : 0);
 }

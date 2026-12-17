@@ -3,8 +3,8 @@
 // For full license text, see the LICENSE.txt file
 
 /**
- * OpenTelemetry GenAI spans → records. Port of src/agentic_context/_otel.py;
- * both are pinned to conformance/otel_spans.json, byte for byte. OpenTelemetry
+ * OpenTelemetry GenAI spans → records. TypeScript only (Python has no
+ * equivalent yet); pinned by test/fixtures/frameworks/otel_spans.json. OpenTelemetry
  * is never imported here: OTLP JSON payloads and live `ReadableSpan`s (OTel JS
  * v1 and v2 field names) are normalized into `OtelSpan` first.
  *

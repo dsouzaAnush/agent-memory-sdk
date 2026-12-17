@@ -96,14 +96,14 @@ Agentforce isn't covered yet; its adapter has no tracked source in this repo.
 
 ## Inference tier (real model)
 
-Runs the same scenario with a real LLM on [Heroku Managed Inference](https://devcenter.heroku.com/articles/heroku-inference), so a real model decides when to read memory and call `lookup_order`. Today it covers the OpenAI Agents SDK and LangGraph adapters; the TypeScript Vercel AI SDK adapter has the same test in `typescript/test/inference.test.ts`.
+Runs the same scenario with a real LLM on [Heroku Managed Inference](https://devcenter.heroku.com/articles/heroku-inference), so a real model decides when to read memory and call `lookup_order`. Today it covers the OpenAI Agents SDK and LangGraph adapters; the TypeScript Vercel AI SDK adapter has the same test in `typescript/test/inference.live.test.ts`.
 
 ```bash
 export INFERENCE_URL=$(heroku config:get INFERENCE_URL -a <app>)
 export INFERENCE_KEY=$(heroku config:get INFERENCE_KEY -a <app>)
 export INFERENCE_MODEL_ID=claude-sonnet-5-5   # optional; this is the default
 .venv/bin/python smoke/run_smoke.py -t inference -a openai langgraph
-(cd typescript && SMOKE_LIVE=1 npx vitest run test/inference.test.ts)
+(cd typescript && SMOKE_LIVE=1 npx vitest run test/inference.live.test.ts)
 ```
 
 A real model's wording changes run to run, so the checks that pin scripted text check behaviour instead: turn 1 called `lookup_order` with the order id and its reply uses the result, the model called an SDK memory tool, each turn's last saved `agent_response` is the reply the framework returned, and the read-back holds the real replies. Lifecycle, ownership, grouping and one POST per turn are checked exactly as in tier 2.

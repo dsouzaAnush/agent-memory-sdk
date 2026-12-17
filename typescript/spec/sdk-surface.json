@@ -18,6 +18,7 @@
             "ingest",
             "ingest_agent_message",
             "ingest_customer_message",
+            "ingest_lineage",
             "list_conversations",
             "open_conversation",
             "reset",
@@ -25,6 +26,21 @@
             "tool_skill_dir",
             "tool_skill_name",
             "tool_specs"
+          ]
+        },
+        "AgentforceAdapter": {
+          "kind": "class",
+          "methods": [
+            "agentforce_session_id",
+            "client",
+            "close",
+            "end",
+            "end_session",
+            "push_messages",
+            "release",
+            "send",
+            "snapshot",
+            "start"
           ]
         },
         "ApiKeyAuth": {
@@ -83,6 +99,15 @@
         "AuthorizationRequest": {
           "kind": "class",
           "methods": []
+        },
+        "BedrockAgentsAdapter": {
+          "kind": "class",
+          "methods": [
+            "action_group",
+            "invoke",
+            "push_invocations",
+            "snapshot"
+          ]
         },
         "CONTEXT_PACK_INSTRUCTION": {
           "kind": "constant"
@@ -159,6 +184,22 @@
             "save"
           ]
         },
+        "FinAdapter": {
+          "kind": "class",
+          "methods": [
+            "client",
+            "close",
+            "context",
+            "customer_id",
+            "end_session",
+            "fetch_conversation",
+            "push_conversation",
+            "push_lookup",
+            "session_id_for",
+            "snapshot",
+            "verify_signature"
+          ]
+        },
         "FoundryAdapter": {
           "kind": "class",
           "methods": [
@@ -205,6 +246,17 @@
             "wrap_after_tool",
             "wrap_before_model",
             "wrap_before_tool"
+          ]
+        },
+        "HerokuAdapter": {
+          "kind": "class",
+          "methods": [
+            "chat",
+            "client",
+            "close",
+            "push_completions",
+            "run",
+            "snapshot"
           ]
         },
         "InMemoryLoginStateStore": {
@@ -299,6 +351,18 @@
             "start_session"
           ]
         },
+        "PydanticAIAdapter": {
+          "kind": "class",
+          "methods": [
+            "capability",
+            "instructions",
+            "push",
+            "recall_tool",
+            "run",
+            "snapshot",
+            "toolset"
+          ]
+        },
         "ReauthRequired": {
           "kind": "error",
           "methods": []
@@ -329,6 +393,16 @@
         },
         "SYSTEM_PROMPT_TYPE_CONTEXT_PACK": {
           "kind": "constant"
+        },
+        "SemanticKernelAdapter": {
+          "kind": "class",
+          "methods": [
+            "plugin",
+            "push_chat_history",
+            "run",
+            "snapshot",
+            "wrap_agent"
+          ]
         },
         "SessionManager": {
           "kind": "class",
@@ -415,6 +489,90 @@
         }
       }
     },
+    "agentic_context_agentforce": {
+      "source": "adapters/agentforce/src/agentic_context_agentforce/__init__.py",
+      "symbols": {
+        "AGENT_API": {
+          "kind": "constant"
+        },
+        "AgentforceAdapter": {
+          "kind": "class",
+          "methods": [
+            "agentforce_session_id",
+            "client",
+            "close",
+            "end",
+            "end_session",
+            "push_messages",
+            "release",
+            "send",
+            "snapshot",
+            "start"
+          ]
+        },
+        "AgentforceTurn": {
+          "kind": "class",
+          "methods": [
+            "escalated"
+          ]
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_VARIABLE": {
+          "kind": "constant"
+        },
+        "items_from_messages": {
+          "kind": "function"
+        },
+        "reply_text": {
+          "kind": "function"
+        }
+      }
+    },
+    "agentic_context_bedrock_agents": {
+      "source": "adapters/bedrock_agents/src/agentic_context_bedrock_agents/__init__.py",
+      "symbols": {
+        "ACTION_GROUP": {
+          "kind": "constant"
+        },
+        "BedrockAgentTurn": {
+          "kind": "class",
+          "methods": []
+        },
+        "BedrockAgentsAdapter": {
+          "kind": "class",
+          "methods": [
+            "action_group",
+            "invoke",
+            "push_invocations",
+            "snapshot"
+          ]
+        },
+        "CONTEXT_ATTRIBUTE": {
+          "kind": "constant"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "items_from_invocations": {
+          "kind": "function"
+        },
+        "turn_key": {
+          "kind": "function"
+        }
+      }
+    },
     "agentic_context_claude": {
       "source": "adapters/claude/src/agentic_context_claude/__init__.py",
       "symbols": {
@@ -451,6 +609,62 @@
             "set_context_mode",
             "start_session"
           ]
+        }
+      }
+    },
+    "agentic_context_fin": {
+      "source": "adapters/fin/src/agentic_context_fin/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "FinAdapter": {
+          "kind": "class",
+          "methods": [
+            "client",
+            "close",
+            "context",
+            "customer_id",
+            "end_session",
+            "fetch_conversation",
+            "push_conversation",
+            "push_lookup",
+            "session_id_for",
+            "snapshot",
+            "verify_signature"
+          ]
+        },
+        "LOOKUP_TOOL": {
+          "kind": "constant"
+        },
+        "MemorySavedParts": {
+          "kind": "class",
+          "methods": [
+            "add",
+            "forget",
+            "new"
+          ]
+        },
+        "SavedParts": {
+          "kind": "protocol",
+          "methods": [
+            "add",
+            "new"
+          ]
+        },
+        "conversation_parts": {
+          "kind": "function"
+        },
+        "items_from_conversation": {
+          "kind": "function"
+        },
+        "plain_text": {
+          "kind": "function"
         }
       }
     },
@@ -497,6 +711,45 @@
             "after_run",
             "before_run"
           ]
+        }
+      }
+    },
+    "agentic_context_heroku": {
+      "source": "adapters/heroku/src/agentic_context_heroku/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "HerokuAdapter": {
+          "kind": "class",
+          "methods": [
+            "chat",
+            "client",
+            "close",
+            "push_completions",
+            "run",
+            "snapshot"
+          ]
+        },
+        "HerokuTurn": {
+          "kind": "class",
+          "methods": [
+            "messages"
+          ]
+        },
+        "RECALL_FUNCTION": {
+          "kind": "constant"
+        },
+        "items_from_completions": {
+          "kind": "function"
+        },
+        "new_user_messages": {
+          "kind": "function"
         }
       }
     },
@@ -628,6 +881,63 @@
             "snapshot",
             "start_session"
           ]
+        }
+      }
+    },
+    "agentic_context_pydantic_ai": {
+      "source": "adapters/pydantic_ai/src/agentic_context_pydantic_ai/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "PydanticAIAdapter": {
+          "kind": "class",
+          "methods": [
+            "capability",
+            "instructions",
+            "push",
+            "recall_tool",
+            "run",
+            "snapshot",
+            "toolset"
+          ]
+        },
+        "items_from_messages": {
+          "kind": "function"
+        }
+      }
+    },
+    "agentic_context_semantic_kernel": {
+      "source": "adapters/semantic_kernel/src/agentic_context_semantic_kernel/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "PLUGIN_NAME": {
+          "kind": "constant"
+        },
+        "SemanticKernelAdapter": {
+          "kind": "class",
+          "methods": [
+            "plugin",
+            "push_chat_history",
+            "run",
+            "snapshot",
+            "wrap_agent"
+          ]
+        },
+        "items_from_messages": {
+          "kind": "function"
         }
       }
     }

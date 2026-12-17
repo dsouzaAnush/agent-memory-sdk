@@ -4,6 +4,13 @@
   "description": "Community TypeScript SDK for Agent Memory (agent-context-sdk): the Context Service client plus adapters for LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, Fin and more.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE.txt",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dsouzaAnush/agent-memory-sdk.git",
+    "directory": "typescript"
+  },
+  "homepage": "https://github.com/dsouzaAnush/agent-memory-sdk/tree/main/typescript#readme",
+  "bugs": "https://github.com/dsouzaAnush/agent-memory-sdk/issues",
   "keywords": [
     "agent-memory",
     "agent-context-sdk",

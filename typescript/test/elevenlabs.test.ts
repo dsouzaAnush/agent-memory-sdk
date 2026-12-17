@@ -2,8 +2,8 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
-// Mirrors adapters/elevenlabs/tests/test_adapter.py; both assert the shared
-// test/fixtures/frameworks/elevenlabs_transcript.json.
+// Asserts test/fixtures/frameworks/elevenlabs_transcript.json (TypeScript
+// only: there is no Python ElevenLabs adapter).
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -52,7 +52,7 @@ async function setup(opts: Partial<ElevenLabsAdapterOptions> = {}) {
 describe('recordsFromConversation', () => {
   const args = { agentId: FIXTURE.args.agent_id, ownerId: FIXTURE.args.owner_id };
 
-  it('matches the Python mapper (conformance fixture)', () => {
+  it('matches the fixture', () => {
     const records = recordsFromConversation(DATA, args);
     expect(toEntries(records, args.ownerId)).toEqual(FIXTURE.entries);
     expect(records[0]!.metadata).toEqual({ elevenlabs_agent_id: DATA.agent_id });
