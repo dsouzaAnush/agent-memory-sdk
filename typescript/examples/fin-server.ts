@@ -15,6 +15,9 @@
  *   INTERCOM_CLIENT_SECRET   the Intercom app's client secret (signs webhooks)
  *   INTERCOM_TOKEN           optional; an access token with "Read conversations", so each
  *                            webhook reads the whole conversation instead of the webhook's copy
+ *
+ * Posted parts are remembered in process. In production pass `store` (a
+ * `SavedParts` backed by your database) so a restart doesn't post them again.
  *   PORT                     default 3000
  *
  * Customers are matched by their Intercom `external_id` (set it to the
@@ -23,7 +26,7 @@
  * In Intercom:
  *   1. Fin → Data connectors → New, POST https://<host>/fin/context, header
  *      `Authorization: Bearer <FIN_CONNECTOR_TOKEN>`, body
- *      `{"conversation_id": "{{conversation.id}}", "user_id": "{{user.user_id}}", "topic": "<input Fin fills>"}`.
+ *      `{"conversation_id": "{{conversation.id}}", "user_id": "{{user.user_id}}"}`.
  *   2. Developer Hub → your app → Webhooks: https://<host>/intercom/webhook, topics
  *      conversation.user.created, conversation.user.replied, conversation.operator.replied.
  *
@@ -31,13 +34,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import {
-  FinAdapter,
-  WebhookVerificationError,
-  contactExternalId,
-  intercomClient,
-  verifyConnectorToken,
-} from '../src/fin/index.ts';
+import { FinAdapter, WebhookVerificationError, verifyConnectorToken } from '../src/fin/index.ts';
 import { ContextAuth } from '../src/index.ts';
 
 function required(name: string): string {
@@ -51,10 +48,7 @@ const connectorToken = required('FIN_CONNECTOR_TOKEN');
 const clientSecret = required('INTERCOM_CLIENT_SECRET');
 const privateKey = readFileSync(required('SF_PRIVATE_KEY_PATH'), 'utf8');
 
-const ace = new FinAdapter({
-  agentId,
-  intercom: process.env.INTERCOM_TOKEN ? intercomClient({ token: process.env.INTERCOM_TOKEN }) : undefined,
-});
+const fin = new FinAdapter({ agentId });
 
 /** One auth per customer; the SDK reuses its connection. */
 const auths = new Map<string, ContextAuth>();
@@ -92,15 +86,16 @@ const server = createServer(async (req, res) => {
       if (!verifyConnectorToken(req.headers.authorization, connectorToken)) return send(res, 401);
       const body = JSON.parse((await readBody(req)).toString('utf8') || '{}');
       const auth = authFor(body.user_id);
-      if (!auth) return send(res, 200, { status: 'not_ready', message: 'This customer is not identified.' });
-      return send(res, 200, await ace.handleConnector(body, { auth }));
+      if (!auth) return send(res, 200, { status: 'no_context' });
+      return send(res, 200, await fin.context(body.conversation_id, { auth }));
     }
     if (req.method === 'POST' && req.url === '/intercom/webhook') {
       const raw = await readBody(req);
-      const records = await ace.handleWebhook(raw, req.headers['x-hub-signature'] as string | undefined, clientSecret, {
-        auth: (conversation) => authFor(contactExternalId(conversation)),
+      const posted = await fin.handleWebhook(raw, req.headers['x-hub-signature'] as string | undefined, clientSecret, {
+        accessToken: process.env.INTERCOM_TOKEN,
+        auth: (conversation) => authFor(FinAdapter.customerId(conversation)),
       });
-      return send(res, 200, { ingested: records.length });
+      return send(res, 200, { posted });
     }
     send(res, 404);
   } catch (error) {
@@ -113,5 +108,5 @@ const server = createServer(async (req, res) => {
 server.listen(Number(process.env.PORT ?? 3000), () => console.info(`fin-server on :${process.env.PORT ?? 3000}`));
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => server.close(() => void ace.close().then(() => process.exit(0))));
+  process.on(signal, () => server.close(() => void fin.close().then(() => process.exit(0))));
 }

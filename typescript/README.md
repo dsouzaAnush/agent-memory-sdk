@@ -160,7 +160,7 @@ export default defineMemory({
 | `./codex` | OpenAI Codex SDK and `codex exec --json` | `run(thread, prompt, { auth })` |
 | `./agentforce` | Salesforce Agent API | `openSession({ auth })`, `sendMessage` |
 | `./elevenlabs` | ElevenLabs Agents | `handleWebhook(body, signature, secret, { auth })` |
-| `./fin` | Fin (Intercom) | `handleConnector(body, { auth })` for a data connector, `handleWebhook(body, signature, secret, { auth })`; starter server in [`examples/fin-server.ts`](examples/fin-server.ts) |
+| `./fin` | Fin (Intercom) | `context(conversationId, { auth })` for a data connector, `handleWebhook(body, signature, secret, { auth })`; pass `store` to remember posted parts across restarts; starter server in [`examples/fin-server.ts`](examples/fin-server.ts) |
 
 Each framework is an optional peer dependency: install only the ones you use.
 
@@ -181,12 +181,12 @@ Three checks keep this SDK from drifting:
   `spec/sdk-surface.json`; CI fails if that file is stale. `npm run parity`
   fails unless each one is ported or marked not applicable, with the reason, in
   `parity.json`. A port that exists but is behind Python is marked `pending`
-  and listed on every run: today lineage (`ingestLineage`) and the Agentforce,
-  Bedrock Agents and Fin adapters, whose TypeScript APIs predate the Python
+  and listed on every run: today lineage (`ingestLineage`) and the Agentforce
+  and Bedrock Agents adapters, whose TypeScript APIs predate the Python
   community adapters.
 - **Behavior**: `scripts/build_fixtures.py` runs the Python SDK to write
   `test/fixtures/*.json` (record → entry, tool contract, pack versions, retry
-  policy, OpenAI and Claude transcript mapping). The TypeScript tests must match
+  policy, OpenAI and Claude transcript mapping, the Fin adapter). The TypeScript tests must match
   them byte for byte.
 
 ## Development

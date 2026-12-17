@@ -354,7 +354,46 @@
     },
     "agentic_context_fin": {
       "entry": "./fin",
-      "pending": "agent-context-sdk/fin has its own API (handleConnector, handleWebhook); align with Python context/push_conversation, SavedParts store and lookup records"
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "ts": "CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "ts": "CONTEXT_PACK_TIMEOUT_MS"
+        },
+        "FinAdapter": {
+          "ts": "FinAdapter",
+          "methods": {
+            "client": {
+              "na": "TypeScript calls Intercom with fetch; pass intercomFetch"
+            }
+          }
+        },
+        "LOOKUP_TOOL": {
+          "ts": "LOOKUP_TOOL"
+        },
+        "MemorySavedParts": {
+          "ts": "MemorySavedParts",
+          "methods": {
+            "new": "unsent"
+          }
+        },
+        "SavedParts": {
+          "ts": "SavedParts",
+          "methods": {
+            "new": "unsent"
+          }
+        },
+        "conversation_parts": {
+          "ts": "conversationParts"
+        },
+        "items_from_conversation": {
+          "ts": "itemsFromConversation"
+        },
+        "plain_text": {
+          "ts": "plainText"
+        }
+      }
     }
   }
 }

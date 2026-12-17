@@ -3,28 +3,34 @@
 // For full license text, see the LICENSE.txt file
 
 /**
- * Fin (Intercom's AI agent) adapter. TypeScript only for now. The mapping is
- * pinned to test/fixtures/frameworks/fin_conversation.json.
+ * Intercom Fin adapter, ported from `agentic_context_fin` (Python). Records
+ * match the Python adapter's (test/fixtures/fin_adapter.json is generated
+ * from it).
  *
- * Intercom runs Fin, so there is no in-process loop to hook. Your service
- * exposes two endpoints and the adapter does the rest:
+ * Fin runs in Intercom, so this adapter serves the two calls Intercom makes
+ * to your backend:
  *
- *   const ace = new FinAdapter({ agentId: 'support-bot', intercom: intercomClient({ token: INTERCOM_TOKEN }) });
+ * - **Data connector**: Fin asks for the verified customer's context:
+ *   `await fin.context(conversationId, { auth })` (or with `contextPack` for a
+ *   named pack).
+ * - **Webhook**: Intercom reports a conversation change. `handleWebhook`
+ *   verifies it, reads the conversation and posts its new customer and Fin
+ *   messages (or do the steps yourself: `FinAdapter.verifySignature`,
+ *   `fetchConversation`, `pushConversation`).
  *
- *   // 1. Read: a Fin data connector POSTs {conversation_id, topic} here.
- *   //    Configure it with the header `Authorization: Bearer <CONNECTOR_TOKEN>`
- *   //    and a body that templates `{{conversation.id}}`.
+ *   const fin = new FinAdapter({ agentId: 'support-bot' });
+ *
  *   app.post('/fin/context', express.json(), async (req, res) => {
  *     if (!verifyConnectorToken(req.get('Authorization'), CONNECTOR_TOKEN)) return res.sendStatus(401);
- *     res.json(await ace.handleConnector(req.body, { auth: authFor(req.body.user_id) }));
+ *     const auth = authFor(verifiedCustomer(req.body.user_id));   // your identity lookup
+ *     res.json(await fin.context(req.body.conversation_id, { auth }));
  *   });
  *
- *   // 2. Write: the Intercom app's webhook (conversation.user.created,
- *   //    conversation.user.replied, conversation.operator.replied, ...).
  *   app.post('/intercom/webhook', express.raw({ type: '*\/*' }), async (req, res) => {
  *     try {
- *       await ace.handleWebhook(req.body, req.get('X-Hub-Signature'), CLIENT_SECRET, {
- *         auth: (conversation) => authFor(contactExternalId(conversation)),
+ *       await fin.handleWebhook(req.body, req.get('X-Hub-Signature'), CLIENT_SECRET, {
+ *         accessToken: INTERCOM_TOKEN,
+ *         auth: (conversation) => authFor(FinAdapter.customerId(conversation)),
  *       });
  *       res.sendStatus(200);
  *     } catch (e) {
@@ -32,57 +38,100 @@
  *     }
  *   });
  *
- * Every webhook re-reads the whole conversation; parts already sent are
- * skipped, so each reply reaches Agent Memory once, while the conversation is
- * still going. The Agent Memory session id is `intercom-<conversation id>`,
- * the same on both sides, so the connector reads the conversation the webhook
- * writes. Only the customer's messages and Fin's replies are kept: teammate
- * replies, internal notes and system parts (assignments, open/close) are not
- * Fin's conversation with the customer.
+ * The Intercom conversation maps to the Agent Memory conversation
+ * `intercom-<id>`. Intercom resends whole conversations, so the adapter posts
+ * only parts it has not posted before; pass `store` (see `SavedParts`) to
+ * keep that record across restarts and workers. Internal notes are never
+ * posted.
+ *
+ * The adapter holds no credentials: Agent Memory calls take the end user's
+ * `auth`; Intercom calls take `accessToken`.
  */
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AceRecord } from '../models.ts';
-import { RuntimeAdapter, type AdapterOptions, type CallOptions, type RecallResult } from '../runtime.ts';
+import { RecordTransformer } from '../openai/transformer.ts';
+import { pyJsonDumps } from '../py-json.ts';
+import {
+  RuntimeAdapter,
+  defaultContextFormatter,
+  describe,
+  type AdapterOptions,
+  type CallOptions,
+  type ContextFormatter,
+} from '../runtime.ts';
+import { CONTEXT_PACK_TIMEOUT_MS } from '../tool-specs.ts';
+
+export { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_TIMEOUT_MS } from '../tool-specs.ts';
+
+type Obj = Record<string, any>;
+type RawBody = string | Uint8Array;
+type Item = Record<string, unknown>;
+
+/** The data connector is Fin's tool call; each lookup is saved under this name. */
+export const LOOKUP_TOOL = 'fin_data_connector';
+
+const INTERCOM_API = 'https://api.intercom.io';
+const INTERCOM_VERSION = '2.14';
+const CUSTOMER_AUTHORS = new Set(['user', 'lead', 'contact']);
+const FIN_AUTHORS = new Set(['bot']);
+const TEAMMATE_AUTHORS = new Set(['admin']);
+// Part types that carry a message to or from the customer (notes are internal).
+const MESSAGE_PARTS = new Set(['comment', 'open']);
+// Webhook topics whose item is a conversation worth (re)reading.
+const CONVERSATION_TOPIC = /^conversation\./;
 
 export class WebhookVerificationError extends Error {
   override name = 'WebhookVerificationError';
 }
 
-type RawBody = string | Uint8Array;
-type Obj = Record<string, any>;
+// ── Saved parts ──
 
-const SESSION_PREFIX = 'intercom-';
-const CUSTOMER_AUTHORS = new Set(['user', 'lead', 'contact']);
-// Webhook topics whose item is a conversation worth (re)reading.
-const CONVERSATION_TOPIC = /^conversation\./;
+/**
+ * Which Intercom parts have been posted, per conversation (sync or async
+ * methods). Back it with your database to share it across workers and keep
+ * it across restarts; the default lives in the process.
+ */
+export interface SavedParts {
+  /** The ids in `partIds` not posted yet (Python: `new`). */
+  unsent(sessionId: string, partIds: string[]): string[] | PromiseLike<string[]>;
+  add(sessionId: string, partIds: string[]): void | PromiseLike<void>;
+  forget?(sessionId: string): void | PromiseLike<void>;
+}
 
-/** The Agent Memory session id for an Intercom conversation. */
-export const sessionIdFor = (conversationId: string | number): string => `${SESSION_PREFIX}${conversationId}`;
+/** In-process `SavedParts` (the default). */
+export class MemorySavedParts implements SavedParts {
+  private readonly saved = new Map<string, Set<string>>();
 
-const toBuffer = (raw: RawBody) => (typeof raw === 'string' ? Buffer.from(raw, 'utf8') : Buffer.from(raw));
+  unsent(sessionId: string, partIds: string[]): string[] {
+    const saved = this.saved.get(sessionId);
+    return saved ? partIds.filter((id) => !saved.has(id)) : [...partIds];
+  }
 
-/** Check `X-Hub-Signature: sha1=<hex>` (HMAC-SHA1 of the raw body, keyed with the Intercom app's client secret). Throws `WebhookVerificationError`. */
-export function verifySignature(rawBody: RawBody, signatureHeader: string | null | undefined, clientSecret: string): void {
-  if (!signatureHeader) throw new WebhookVerificationError('missing X-Hub-Signature header');
-  const match = /^sha1=([0-9a-f]{40})$/i.exec(signatureHeader.trim());
-  if (!match) throw new WebhookVerificationError('malformed X-Hub-Signature header');
-  const expected = createHmac('sha1', clientSecret).update(toBuffer(rawBody)).digest();
-  const given = Buffer.from(match[1]!, 'hex');
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
-    throw new WebhookVerificationError('signature mismatch');
+  add(sessionId: string, partIds: string[]): void {
+    let saved = this.saved.get(sessionId);
+    if (!saved) this.saved.set(sessionId, (saved = new Set()));
+    for (const id of partIds) saved.add(id);
+  }
+
+  forget(sessionId: string): void {
+    this.saved.delete(sessionId);
   }
 }
 
-/** Constant-time check of a data connector's `Authorization: Bearer <token>` header. */
-export function verifyConnectorToken(authorizationHeader: string | null | undefined, token: string): boolean {
-  const given = Buffer.from((authorizationHeader ?? '').replace(/^Bearer\s+/i, ''));
-  const expected = Buffer.from(token);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
+// ── Conversation → items ──
 
+// The entities Python's html.unescape decodes that Intercom bodies use: Latin-1 and typographic punctuation.
+const LATIN1 =
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para ' +
+  'middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute ' +
+  'Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute ' +
+  'THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ' +
+  'ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml';
 const ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-  mdash: '\u2014', ndash: '\u2013', hellip: '\u2026', lsquo: '\u2018', rsquo: '\u2019', ldquo: '\u201c', rdquo: '\u201d',
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+  mdash: '—', ndash: '–', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
+  bull: '•', euro: '€', trade: '™',
+  ...Object.fromEntries(LATIN1.split(' ').map((name, i) => [name, String.fromCodePoint(160 + i)])),
 };
 
 function decodeEntity(match: string, name: string): string {
@@ -93,181 +142,293 @@ function decodeEntity(match: string, name: string): string {
   return ENTITIES[name] ?? match;
 }
 
-/** Intercom bodies are HTML unless fetched with `display_as=plaintext`; this keeps the text and line breaks. */
-export function toPlainText(body: string | null | undefined): string {
+/** Intercom part body as text (it is HTML unless fetched as plaintext). */
+export function plainText(body: string | null | undefined): string {
   if (!body) return '';
   return body
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<\s*(br|\/p|\/li|\/div)\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, '')
-    .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, decodeEntity)
-    .replace(/\n{3,}/g, '\n\n')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, decodeEntity)
     .trim();
 }
 
-/** The conversation's customer: the first contact's `external_id` (your id for them), else undefined. */
-export function contactExternalId(conversation: Obj): string | undefined {
-  const contact = conversation?.contacts?.contacts?.[0];
-  return contact?.external_id || undefined;
-}
-
-type Speaker = 'customer' | 'fin';
-
-/** Who wrote a part, or undefined for parts that are not Fin's conversation with the customer. */
-function speaker(author: Obj | undefined): Speaker | undefined {
-  if (!author) return undefined;
-  if (author.from_ai_agent === true || author.is_ai_answer === true) return 'fin';
-  if (author.type === 'bot') return 'fin';
-  if (CUSTOMER_AUTHORS.has(author.type)) return 'customer';
-  return undefined; // admin (teammate), team
-}
-
-/**
- * Pure mapping from an Intercom conversation object (webhook `data.item` or
- * `GET /conversations/{id}`). `agentId` is the Agent Memory agent id. The
- * customer's participant is `ownerId` (`default` without one, so customer
- * text is never attributed to the agent). A turn starts at each customer
- * message that follows a Fin reply and shares one interaction id. Event ids
- * are Intercom's own part ids, so re-reads map to the same records.
- */
-export function recordsFromConversation(conversation: Obj, { agentId, ownerId }: { agentId: string; ownerId?: string }): AceRecord[] {
-  const cid = String(conversation.id);
-  const sessionId = sessionIdFor(cid);
-  const customer = ownerId || 'default';
-  const metadata = { intercom_conversation_id: cid };
-
-  const messages: Array<{ id: string; who: Speaker; text: string; at: number }> = [];
-  const source = conversation.source;
-  const sourceWho = speaker(source?.author);
-  if (source && sourceWho && !source.redacted) {
-    messages.push({ id: `source-${source.id ?? cid}`, who: sourceWho, text: toPlainText(source.body), at: conversation.created_at });
-  }
-  for (const part of conversation.conversation_parts?.conversation_parts ?? []) {
-    const who = speaker(part.author);
-    if (part.part_type !== 'comment' || !who || part.redacted) continue;
-    messages.push({ id: String(part.id), who, text: toPlainText(part.body), at: part.created_at });
-  }
-
-  const records: AceRecord[] = [];
-  let turn = 0;
-  let prev: Speaker | undefined;
-  for (const m of messages) {
-    if (!m.text) continue;
-    if (m.who === 'customer' && prev === 'fin') turn++;
-    prev = m.who;
-    records.push({
-      event_id: `${SESSION_PREFIX}${m.id}`,
-      session_id: sessionId,
-      agent_id: agentId,
-      event_type: m.who === 'customer' ? 'user_message' : 'agent_response',
-      participant_id: m.who === 'customer' ? customer : agentId,
-      content: m.text,
-      interaction_id: `${sessionId}-turn-${turn}`,
-      timestamp: new Date(m.at * 1000),
-      metadata,
-    });
-  }
-  return records;
-}
-
-/** The slice of an Intercom client this adapter uses. */
-export interface IntercomConversations {
-  getConversation(conversationId: string): PromiseLike<Obj>;
-}
-
-/**
- * A minimal Intercom REST client: `GET /conversations/{id}?display_as=plaintext`.
- * `token` is an Intercom access token with "Read conversations".
- */
-export function intercomClient({
-  token,
-  baseUrl = 'https://api.intercom.io',
-  version = '2.11',
-  fetch: fetchImpl = fetch,
-}: { token: string; baseUrl?: string; version?: string; fetch?: typeof fetch }): IntercomConversations {
-  return {
-    async getConversation(conversationId) {
-      const url = `${baseUrl.replace(/\/+$/, '')}/conversations/${encodeURIComponent(conversationId)}?display_as=plaintext`;
-      const res = await fetchImpl(url, {
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Intercom-Version': version },
-      });
-      if (!res.ok) throw new Error(`Intercom GET /conversations/${conversationId} → ${res.status}`);
-      return (await res.json()) as Obj;
+/** The opening message, then every conversation part, in order. */
+export function conversationParts(conversation: Obj): Obj[] {
+  const source = conversation.source ?? {};
+  return [
+    {
+      id: `source-${conversation.id}`,
+      part_type: 'comment',
+      author: source.author ?? {},
+      body: source.body,
+      created_at: conversation.created_at,
     },
-  };
+    ...(conversation.conversation_parts?.conversation_parts ?? []),
+  ];
 }
+
+/** Epoch seconds as microseconds, or undefined. */
+const micros = (value: unknown): number | undefined =>
+  typeof value === 'number' && value > 0 ? Math.round(value * 1_000_000) : undefined;
+
+/** Python `datetime.isoformat()` in UTC: `+00:00`, and six fraction digits unless they are all zero. */
+function isoMicros(us: number): string {
+  const ms = Math.floor(us / 1000);
+  const fraction = (ms % 1000) * 1000 + (us - ms * 1000);
+  const base = new Date(ms).toISOString().slice(0, 19);
+  return `${base}${fraction ? `.${String(fraction).padStart(6, '0')}` : ''}+00:00`;
+}
+
+/**
+ * Responses items for a conversation's customer and Fin messages (and
+ * teammates' replies when `includeTeammates`). Item ids are Intercom part
+ * ids; internal notes, events and empty parts are skipped.
+ */
+export function itemsFromConversation(conversation: Obj, { includeTeammates = true }: { includeTeammates?: boolean } = {}): Item[] {
+  const items: Item[] = [];
+  const parts = conversationParts(conversation);
+  // A part without created_at takes the time of the part before it; the
+  // first such part starts at the conversation's earliest known time (or now).
+  const known = parts.map((part) => micros(part.created_at)).filter((us): us is number => us !== undefined);
+  let last = (known.length ? Math.min(...known) : Date.now() * 1000) - 1;
+  for (const part of parts) {
+    if (!MESSAGE_PARTS.has(part.part_type)) continue;
+    const text = plainText(part.body);
+    const author = part.author?.type;
+    const customer = CUSTOMER_AUTHORS.has(author);
+    if (!text || !(customer || FIN_AUTHORS.has(author) || (includeTeammates && TEAMMATE_AUTHORS.has(author)))) continue;
+    const when = Math.max(micros(part.created_at) ?? last, last + 1); // keep posted order
+    last = when;
+    items.push({ type: 'message', role: customer ? 'user' : 'assistant', content: text, id: String(part.id), timestamp: isoMicros(when) });
+  }
+  return items;
+}
+
+// ── Verification ──
+
+const toBuffer = (raw: RawBody) => (typeof raw === 'string' ? Buffer.from(raw, 'utf8') : Buffer.from(raw));
+
+/** Constant-time check of a data connector's `Authorization: Bearer <token>` header. */
+export function verifyConnectorToken(authorizationHeader: string | null | undefined, token: string): boolean {
+  const given = Buffer.from((authorizationHeader ?? '').replace(/^Bearer\s+/i, ''));
+  const expected = Buffer.from(token);
+  return expected.length > 0 && given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+// ── Adapter ──
+
+export interface FinAdapterOptions extends AdapterOptions {
+  /** Which parts are already posted (default: in process). */
+  store?: SavedParts;
+  /** Also post human teammates' replies (default true). */
+  includeTeammates?: boolean;
+  /** Agent Memory conversation id prefix (default `intercom-`). */
+  sessionPrefix?: string;
+  /** Intercom's API base URL. */
+  intercomApi?: string;
+  /** `fetch` for Intercom calls (default: global `fetch`; `fetch` is for Agent Memory). */
+  intercomFetch?: typeof fetch;
+  /** Save each data connector lookup to the conversation as Fin's tool call and its result (default true). */
+  recordLookups?: boolean;
+  /** Formats `context()`'s memory text (default: the SDK's context block). */
+  contextFormatter?: ContextFormatter;
+}
+
+export interface ContextOptions extends CallOptions {
+  /** Answer with this named context pack instead of the memory text. */
+  contextPack?: string;
+  /** The pack's params. Bind them from the verified Intercom user, never from Fin's input. */
+  params?: Record<string, unknown>;
+  formatter?: ContextFormatter;
+}
+
+/** The data connector's response. */
+export type ConnectorAnswer = { status: 'ok'; context: unknown } | { status: 'no_context' };
 
 /**
  * Per-call auth, or a function from the conversation to it (e.g. by
- * `contactExternalId`). A function that returns undefined skips the
+ * `FinAdapter.customerId`). A function that returns undefined skips the
  * conversation (an anonymous visitor).
  */
-export type WebhookCall = Omit<CallOptions, 'auth'> & { auth?: CallOptions['auth'] | ((conversation: Obj) => CallOptions['auth']) };
+export type WebhookCall = Omit<CallOptions, 'auth'> & {
+  auth?: CallOptions['auth'] | ((conversation: Obj) => CallOptions['auth']);
+  /** Intercom access token with "Read conversations": read the whole conversation instead of the webhook's copy (Intercom may trim long ones). */
+  accessToken?: string;
+};
 
-export interface FinAdapterOptions extends AdapterOptions {
-  /** Reads the full conversation on each webhook. Without it, the webhook's own copy is used (Intercom may trim long ones). */
-  intercom?: IntercomConversations;
-}
-
-export interface ConnectorRequest {
-  /** `{{conversation.id}}` in the data connector body. */
-  conversation_id?: string | number;
-  /** What Fin is looking for, if the connector passes it. */
-  topic?: string;
-}
-
+/** Intercom Fin adapter: one instance per Fin agent, serving N customers. */
 export class FinAdapter extends RuntimeAdapter {
-  private readonly intercom?: IntercomConversations;
+  readonly store: SavedParts;
+  readonly includeTeammates: boolean;
+  readonly sessionPrefix: string;
+  readonly intercomApi: string;
+  readonly recordLookups: boolean;
+  private readonly intercomFetch?: typeof fetch;
+  private readonly formatter: ContextFormatter;
 
-  constructor({ intercom, ...opts }: FinAdapterOptions) {
+  constructor({
+    store,
+    includeTeammates = true,
+    sessionPrefix = 'intercom-',
+    intercomApi = INTERCOM_API,
+    intercomFetch,
+    recordLookups = true,
+    contextFormatter = defaultContextFormatter,
+    ...opts
+  }: FinAdapterOptions) {
     super('FinAdapter', 'Fin', opts);
-    this.intercom = intercom;
+    this.store = store ?? new MemorySavedParts();
+    this.includeTeammates = includeTeammates;
+    this.sessionPrefix = sessionPrefix;
+    this.intercomApi = intercomApi.replace(/\/+$/, '');
+    this.intercomFetch = intercomFetch;
+    this.recordLookups = recordLookups;
+    this.formatter = contextFormatter;
   }
 
-  /** Map a conversation object; `ownerId` is the customer's participant id. */
-  recordsFromConversation(conversation: Obj, { ownerId }: { ownerId?: string } = {}): AceRecord[] {
-    return recordsFromConversation(conversation, { agentId: this.agentId, ownerId });
+  sessionIdFor(conversationId: string | number | null | undefined): string {
+    if (conversationId == null || conversationId === '') throw new Error('FinAdapter needs the Intercom conversation id');
+    return `${this.sessionPrefix}${conversationId}`;
   }
 
-  // ── Read: the data connector ──
+  // ── Data connector ──
 
   /**
-   * Answer a Fin data connector call with what Agent Memory knows about the
-   * customer, for `call`'s end user. Never throws on a miss: a conversation
-   * not yet written answers `{ status: "not_ready" }` or an empty context.
+   * The data connector's response for this customer's conversation:
+   * `{ status: "ok", context }` (formatted memory text, or the named pack's
+   * payload), or `{ status: "no_context" }`.
+   *
+   * Bind `auth` and pack `params` from the verified Intercom user, never
+   * from Fin's input.
    */
-  async handleConnector(body: ConnectorRequest, call: CallOptions): Promise<RecallResult> {
-    const sessionId = body?.conversation_id != null && body.conversation_id !== '' ? sessionIdFor(body.conversation_id) : undefined;
-    return this.runtime.recall(sessionId, call, body?.topic ?? '');
+  async context(conversationId: string | number, { contextPack, params, formatter, ...call }: ContextOptions): Promise<ConnectorAnswer> {
+    const sessionId = this.sessionIdFor(conversationId);
+    await this.runtime.startSession(sessionId, call);
+    let answer: ConnectorAnswer;
+    if (contextPack) {
+      const { owner, conn } = await this.runtime.resolve(sessionId, call, false);
+      const pack = await conn.client.getContextPack(
+        {
+          conversation_id: sessionId,
+          owner_id: owner,
+          owner_type: conn.ownerType,
+          agent_id: this.agentId,
+          context_pack: contextPack,
+          params: params ?? {},
+          context_pack_version: null,
+        },
+        CONTEXT_PACK_TIMEOUT_MS,
+      );
+      answer = { status: 'ok', context: pack };
+    } else {
+      const payload = await this.runtime.getContext(sessionId, call);
+      const text = payload ? (formatter ?? this.formatter)(payload) : '';
+      answer = text ? { status: 'ok', context: text } : { status: 'no_context' };
+    }
+    if (this.recordLookups) {
+      const lookup = contextPack ? { context_pack: contextPack, params: params ?? {} } : {};
+      await this.pushLookup(sessionId, lookup, answer, call);
+    }
+    return answer;
   }
 
-  // ── Write: the Intercom webhook ──
+  /**
+   * Save one data connector lookup as Fin's tool call and its result.
+   * Best-effort: a failed save is logged and the lookup still answers.
+   */
+  async pushLookup(sessionId: string, lookup: Record<string, unknown>, answer: unknown, call: CallOptions): Promise<void> {
+    const callId = `lookup-${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const now = Date.now() * 1000;
+    const items: Item[] = [
+      { type: 'function_call', id: callId, call_id: callId, name: LOOKUP_TOOL, arguments: pyJsonDumps(lookup), timestamp: isoMicros(now) },
+      { type: 'function_call_output', id: `${callId}-out`, call_id: callId, output: pyJsonDumps(answer), timestamp: isoMicros(now + 1) },
+    ];
+    try {
+      await this.pushItems(sessionId, items, callId, call);
+    } catch (error) {
+      // Recording must not break Fin's answer.
+      this.runtime.log.warn(`[FinAdapter] could not save the data connector lookup for ${sessionId}: ${describe(error)}`);
+    }
+  }
+
+  // ── Webhook ──
+
+  /** Check Intercom's `X-Hub-Signature` (`sha1=<hex>`, HMAC-SHA1 of the raw body keyed with the app's client secret). */
+  static verifySignature(rawBody: RawBody, signature: string | null | undefined, clientSecret: string): boolean {
+    if (!signature || !clientSecret) return false;
+    const match = /^sha1=([0-9a-f]{40})$/i.exec(signature.trim());
+    if (!match) return false;
+    const expected = createHmac('sha1', clientSecret).update(toBuffer(rawBody)).digest();
+    return timingSafeEqual(Buffer.from(match[1]!, 'hex'), expected);
+  }
+
+  /** The conversation's one contact's `external_id` (your verified user id), or undefined when there isn't exactly one. */
+  static customerId(conversation: Obj): string | undefined {
+    const contacts = conversation?.contacts?.contacts ?? [];
+    return contacts.length === 1 ? contacts[0]?.external_id || undefined : undefined;
+  }
+
+  /** `GET /conversations/{id}` as plain text. */
+  async fetchConversation(conversationId: string | number, { accessToken }: { accessToken: string }): Promise<Obj> {
+    if (!accessToken) throw new Error('FinAdapter.fetchConversation needs accessToken');
+    const url = `${this.intercomApi}/conversations/${encodeURIComponent(String(conversationId))}?display_as=plaintext`;
+    const res = await (this.intercomFetch ?? fetch)(url, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json', 'Intercom-Version': INTERCOM_VERSION },
+    });
+    if (!res.ok) throw new Error(`Intercom conversation fetch failed with HTTP ${res.status}`);
+    return (await res.json()) as Obj;
+  }
 
   /**
-   * Verify an Intercom webhook, read the conversation, and ingest the parts
-   * not sent yet (non-blocking delivery). Non-conversation topics yield `[]`.
-   * Throws `WebhookVerificationError` on a bad signature — answer 401.
+   * Verify an Intercom webhook, read the conversation, and post its parts
+   * not posted before; returns how many. Non-conversation topics, and
+   * conversations `auth` cannot attribute, post nothing. Throws
+   * `WebhookVerificationError` on a bad signature: answer 401.
    */
-  async handleWebhook(rawBody: RawBody, signatureHeader: string | null | undefined, clientSecret: string, call: WebhookCall): Promise<AceRecord[]> {
-    verifySignature(rawBody, signatureHeader, clientSecret);
+  async handleWebhook(rawBody: RawBody, signature: string | null | undefined, clientSecret: string, { auth, accessToken, ...call }: WebhookCall): Promise<number> {
+    if (!FinAdapter.verifySignature(rawBody, signature, clientSecret)) throw new WebhookVerificationError('bad X-Hub-Signature');
     const payload = JSON.parse(toBuffer(rawBody).toString('utf8'));
     const item = payload?.data?.item;
-    if (!CONVERSATION_TOPIC.test(payload?.topic ?? '') || item?.type !== 'conversation' || item.id == null) return [];
-    const conversation = this.intercom ? await this.intercom.getConversation(String(item.id)) : item;
-    if (typeof call.auth !== 'function') return this.ingestConversation(conversation, call as CallOptions);
-    const auth = call.auth(conversation);
-    if (!auth) {
-      // An anonymous visitor: nobody to attribute the conversation to.
+    if (!CONVERSATION_TOPIC.test(payload?.topic ?? '') || item?.type !== 'conversation' || item.id == null) return 0;
+    const conversation = accessToken ? await this.fetchConversation(item.id, { accessToken }) : item;
+    const user = typeof auth === 'function' ? auth(conversation) : auth;
+    if (!user) {
       this.runtime.log.info(`[FinAdapter] conversation ${conversation.id}: no customer to attribute it to; skipped`);
-      return [];
+      return 0;
     }
-    return this.ingestConversation(conversation, { ...call, auth });
+    return this.pushConversation(conversation, { ...call, auth: user });
   }
 
-  /** Map and ingest a conversation object you already hold (backfill, replay). Parts already sent are skipped. */
-  async ingestConversation(conversation: Obj, call: CallOptions): Promise<AceRecord[]> {
-    const sessionId = sessionIdFor(conversation.id);
-    const { owner } = await this.runtime.resolve(sessionId, call);
-    return this.runtime.ingest(sessionId, this.recordsFromConversation(conversation, { ownerId: owner }), call);
+  // ── Ingestion ──
+
+  /** Records for a whole conversation. Pure (ignores `store`). */
+  snapshot(conversation: Obj, { ownerId }: { ownerId?: string } = {}): AceRecord[] {
+    const sessionId = this.sessionIdFor(conversation.id);
+    const items = itemsFromConversation(conversation, { includeTeammates: this.includeTeammates });
+    return new RecordTransformer(this.agentId).transform(items, sessionId, { ownerId, interactionId: sessionId });
+  }
+
+  /** Post the conversation's messages not posted before; returns how many. Safe to call on every webhook for the conversation. */
+  async pushConversation(conversation: Obj, call: CallOptions): Promise<number> {
+    const sessionId = this.sessionIdFor(conversation.id);
+    await this.runtime.resolve(sessionId, call); // fail fast on a missing or released auth
+    const items = itemsFromConversation(conversation, { includeTeammates: this.includeTeammates });
+    const unsent = new Set(await this.store.unsent(sessionId, items.map((i) => i.id as string)));
+    const fresh = items.filter((i) => unsent.has(i.id as string));
+    if (!fresh.length) return 0;
+    await this.pushItems(sessionId, fresh, fresh.at(-1)!.id as string, call);
+    await this.store.add(sessionId, fresh.map((i) => i.id as string));
+    return fresh.length;
+  }
+
+  private async pushItems(sessionId: string, items: Item[], interactionId: string, call: CallOptions): Promise<void> {
+    const resolved = await this.runtime.resolve(sessionId, call);
+    const records = new RecordTransformer(this.agentId).transform(items, sessionId, { ownerId: resolved.owner, interactionId });
+    this.runtime.deliver(sessionId, records, resolved);
+  }
+
+  override async endSession(sessionId: string): Promise<void> {
+    await this.store.forget?.(sessionId);
+    await super.endSession(sessionId);
   }
 }

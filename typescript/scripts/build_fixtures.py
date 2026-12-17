@@ -506,6 +506,83 @@ def langgraph_context() -> dict[str, Any]:
     }
 
 
+# ── Fin (Intercom) adapter ───────────────────────────────────────────────────
+
+FIN_EDGE_CONVERSATION: dict[str, Any] = {
+    "id": "777",
+    "created_at": 1795003200,
+    "source": {"author": {"type": "lead"}, "body": "<p>Caf&eacute; order&nbsp;#12 &ndash; late?</p>"},
+    "contacts": {"contacts": [{"external_id": "lead-1"}, {"external_id": "lead-2"}]},
+    "conversation_parts": {"conversation_parts": [
+        {"id": "a1", "part_type": "open", "author": {"type": "bot"}, "body": "Looking into it.", "created_at": 1795003200},
+        {"id": "a2", "part_type": "comment", "author": {"type": "user"}, "body": "<p>Thanks</p>"},
+        {"id": "a3", "part_type": "note", "author": {"type": "admin"}, "body": "internal", "created_at": 1795003260},
+        {"id": "a4", "part_type": "comment", "author": {"type": "admin"}, "body": "Jordan here<br/>Refunded.", "created_at": 1795003260},
+        {"id": "a5", "part_type": "comment", "author": {"type": "contact"}, "body": "<p> </p>", "created_at": 1795003270},
+        {"id": "a6", "part_type": "assignment", "author": {"type": "bot"}, "body": "Assigned", "created_at": 1795003280},
+        {"id": "a7", "part_type": "comment", "author": {"type": "team"}, "body": "team", "created_at": 1795003290},
+        {"id": "a8", "part_type": "comment", "author": {"type": "bot"}, "body": "Anything else?", "created_at": 1795003250},
+    ]},
+}
+
+FIN_BODIES = [
+    "<p>a</p><p>b</p>",
+    "line<br>break<br/>again< br />x",
+    "<ul><li>one</li><li>two</li></ul>",
+    "caf&eacute; &#233; &#xe9; &amp;lt; &copy; &frac12;",
+    "<b>bold</b> &mdash; &hellip; &lsquo;q&rsquo; &ldquo;q&rdquo; &bull; &euro; &trade;",
+    "  <div>padded</div>  ",
+    "unknown &zzz; stays",
+    "",
+]
+
+
+def fin_adapter() -> dict[str, Any]:
+    from agentic_context_fin import FinAdapter, items_from_conversation, plain_text
+
+    agent_id, owner_id = "Pronto_Support_Fin", "0PKao000000ExampleSam"
+    framework = json.loads((FIXTURES / "frameworks" / "fin_conversation.json").read_text())
+    conversation = framework["payload"]["data"]["item"]
+    cases = []
+    for name, conv, teammates in [
+        ("fixture conversation", conversation, True),
+        ("fixture conversation without teammates", conversation, False),
+        ("edge cases", FIN_EDGE_CONVERSATION, True),
+    ]:
+        adapter = FinAdapter(agent_id, include_teammates=teammates)
+        cases.append({
+            "name": name,
+            "conversation": None if conv is conversation else conv,
+            "include_teammates": teammates,
+            "items": items_from_conversation(conv, include_teammates=teammates),
+            "records": [_record_json(r) for r in adapter.snapshot(conv, owner_id=owner_id)],
+        })
+    lookups = [
+        ({}, {"status": "no_context"}),
+        ({"context_pack": "orders", "params": {"region": "EU"}},
+         {"status": "ok", "context": {"orders": [{"id": 12, "note": "Café, ½ price"}]}}),
+    ]
+    return {
+        "description": (
+            "agentic_context_fin: FinAdapter.snapshot and items_from_conversation for the "
+            "conversation in frameworks/fin_conversation.json (conversation: null) and an edge case; "
+            "plain_text, customer_id, and the lookup tool call's argument and output text."
+        ),
+        "agent_id": agent_id,
+        "owner_id": owner_id,
+        "cases": cases,
+        "plain_text": [{"body": b, "text": plain_text(b)} for b in FIN_BODIES],
+        "customer_id": [
+            {"conversation": c, "customer_id": FinAdapter.customer_id(c)}
+            for c in [conversation, FIN_EDGE_CONVERSATION, {"contacts": {"contacts": [{"id": "x"}]}}, {}]
+        ],
+        "lookups": [
+            {"lookup": lk, "answer": ans, "arguments": json.dumps(lk), "output": json.dumps(ans, default=str)}
+            for lk, ans in lookups
+        ],
+    }
+
+
 BUILDERS = {
     "record_to_entry.json": record_to_entry,
     "retry_policy.json": retry_policy,
@@ -514,6 +591,7 @@ BUILDERS = {
     "langgraph_context.json": langgraph_context,
     "openai_transformer.json": openai_transformer,
     "claude_transformer.json": claude_transformer,
+    "fin_adapter.json": fin_adapter,
 }
 
 

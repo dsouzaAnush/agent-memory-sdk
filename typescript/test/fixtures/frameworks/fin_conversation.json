@@ -136,47 +136,5 @@
         }
       }
     }
-  },
-  "args": {
-    "agent_id": "Pronto_Support_Fin",
-    "owner_id": "0PKao000000ExampleSam"
-  },
-  "entries": [
-    {
-      "participantId": "0PKao000000ExampleSam",
-      "type": "user_message",
-      "role": "owner",
-      "timestamp": "2026-11-18T12:00:00.000Z",
-      "category": "Message",
-      "interactionId": "intercom-215467889012345-turn-0",
-      "content": "Where is my order AIX-PRONTO-1842?"
-    },
-    {
-      "participantId": "Pronto_Support_Fin",
-      "type": "agent_response",
-      "role": "participant",
-      "timestamp": "2026-11-18T12:00:10.000Z",
-      "category": "Message",
-      "interactionId": "intercom-215467889012345-turn-0",
-      "content": "Your order AIX-PRONTO-1842 is being prepared.\nIt should arrive between 6:40 and 6:55 pm."
-    },
-    {
-      "participantId": "0PKao000000ExampleSam",
-      "type": "user_message",
-      "role": "owner",
-      "timestamp": "2026-11-18T12:00:40.000Z",
-      "category": "Message",
-      "interactionId": "intercom-215467889012345-turn-1",
-      "content": "Thanks! Can you text me updates instead of email?"
-    },
-    {
-      "participantId": "Pronto_Support_Fin",
-      "type": "agent_response",
-      "role": "participant",
-      "timestamp": "2026-11-18T12:00:50.000Z",
-      "category": "Message",
-      "interactionId": "intercom-215467889012345-turn-1",
-      "content": "Done — I'll text you delivery updates for this order & future ones."
-    }
-  ]
+  }
 }

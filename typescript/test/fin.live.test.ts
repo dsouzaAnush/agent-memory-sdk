@@ -11,7 +11,7 @@
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { FinAdapter, sessionIdFor } from '../src/fin/index.ts';
+import { FinAdapter } from '../src/fin/index.ts';
 import { ContextClient } from '../src/index.ts';
 import { env, liveAuth, liveEnabled } from './live-env.ts';
 
@@ -35,7 +35,7 @@ it.skipIf(!liveEnabled())('Intercom webhooks land in Agent Memory once each, and
     }
     return res;
   };
-  const ace = new FinAdapter({ agentId, fetch: recordingFetch });
+  const fin = new FinAdapter({ agentId, fetch: recordingFetch });
 
   // A fresh conversation: same parts, new conversation id.
   const payload = JSON.parse(JSON.stringify(FIXTURE.payload));
@@ -47,33 +47,33 @@ it.skipIf(!liveEnabled())('Intercom webhooks land in Agent Memory once each, and
   // Customer asks, Fin answers: first webhook. Then the rest of the conversation.
   const raw1 = JSON.stringify(firstReply);
   const raw2 = JSON.stringify(payload);
-  const sent1 = await ace.handleWebhook(raw1, sign(raw1), SECRET, { auth });
-  const sent2 = await ace.handleWebhook(raw2, sign(raw2), SECRET, { auth });
-  const sent3 = await ace.handleWebhook(raw2, sign(raw2), SECRET, { auth }); // Intercom retry
-  expect([sent1.length, sent2.length, sent3.length]).toEqual([2, 2, 0]);
+  const sent1 = await fin.handleWebhook(raw1, sign(raw1), SECRET, { auth });
+  const sent2 = await fin.handleWebhook(raw2, sign(raw2), SECRET, { auth });
+  const sent3 = await fin.handleWebhook(raw2, sign(raw2), SECRET, { auth }); // Intercom retry
+  expect([sent1, sent2, sent3]).toEqual([2, 3, 0]);
 
-  // What Fin's data connector gets for this conversation.
-  const recall = await ace.handleConnector({ conversation_id: conversationId, topic: 'delivery updates' }, { auth });
-  await ace.close();
+  // What Fin's data connector gets for this conversation (saved as Fin's tool call).
+  const answer = await fin.context(conversationId, { auth });
+  await fin.close();
 
   const posts = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/entries'));
   expect(posts.map((p) => p.status).every((s) => s >= 200 && s < 300)).toBe(true);
-  expect(posts).toHaveLength(2);
+  expect(posts).toHaveLength(3); // two webhooks, one lookup
   expect(calls.some((c) => c.path.endsWith('/close'))).toBe(false);
   const read = calls.find((c) => c.method === 'GET' && c.path.endsWith('/context'));
   expect(read?.status).toBe(200);
-  expect(recall).not.toHaveProperty('status', 'not_ready');
+  expect(['ok', 'no_context']).toContain(answer.status);
 
   // Read the conversation back.
   const client = new ContextClient({ auth });
-  const expected = (FIXTURE.entries as Array<{ content: string }>).map((e) => JSON.stringify(e.content).slice(1, -1));
+  const expected = (fin.snapshot(payload.data.item) as Array<{ content?: string | null }>).map((r) => JSON.stringify(r.content).slice(1, -1));
   let text = '';
   for (let i = 0; i < 15; i++) {
-    text = JSON.stringify(await client.getConversation(sessionIdFor(conversationId), { ownerId, agentId }));
+    text = JSON.stringify(await client.getConversation(fin.sessionIdFor(conversationId), { ownerId, agentId }));
     if (expected.every((s) => text.includes(s))) break;
     await new Promise((r) => setTimeout(r, 1000));
   }
   expect(expected.filter((s) => !text.includes(s))).toEqual([]);
   expect(text).not.toContain('Internal: VIP');
-  console.info(`[fin.live] session ${sessionIdFor(conversationId)}; connector returned ${JSON.stringify(recall).slice(0, 300)}`);
+  console.info(`[fin.live] session ${fin.sessionIdFor(conversationId)}; connector returned ${JSON.stringify(answer).slice(0, 300)}`);
 });
