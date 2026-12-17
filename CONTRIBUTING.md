@@ -1,3 +1,22 @@
+# Contributing to agent-memory-sdk (community edition)
+
+This repository is a community fork of
+[salesforce-misc/agent-context-sdk](https://github.com/salesforce-misc/agent-context-sdk).
+It welcomes pull requests that add or improve **framework adapters** (Python in
+`adapters/`, TypeScript in `typescript/src/`) and the **TypeScript SDK**.
+
+- Keep the core (`src/agentic_context/`) identical to upstream. Core fixes
+  belong upstream; this fork takes them when it syncs a release.
+- A new adapter comes with its tests, a guide in `docs/adapters/`, a row in the
+  README table and a CHANGELOG entry.
+- Run the checks before you open a pull request: `pytest` and the adapter's
+  suite for Python; `npm run typecheck && npm test && npm run parity` in
+  `typescript/`.
+
+Upstream's own governance follows, unchanged.
+
+---
+
 # Contributing Guide For agent-context-sdk
 
 This page lists the operational governance model of this project, as well as

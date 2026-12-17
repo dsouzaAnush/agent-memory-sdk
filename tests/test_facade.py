@@ -4,7 +4,7 @@
 
 """Tests for the unified adapter façade on the top-level ``agentic_context``.
 
-The four framework adapters (Claude / ADK / LangGraph / Foundry) live in their own
+The framework adapters (Claude / ADK / LangGraph / Foundry / OpenAI / ...) live in their own
 import packages but are re-exported from ``agentic_context`` via a PEP 562
 ``__getattr__``. These tests pin the façade contract WITHOUT requiring any
 framework SDK to be installed:
@@ -33,6 +33,8 @@ def test_dir_lists_every_adapter() -> None:
     listed = dir(agentic_context)
     for name in (
         "ClaudeAdapter", "GoogleAdkAdapter", "LangGraphAdapter", "FoundryAdapter", "OpenAIAdapter",
+        "PydanticAIAdapter", "SemanticKernelAdapter", "BedrockAgentsAdapter",
+        "AgentforceAdapter", "HerokuAdapter", "FinAdapter",
     ):
         assert name in listed
 
@@ -83,7 +85,10 @@ def test_langgraph_missing_sdk_raises_friendly_importerror(
     [
         ("ClaudeAdapter", "claude_agent_sdk"),
         ("GoogleAdkAdapter", "google.adk"),
-        ("FoundryAdapter", "agent_framework")
+        ("FoundryAdapter", "agent_framework"),
+        ("PydanticAIAdapter", "pydantic_ai"),
+        ("SemanticKernelAdapter", "semantic_kernel"),
+        ("BedrockAgentsAdapter", "boto3"),
     ],
 )
 def test_lazy_sdk_adapters_import_without_sdk(

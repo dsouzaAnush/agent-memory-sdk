@@ -1,4 +1,16 @@
-# agent-context-sdk
+# agent-memory-sdk
+
+> **Community edition** of [salesforce-misc/agent-context-sdk](https://github.com/salesforce-misc/agent-context-sdk),
+> the Agent Memory SDK. It tracks every upstream release and adds what upstream
+> doesn't have yet: **more framework adapters** and a **TypeScript SDK**
+> ([`typescript/`](typescript/)). Not an official Salesforce release and not
+> supported by Salesforce; for the supported SDK, use upstream.
+
+| Added here | |
+|---|---|
+| Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin |
+| TypeScript SDK | The same client and auth, with LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, eve, Strands, Azure, Codex, Bedrock Agents, Agentforce, ElevenLabs, Fin, chat messages and OpenTelemetry adapters |
+| Tests | A smoke tier that drives the adapters with a real model on Heroku Managed Inference |
 
 Give your AI agent the customer's context in every conversation, backed by
 Salesforce Data Cloud: facts, preferences, past conversations, memories and
@@ -16,7 +28,7 @@ two things:
 
 ## Supported frameworks
 
-All five adapters ship in this one package.
+All eleven adapters ship in this one package. The last six are community adapters, only in this repository.
 
 | Framework | Adapter | Guide |
 |---|---|---|
@@ -25,14 +37,24 @@ All five adapters ship in this one package.
 | Google ADK | `GoogleAdkAdapter` | [google-adk.md](https://github.com/salesforce-misc/agent-context-sdk/blob/main/docs/adapters/google-adk.md) |
 | OpenAI Agents SDK | `OpenAIAdapter` | [openai-agents.md](https://github.com/salesforce-misc/agent-context-sdk/blob/main/docs/adapters/openai-agents.md) |
 | Microsoft Foundry | `FoundryAdapter` | [microsoft-foundry.md](https://github.com/salesforce-misc/agent-context-sdk/blob/main/docs/adapters/microsoft-foundry.md) |
+| Pydantic AI | `PydanticAIAdapter` | [pydantic-ai.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/pydantic-ai.md) |
+| Microsoft Semantic Kernel | `SemanticKernelAdapter` | [semantic-kernel.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/semantic-kernel.md) |
+| Amazon Bedrock Agents | `BedrockAgentsAdapter` | [bedrock-agents.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/bedrock-agents.md) |
+| Agentforce | `AgentforceAdapter` | [agentforce.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/agentforce.md) |
+| Heroku Managed Inference and Agents | `HerokuAdapter` | [heroku.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/heroku.md) |
+| Intercom Fin | `FinAdapter` | [intercom-fin.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/intercom-fin.md) |
 
 Running something else, or can't use SDK? Use [`AgentContextClient`](#any-other-runtime-agentcontextclient).
 
 ## Install
 
 ```bash
-pip install agent-context-sdk
+pip install "agent-context-sdk @ git+https://github.com/dsouzaAnush/agent-memory-sdk"
 ```
+
+That installs this repository, community adapters included. `pip install
+agent-context-sdk` installs the upstream release from PyPI, which has only the
+first five. TypeScript: see [typescript/](typescript/).
 
 Requires Python 3.10+. The agent frameworks themselves are not bundled.
 Install the one your agent runs on, for example `pip install claude-agent-sdk`.
@@ -94,7 +116,7 @@ covers both auth types and has a complete script for each framework.
 
 ## Any other runtime: `AgentContextClient`
 
-If your agent doesn't run on one of the five frameworks, `AgentContextClient`
+If your agent doesn't run on one of these frameworks, `AgentContextClient`
 gives your own agent loop the same ingest and recall. Your code opens the
 conversation and ingests each message, and the model gets two tools
 (`ace_get_context`, `ace_get_context_pack`) from `tool_specs()` and
@@ -138,7 +160,11 @@ Resending a turn writes it again: nothing is deduplicated.
 ```bash
 pip install -e ".[dev]"     # SDK plus the framework SDKs the adapter tests need
 pytest                      # core tests
-pytest adapters/<fw>/tests  # one adapter's tests (adk, claude, foundry, langgraph, openai)
+pytest adapters/<fw>/tests  # one adapter's tests (adk, agentforce, bedrock_agents, claude,
+                            #   fin, foundry, heroku, langgraph, openai, pydantic_ai)
+# Semantic Kernel conflicts with the dev pins, so its suite has its own env:
+UV_PROJECT_ENVIRONMENT=.venv-sk uv sync --group semantic-kernel
+cd adapters/semantic_kernel && ../../.venv-sk/bin/python -m pytest tests
 ruff check src tests        # lint
 mypy src/agentic_context    # type-check
 ```
@@ -149,10 +175,11 @@ The core lives in `src/agentic_context/`. Each adapter lives in
 
 ## Support
 
-Report bugs and request features through
-[GitHub Issues](https://github.com/salesforce-misc/agent-context-sdk/issues).
-This project does not accept external code contributions; see
-[CONTRIBUTING.md](https://github.com/salesforce-misc/agent-context-sdk/blob/main/CONTRIBUTING.md).
+Issues and pull requests for the community adapters and the TypeScript SDK go
+to [this repository](https://github.com/dsouzaAnush/agent-memory-sdk/issues);
+see [CONTRIBUTING.md](CONTRIBUTING.md). Bugs in the core SDK that also happen
+upstream go to
+[salesforce-misc/agent-context-sdk](https://github.com/salesforce-misc/agent-context-sdk/issues).
 
 ## Security
 

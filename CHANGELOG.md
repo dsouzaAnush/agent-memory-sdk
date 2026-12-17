@@ -5,6 +5,46 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — Semantic Kernel, Pydantic AI and Bedrock Agents adapters
+- **`SemanticKernelAdapter`** (Microsoft Semantic Kernel): `run(agent, ...)`
+  invokes a copy of any SK agent with the `agent_context` plugin
+  (`recall_customer_context`) and seeded instructions, and posts the turn with
+  its function calls and results. Kernel-only apps use `plugin()` and
+  `push_chat_history()`.
+- **`PydanticAIAdapter`**: `capability(session_id, auth=...)` is a Pydantic AI
+  capability that adds the recall tool and context and posts each run's new
+  messages (thinking, tool calls, structured output) when it finishes.
+  Python 3.11+.
+- **`BedrockAgentsAdapter`** (Amazon Bedrock Agents): `invoke()` wraps
+  `InvokeAgent` with traces, answers `recall_customer_context` as a
+  `RETURN_CONTROL` action group (`action_group()` gives the setup request),
+  passes context as a prompt session attribute, and posts rationale,
+  reasoning, action group, knowledge base, code interpreter and collaborator
+  traces.
+- All three take per-call `auth=` and pass the shared adapter contract. They
+  share the OpenAI adapter's Beacon path through
+  `agentic_context_openai.items_adapter.ItemsAdapterBase`, and label the
+  agent participant `SemanticKernel` / `PydanticAI` / `BedrockAgents`.
+
+### Added — Agentforce, Heroku and Fin adapters
+- **`AgentforceAdapter`**: `send()` runs a turn through the Agentforce Agent
+  API, opening the session with the conversation's context in the agent's
+  `customer_context` variable, and posts the user's message and the agent's
+  replies. `end()` closes the Agent API session. Agent API tokens are per call.
+- **`HerokuAdapter`** (Heroku Managed Inference and Agents): `run()` streams
+  `/v1/agents/heroku` (Heroku-run `heroku_tool` and `mcp` tools) with context
+  in the system message; `chat()` runs `/v1/chat/completions` with a local
+  tool loop that answers `recall_customer_context` and your tool handlers.
+  Each turn is posted with its tool calls and results.
+- **`FinAdapter`** (Intercom Fin): `context()` answers Fin's data connector
+  (memory, or a named context pack); `verify_signature()`,
+  `fetch_conversation()` and `push_conversation()` handle Intercom's webhook,
+  posting each customer and Fin message once and never internal notes.
+  Each `context()` lookup is also posted as Fin's `fin_data_connector` tool
+  call with its result (`record_lookups=False` turns that off).
+- `ItemsAdapterBase.get_context_pack()` reads a named pack with the owner
+  bound from `auth`.
+
 ## [0.11.0] - 2026-12-14
 
 ### Fixed — every request retries the same transient failures
