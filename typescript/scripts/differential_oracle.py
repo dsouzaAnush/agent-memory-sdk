@@ -33,6 +33,9 @@ def main() -> None:
             [_record_json(r) for r in adapter.snapshot(c, owner_id=cases["owner_id"])] for c in cases["conversations"]
         ],
     }
+    if "charref_max" in cases:
+        # Every decimal numeric reference, as one string: exhaustive, not sampled.
+        out["charrefs"] = "\x00".join(plain_text(f"x&#{n};x")[1:-1] for n in range(cases["charref_max"] + 1))
     json.dump(out, sys.stdout)
 
 

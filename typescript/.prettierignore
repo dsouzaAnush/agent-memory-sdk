@@ -6,3 +6,5 @@ test/fixtures/
 spec/
 *.md
 package-lock.json
+.stryker-tmp/
+reports/

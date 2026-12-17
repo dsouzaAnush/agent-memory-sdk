@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "mutate": ["src/fin/adapter.ts", "src/py-json.ts", "src/session.ts"],
+  "reporters": ["clear-text", "progress", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "coverageAnalysis": "perTest",
+  "concurrency": 8,
+  "timeoutMS": 20000,
+  "thresholds": { "high": 85, "low": 70, "break": null },
+  "tempDirName": ".stryker-tmp",
+  "ignorePatterns": ["reports", "dist", ".stryker-tmp"]
+}

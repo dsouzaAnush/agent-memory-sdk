@@ -405,7 +405,8 @@ export class FinAdapter extends RuntimeAdapter {
   /** Check Intercom's `X-Hub-Signature` (`sha1=<hex>`, HMAC-SHA1 of the raw body keyed with the app's client secret). */
   static verifySignature(rawBody: RawBody, signature: string | null | undefined, clientSecret: string): boolean {
     if (!signature || !clientSecret) return false;
-    const match = /^sha1=([0-9a-f]{40})$/i.exec(signature.trim());
+    // Exactly `sha1=` and 40 lowercase hex digits, as Intercom sends it (and as the Python adapter compares it).
+    const match = /^sha1=([0-9a-f]{40})$/.exec(signature);
     if (!match) return false;
     const expected = createHmac('sha1', clientSecret).update(toBuffer(rawBody)).digest();
     return timingSafeEqual(Buffer.from(match[1]!, 'hex'), expected);

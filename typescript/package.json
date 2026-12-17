@@ -121,7 +121,8 @@
     "prepublishOnly": "npm run typecheck && npm test",
     "check": "npm run format:check && npm run typecheck && npm run lint && npm run boundaries && npm run deadcode && npm run parity && npm run check:generated && npm test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "mutation": "PYTHON=\"$PWD/../.venv/bin/python\" stryker run"
   },
   "peerDependencies": {
     "@anthropic-ai/claude-agent-sdk": ">=0.3",
@@ -210,6 +211,8 @@
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/sdk-trace-base": "^2.12.1",
     "@strands-agents/sdk": "^1.28.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^26.6.5",
     "ai": "7.0.148",
     "eslint": "^10.17.0",

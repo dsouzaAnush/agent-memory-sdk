@@ -9,7 +9,7 @@ import tseslint from 'typescript-eslint';
 import local from './eslint-rules/index.js';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'skills/**', 'src/generated/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'skills/**', 'src/generated/**', 'node_modules/**', '.stryker-tmp/**', 'reports/**'] },
   {
     files: ['**/*.ts'],
     extends: [tseslint.configs.base],

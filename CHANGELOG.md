@@ -40,6 +40,9 @@ follows [Semantic Versioning](https://semver.org/).
   (memory, or a named context pack); `verify_signature()`,
   `fetch_conversation()` and `push_conversation()` handle Intercom's webhook,
   posting each customer and Fin message once and never internal notes.
+  "Once" holds within one process: workers sharing a store can post a
+  message twice, and a crash mid-webhook can post it twice or, once the
+  webhook was answered, not at all (`typescript/formal/fin_store_model.py`).
   Each `context()` lookup is also posted as Fin's `fin_data_connector` tool
   call with its result (`record_lookups=False` turns that off).
 - `ItemsAdapterBase.get_context_pack()` reads a named pack with the owner
@@ -67,6 +70,16 @@ follows [Semantic Versioning](https://semver.org/).
   `pushConversation()` / `handleWebhook()` for Intercom's webhook, and the same
   records as Python. Pass `store` (a `SavedParts`) so a restart does not post
   the conversation again.
+- **More checks against Python**: a differential test runs generated inputs
+  through both SDKs (every numeric character reference exhaustively), plus
+  property, model-based and OpenAPI contract tests, a model check of the Fin
+  posting protocol (`typescript/formal/`), and `npm run mutation` (Stryker).
+  They found and fixed these TypeScript differences: Fin message text now
+  decodes entities exactly as `html.unescape` does (legacy names without `;`,
+  invalid references) and strips the same whitespace; `X-Hub-Signature` must
+  be exactly `sha1=<lowercase hex>`; JSON floats below 1e-4 are written as
+  Python writes them (`1.3e-05`); and the context-pack prompt text matches
+  upstream 0.11.0.
 
 ## [0.11.0] - 2026-12-14
 

@@ -25,6 +25,8 @@ if (!available && process.env.REQUIRE_PYTHON === '1') throw new Error(`REQUIRE_P
 const AGENT = 'fin-bot';
 const OWNER = 'cust-1';
 const RUNS = Number(process.env.DIFF_RUNS ?? 300);
+// Past the last code point, so out-of-range references are covered too.
+const CHARREF_MAX = 0x110001;
 const seed = () => fc.readConfigureGlobal().seed;
 
 // JSON documents (as text, so both sides parse the same bytes).
@@ -82,15 +84,15 @@ const conversation = fc.uniqueArray(fc.integer({ min: 1, max: 10_000 }), { maxLe
 
 type Conversation = typeof conversation extends fc.Arbitrary<infer C> ? C : never;
 
-function oracle(cases: Record<string, unknown>): { json: string[]; plain: string[]; items: unknown[][]; records: unknown[][] } {
+function oracle(cases: Record<string, unknown>): { json: string[]; plain: string[]; items: unknown[][]; records: unknown[][]; charrefs: string } {
   const out = execFileSync(PYTHON, [ORACLE], { input: JSON.stringify(cases), maxBuffer: 64 * 1024 * 1024 });
   return JSON.parse(out.toString('utf8'));
 }
 
 describe.skipIf(!available)('differential: TypeScript port vs the Python SDK', () => {
   // One Python call for every case.
-  let cases: { agent_id: string; owner_id: string; json: string[]; plain: string[]; conversations: Conversation[] };
-  let py: { json: string[]; plain: string[]; items: unknown[][]; records: unknown[][] };
+  let cases: { agent_id: string; owner_id: string; json: string[]; plain: string[]; conversations: Conversation[]; charref_max: number };
+  let py: { json: string[]; plain: string[]; items: unknown[][]; records: unknown[][]; charrefs: string };
   beforeAll(async () => {
     const params = { seed: seed(), numRuns: RUNS };
     cases = {
@@ -99,6 +101,7 @@ describe.skipIf(!available)('differential: TypeScript port vs the Python SDK', (
       json: await fc.sample(jsonText, params),
       plain: await fc.sample(html, params),
       conversations: await fc.sample(conversation, params),
+      charref_max: CHARREF_MAX,
     };
     py = oracle(cases);
   });
@@ -115,6 +118,17 @@ describe.skipIf(!available)('differential: TypeScript port vs the Python SDK', (
 
   it('plainText matches plain_text', () => {
     expect(mismatches(cases.plain, (body) => plainText(body), py.plain).slice(0, 3)).toEqual([]);
+  });
+
+  it('every numeric character reference, U+0000 to past U+10FFFF, decodes as html.unescape does', () => {
+    const want = py.charrefs.split('\x00');
+    const bad: string[] = [];
+    for (let n = 0; n <= CHARREF_MAX && bad.length < 5; n++) {
+      const got = plainText(`x&#${n};x`).slice(1, -1);
+      if (got !== want[n]) bad.push(`&#${n}; ts=${JSON.stringify(got)} py=${JSON.stringify(want[n])}`);
+    }
+    expect(want).toHaveLength(CHARREF_MAX + 1);
+    expect(bad).toEqual([]);
   });
 
   it('itemsFromConversation matches items_from_conversation', () => {

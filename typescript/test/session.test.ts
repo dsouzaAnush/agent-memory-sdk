@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextClient, IngestionError, SessionManager, type AceAuth, type AceRecord } from '../src/index.ts';
+import { MAX_RETRIES } from '../src/retry.ts';
 import { startFakeBeacon } from './fake-beacon.ts';
 
 const rec = (i: number): AceRecord => ({
@@ -105,6 +106,41 @@ describe('SessionManager', () => {
     expect(error).toBeInstanceOf(IngestionError);
     expect((error as IngestionError).statusCode).toBe(400);
     expect(attempts).toBe(1);
+  });
+
+  it('gives up after MAX_RETRIES retries and reports every attempt', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
+    const fake = await startFakeBeacon((r) => (r.path.endsWith('/entries') ? 503 : 200));
+    stop = fake.close;
+    const onError = vi.fn();
+    const onRetry = vi.fn();
+    const mgr = manager(fake.baseUrl, 'tok', { callbacks: { onError, onRetry } });
+    mgr.ingest([rec(0)]);
+    await mgr.close();
+    expect(fake.seen.filter((s) => s.path.endsWith('/entries'))).toHaveLength(MAX_RETRIES + 1);
+    expect(onRetry).toHaveBeenCalledTimes(MAX_RETRIES);
+    expect(onError.mock.calls[0]![2]).toBe(MAX_RETRIES + 1);
+  });
+
+  it('surfaces a non-409 error creating the conversation and posts no entries', async () => {
+    const fake = await startFakeBeacon((r) => (r.path === '/api/v1/agentic/conversations' ? 400 : 200));
+    stop = fake.close;
+    const onError = vi.fn();
+    const mgr = manager(fake.baseUrl, 'tok', { callbacks: { onError } });
+    mgr.ingest([rec(0)]);
+    await mgr.close();
+    expect((onError.mock.calls[0]![1] as IngestionError).statusCode).toBe(400);
+    expect(fake.seen.filter((s) => s.path.endsWith('/entries'))).toHaveLength(0);
+  });
+
+  it('ignores an empty batch', async () => {
+    const fake = await startFakeBeacon();
+    stop = fake.close;
+    const mgr = manager(fake.baseUrl, 'tok');
+    mgr.ingest([]);
+    await mgr.close();
+    expect(fake.seen).toHaveLength(0);
+    expect(mgr.sessionId).toBeUndefined();
   });
 
   it('refreshes the token once on 401', async () => {

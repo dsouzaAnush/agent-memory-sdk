@@ -216,7 +216,7 @@ describe('FinAdapter (simulated concurrency)', () => {
   });
 
   it('two workers sharing a store can both post the same message (the store has no atomic claim)', async () => {
-    // Documents the cross-worker race formal/fin_saved_parts.py proves: both
+    // Documents the cross-worker race typescript/formal/fin_store_model.py proves: both
     // workers read `unsent` before either `add`s. A store shared by workers
     // needs its own lock (or an atomic claim), or a duplicate is possible.
     let duplicates = 0;
