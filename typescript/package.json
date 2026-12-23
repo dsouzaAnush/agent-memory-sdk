@@ -1,5 +1,5 @@
 {
-  "name": "agent-context-sdk",
+  "name": "@anushdsouza/agent-memory-sdk",
   "version": "0.11.0",
   "description": "Community TypeScript SDK for Agent Memory (agent-context-sdk): the Context Service client plus adapters for LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, Fin and more.",
   "type": "module",

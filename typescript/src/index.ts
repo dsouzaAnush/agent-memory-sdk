@@ -3,17 +3,17 @@
 // For full license text, see the LICENSE.txt file
 
 /**
- * Framework-agnostic core for agent-context-sdk (TypeScript).
+ * Framework-agnostic core for @anushdsouza/agent-memory-sdk (TypeScript).
  *
  * The TypeScript counterpart of src/agentic_context: the same auth types,
  * record model, retry policy and session lifecycle, under the same names in
  * camelCase. The framework adapters are subpath exports, one per Python
  * adapter package, so importing the core never loads a framework SDK:
  *
- *   agent-context-sdk/langgraph  ->  agentic_context_langgraph
- *   agent-context-sdk/adk        ->  agentic_context_adk
- *   agent-context-sdk/claude     ->  agentic_context_claude
- *   agent-context-sdk/openai     ->  agentic_context_openai
+ *   @anushdsouza/agent-memory-sdk/langgraph  ->  agentic_context_langgraph
+ *   @anushdsouza/agent-memory-sdk/adk        ->  agentic_context_adk
+ *   @anushdsouza/agent-memory-sdk/claude     ->  agentic_context_claude
+ *   @anushdsouza/agent-memory-sdk/openai     ->  agentic_context_openai
  */
 export {
   AgentContextClient,
