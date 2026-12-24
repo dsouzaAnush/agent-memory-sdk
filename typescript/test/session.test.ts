@@ -5,9 +5,8 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextClient, IngestionError, SessionManager, type AceAuth, type AceRecord } from '../src/index.ts';
-import { pyJsonDumps } from '../src/py-json.ts';
 import { MAX_RETRIES } from '../src/retry.ts';
-import { MAX_PAYLOAD_BYTES, chunkEntries } from '../src/session.ts';
+import { MAX_PAYLOAD_BYTES, chunkEntries, payloadSize } from '../src/session.ts';
 import { startFakeBeacon } from './fake-beacon.ts';
 import { RETRY_AFTER_CASES } from './retry-after-cases.ts';
 import { stubFetch } from './stub-fetch.ts';
@@ -120,6 +119,18 @@ describe('SessionManager', () => {
     expect(attempts).toBe(1);
   });
 
+  it('reports a record it cannot map through onError instead of rejecting', async () => {
+    const fake = await startFakeBeacon(() => 200);
+    stop = fake.close;
+    const onError = vi.fn();
+    const mgr = manager(fake.baseUrl, 'tok', { callbacks: { onError } });
+    mgr.ingest([{ ...rec(0), timestamp: 'not-a-date' }]);
+    await mgr.close();
+    expect(fake.seen.filter((s) => s.path.endsWith('/entries'))).toHaveLength(0);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![2]).toBe(1);
+  });
+
   it('gives up after MAX_RETRIES retries and reports every attempt', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
     const fake = await startFakeBeacon((r) => (r.path.endsWith('/entries') ? 503 : 200));
@@ -177,7 +188,7 @@ describe('SessionManager', () => {
 describe('conformance: chunk_entries.json', () => {
   it('payload limit', () => expect(MAX_PAYLOAD_BYTES).toBe(CHUNKS.max_payload_bytes));
   it.each(CHUNKS.cases)('$name', ({ entries, entry_sizes, chunk_sizes }) => {
-    expect(entries.map((e) => pyJsonDumps(e, { compact: true }).length)).toEqual(entry_sizes);
+    expect(entries.map(payloadSize)).toEqual(entry_sizes);
     const chunks = chunkEntries(entries, CHUNKS.max_bytes);
     expect(chunks.map((c) => c.length)).toEqual(chunk_sizes);
     expect(chunks.flat()).toEqual(entries);

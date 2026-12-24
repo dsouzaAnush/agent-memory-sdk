@@ -2,6 +2,8 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
+import { pyStrip } from './py-json.ts';
+
 // Same fixed policy as src/agentic_context/_retry.py. Not configurable.
 export const MAX_RETRIES = 3;
 const BACKOFF_BASE_MS = 1_000;
@@ -29,7 +31,7 @@ export class IngestionError extends Error {
  * such a value falls back to the normal backoff).
  */
 export function parseRetryAfter(value: string | null | undefined): number | undefined {
-  const text = (value ?? '').trim();
+  const text = pyStrip(value ?? '');
   // Python int(): optional sign, digits, and underscores between digits.
   if (!/^[+-]?\d+(_\d+)*$/.test(text)) return undefined;
   return Math.max(Number(text.replaceAll('_', '')), 0);

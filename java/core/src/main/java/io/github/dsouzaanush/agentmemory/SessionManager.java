@@ -267,6 +267,8 @@ public final class SessionManager implements AutoCloseable {
    * text) stays under {@code maxBytes}. An entry larger than the limit goes alone.
    */
   static <T> List<List<T>> chunk(List<T> entries, int maxBytes) {
+    // One entry always goes alone, so only a batch needs measuring (most turns are a single record).
+    if (entries.size() <= 1) return entries.isEmpty() ? List.of() : List.of(entries);
     List<List<T>> chunks = new ArrayList<>();
     List<T> current = new ArrayList<>();
     long size = 0;
@@ -287,7 +289,11 @@ public final class SessionManager implements AutoCloseable {
     return chunks;
   }
 
-  /** Python's {@code len(json.dumps(entry, separators=(",", ":")))} for an entry. */
+  /**
+   * Python's {@code len(json.dumps(entry, separators=(",", ":")))} for an entry.
+   * The text round trip (not {@code convertValue}) is deliberate: it turns a
+   * {@code Float} into the double Python would see ({@code 0.1}, not {@code 0.10000000149011612}).
+   */
   static long payloadSize(Object entry) {
     return PyJson.dumps(Json.read(Json.write(entry), Object.class), true).length();
   }

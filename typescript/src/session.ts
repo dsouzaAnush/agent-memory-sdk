@@ -56,6 +56,11 @@ const CLOSE_BUDGET_MS = 30_000;
 /** Beacon rejects a request over 200 KB; Python's `_MAX_PAYLOAD_BYTES` leaves room for the wrapper. */
 export const MAX_PAYLOAD_BYTES = 180 * 1024;
 
+/** Python's `len(json.dumps(entry, separators=(",", ":")))`: the size `chunkEntries` measures. */
+export function payloadSize(entry: unknown): number {
+  return pyJsonDumps(entry, { compact: true }).length;
+}
+
 /**
  * Port of Python `_chunk_entries`: greedy runs of entries whose compact JSON
  * stays under `maxBytes`, measured as Python measures it
@@ -69,7 +74,7 @@ export function chunkEntries<T>(entries: T[], maxBytes: number = MAX_PAYLOAD_BYT
   let current: T[] = [];
   let size = 0;
   for (const entry of entries) {
-    const entrySize = pyJsonDumps(entry, { compact: true }).length;
+    const entrySize = payloadSize(entry);
     if (current.length && size + entrySize > maxBytes) {
       chunks.push(current);
       current = [];
@@ -206,8 +211,16 @@ export class SessionManager {
   }
 
   private async deliver(records: AceRecord[]): Promise<void> {
+    let chunks: WireEntry[][];
+    try {
+      chunks = chunkEntries(toEntries(records, this.ownerId));
+    } catch (error) {
+      // A record that cannot be mapped (e.g. a bad timestamp) is reported, not left as an unhandled rejection.
+      this.safe('onError', records, error, 1);
+      return;
+    }
     let status = 0;
-    for (const chunk of chunkEntries(toEntries(records, this.ownerId))) {
+    for (const chunk of chunks) {
       const sent = await this.deliverChunk(records, chunk);
       if (sent === undefined) return; // reported through onError
       status = sent;

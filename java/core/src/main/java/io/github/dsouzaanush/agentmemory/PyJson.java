@@ -18,6 +18,8 @@ import java.util.Map;
 final class PyJson {
   private PyJson() {}
 
+  private static final char[] HEX = "0123456789abcdef".toCharArray();
+
   /** Python {@code json.dumps(value)}. */
   static String dumps(Object value) {
     return dumps(value, false);
@@ -80,7 +82,9 @@ final class PyJson {
         case '\b' -> out.append("\\b");
         case '\f' -> out.append("\\f");
         default -> {
-          if (c < 0x20 || c > 0x7e) out.append(String.format("\\u%04x", (int) c));
+          if (c < 0x20 || c > 0x7e) {
+            out.append("\\u").append(HEX[c >> 12]).append(HEX[(c >> 8) & 0xf]).append(HEX[(c >> 4) & 0xf]).append(HEX[c & 0xf]);
+          }
           else out.append(c);
         }
       }
