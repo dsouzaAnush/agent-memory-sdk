@@ -332,6 +332,17 @@
             "stream"
           ]
         },
+        "LlamaIndexAdapter": {
+          "kind": "class",
+          "methods": [
+            "default_tools",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
+            "push",
+            "run",
+            "snapshot"
+          ]
+        },
         "LoginStateStore": {
           "kind": "protocol",
           "methods": [
@@ -899,6 +910,30 @@
         },
         "resolve_policy": {
           "kind": "function"
+        }
+      }
+    },
+    "agentic_context_llamaindex": {
+      "source": "adapters/llamaindex/src/agentic_context_llamaindex/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "LlamaIndexAdapter": {
+          "kind": "class",
+          "methods": [
+            "default_tools",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
+            "push",
+            "run",
+            "snapshot"
+          ]
         }
       }
     },
