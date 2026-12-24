@@ -48,7 +48,7 @@ class ContextRuntimeTest {
   @Test
   void aFormatterThrowingAnErrorDoesNotWedgeTheSeed() {
     Resolved resolved = runtime.resolve("ses-1", CallOptions.of(alice));
-    assertThrows(StackOverflowError.class, () -> runtime.seededContext(resolved, context -> { throw new StackOverflowError(); }));
+    assertEquals("", runtime.seededContext(resolved, context -> { throw new StackOverflowError(); }));
     // Not cached and not left open: the next turn reads again instead of waiting forever.
     assertEquals("formatted", runtime.seededContext(resolved, context -> "formatted"));
   }
@@ -133,15 +133,14 @@ class ContextRuntimeTest {
   }
 
   @Test
-  void theFirstRecallServesWhatTheSeedRead() {
+  void theSeededContextIsReadOncePerSessionAndRecallReadsLive() {
     beacon.context(Map.of("userContext", List.of(Map.of("sourceType", "memory", "entry", "Prefers email"))));
     Resolved resolved = runtime.resolve("ses-1", CallOptions.of(alice));
-    runtime.seedForRecall(resolved);
-    runtime.seedForRecall(resolved); // the slot is claimed once
-    Map<String, Object> first = runtime.recall("ses-1", CallOptions.of(alice), "email", OnMiss.NOT_READY);
-    assertEquals("Prefers email", Fixtures.map(((List<?>) first.get("userContext")).get(0)).get("entry"));
+    assertTrue(runtime.seededContext(resolved, null).contains("Prefers email"));
+    assertTrue(runtime.seededContext(resolved, null).contains("Prefers email"));
     assertEquals(1, beacon.calls("POST", "/api/v1/agentic/context").size());
-    runtime.recall("ses-1", CallOptions.of(alice), "email", OnMiss.NOT_READY);
+    Map<String, Object> recalled = runtime.recall("ses-1", CallOptions.of(alice), "email", OnMiss.NOT_READY);
+    assertEquals("Prefers email", Fixtures.map(((List<?>) recalled.get("userContext")).get(0)).get("entry"));
     assertEquals(2, beacon.calls("POST", "/api/v1/agentic/context").size());
   }
 

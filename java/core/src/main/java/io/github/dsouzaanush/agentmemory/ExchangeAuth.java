@@ -89,11 +89,10 @@ abstract sealed class ExchangeAuth implements PerCallAuth permits ContextAuth, U
         if (latest != s) return latest;
         try {
           return refresh();
-        } catch (ReauthRequired e) {
-          // The grant is gone (Python propagates it too): sign-in must restart now, not when the token expires.
-          snapshot = null;
-          throw e;
         } catch (RuntimeException e) {
+          // Only a transient failure keeps the still-valid token; anything else (ReauthRequired included)
+          // propagates, as Python's get_token does.
+          if (!Retry.isRetryable(e)) throw e;
           LOG.log(Level.WARNING, "token refresh failed; using the current token until it expires: {0}", e.getClass().getSimpleName());
           return s;
         }
@@ -115,16 +114,9 @@ abstract sealed class ExchangeAuth implements PerCallAuth permits ContextAuth, U
 
   /** Run the exchange under the lock, with the shared retry policy for transient failures. */
   private Snapshot refresh() {
-    for (int attempt = 0; ; attempt++) {
-      try {
-        Snapshot next = exchange();
-        snapshot = next;
-        return next;
-      } catch (RuntimeException e) {
-        if (!Retry.isRetryable(e) || attempt >= Retry.MAX_RETRIES) throw e;
-        Retry.sleep(Retry.delay(attempt, e));
-      }
-    }
+    Snapshot next = Retry.call(this::exchange, Retry::isRetryable);
+    snapshot = next;
+    return next;
   }
 
   private Snapshot exchange() {

@@ -5,10 +5,13 @@
 package io.github.dsouzaanush.agentmemory;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * The fixed retry policy of {@code agentic_context._retry}: 3 retries of
@@ -29,7 +32,7 @@ public final class Retry {
   /** True for a retryable status, and for any failure to get an answer (I/O error, timeout). */
   public static boolean isRetryable(Throwable error) {
     if (error instanceof IngestionError e) return RETRYABLE_CODES.contains(e.statusCode());
-    return error instanceof IOException || error instanceof HttpTimeoutException || error instanceof java.io.UncheckedIOException;
+    return error instanceof IOException || error instanceof HttpTimeoutException || error instanceof UncheckedIOException;
   }
 
   /** True when a pack read failed because the pack is gone (404 / 410). */
@@ -65,6 +68,21 @@ public final class Retry {
       return Duration.ofSeconds(Math.max(0, Long.parseLong(value.trim())));
     } catch (NumberFormatException e) {
       return null;
+    }
+  }
+
+  /**
+   * Run {@code call} with the shared policy: up to {@link #MAX_RETRIES} retries
+   * of failures {@code retryable} accepts, waiting {@link #delay} between them.
+   */
+  static <T> T call(Supplier<T> call, Predicate<RuntimeException> retryable) {
+    for (int attempt = 0; ; attempt++) {
+      try {
+        return call.get();
+      } catch (RuntimeException e) {
+        if (!retryable.test(e) || attempt >= MAX_RETRIES) throw e;
+        sleep(delay(attempt, e));
+      }
     }
   }
 

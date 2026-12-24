@@ -4,6 +4,8 @@
 
 package io.github.dsouzaanush.agentmemory;
 
+import java.time.Instant;
+
 import io.github.dsouzaanush.agentmemory.api.ContextResponse;
 
 /**
@@ -62,5 +64,31 @@ public abstract class RuntimeAdapter implements AutoCloseable {
   @Override
   public void close() {
     runtime.close();
+  }
+
+  /** The turn's user message, owned by {@code owner}. */
+  protected AceRecord userRecord(String sessionId, String turnId, String owner, String text, Instant at) {
+    return AceRecord.builder()
+        .eventId(turnId + "-user")
+        .sessionId(sessionId)
+        .agentId(agentId())
+        .interactionId(turnId)
+        .eventType(AceRecord.USER_MESSAGE)
+        .participantId(owner)
+        .content(text)
+        .timestamp(at)
+        .build();
+  }
+
+  /** A record the agent produced in the turn, for the caller to finish (content, category, variable). */
+  protected AceRecord.Builder agentRecord(String sessionId, String turnId, String eventId, String eventType, Instant at) {
+    return AceRecord.builder()
+        .eventId(eventId)
+        .sessionId(sessionId)
+        .agentId(agentId())
+        .interactionId(turnId)
+        .eventType(eventType)
+        .participantId(agentId())
+        .timestamp(at);
   }
 }

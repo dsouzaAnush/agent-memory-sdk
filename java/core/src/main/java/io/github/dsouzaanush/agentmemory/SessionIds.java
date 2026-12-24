@@ -17,6 +17,11 @@ public final class SessionIds {
 
   /** {@code prefix-} + 12 hex characters. */
   public static String allocate(String prefix) {
-    return prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    return of(prefix, UUID.randomUUID());
+  }
+
+  /** {@code prefix-} + the first 12 hex characters of {@code id}: stable for a given id. */
+  public static String of(String prefix, UUID id) {
+    return prefix + "-" + id.toString().replace("-", "").substring(0, 12);
   }
 }

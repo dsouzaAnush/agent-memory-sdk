@@ -25,13 +25,14 @@ import io.github.dsouzaanush.agentmemory.CallOptions;
 import io.github.dsouzaanush.agentmemory.ContextFormatter;
 import io.github.dsouzaanush.agentmemory.ContextRuntime;
 import io.github.dsouzaanush.agentmemory.ContextRuntime.PackToolOptions;
-import io.github.dsouzaanush.agentmemory.ContextRuntime.Resolved;
 import io.github.dsouzaanush.agentmemory.Json;
 import io.github.dsouzaanush.agentmemory.PerCallAuth;
 import io.github.dsouzaanush.agentmemory.RuntimeAdapter;
+import io.github.dsouzaanush.agentmemory.SessionIds;
 import io.github.dsouzaanush.agentmemory.ToolSpecs;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -133,24 +134,21 @@ public final class LangChain4jAdapter extends RuntimeAdapter {
     return (system, context) -> {
       Who who = who(context);
       if (who.call().auth() == null || who.sessionId() == null) return system;
-      Resolved resolved = runtime.resolve(who.sessionId(), who.call(), false);
-      List<String> parts = new ArrayList<>(3);
-      if (system != null && !system.isEmpty()) parts.add(system);
-      String seeded = runtime.seededContext(resolved, formatter);
-      if (!seeded.isEmpty()) parts.add(seeded);
-      if (contextPackTool) parts.add(runtime.contextPackBlock(resolved));
-      return parts.isEmpty() ? system : String.join("\n\n", parts);
+      String extra = runtime.systemAddendum(runtime.resolve(who.sessionId(), who.call(), false), formatter, contextPackTool);
+      if (extra.isEmpty()) return system;
+      return system == null || system.isEmpty() ? extra : system + "\n\n" + extra;
     };
   }
 
   /** The recall tool and (unless disabled) the context-pack tool, bound to each invocation's user. */
   public ToolProvider toolProvider() {
+    // The schemas are constant: converted once, then bound to each invocation's user.
+    Map<String, ToolSpecification> specs = new LinkedHashMap<>();
+    for (ToolSpecs.ToolSpec spec : ToolSpecs.toolSpecs(contextPackTool)) specs.put(spec.name(), Schemas.toolSpecification(spec));
     return request -> {
       Who who = who(request.invocationContext());
       ToolProviderResult.Builder result = ToolProviderResult.builder();
-      for (ToolSpecs.ToolSpec spec : ToolSpecs.toolSpecs(contextPackTool)) {
-        result.add(Schemas.toolSpecification(spec), new MemoryToolExecutor(spec.name(), who));
-      }
+      specs.forEach((name, spec) -> result.add(spec, new MemoryToolExecutor(name, who)));
       return result.build();
     };
   }
@@ -198,17 +196,7 @@ public final class LangChain4jAdapter extends RuntimeAdapter {
           List<AceRecord> out = new ArrayList<>();
           String user = userText(context);
           if (!user.isEmpty()) {
-            out.add(
-                AceRecord.builder()
-                    .eventId(turnId + "-user")
-                    .sessionId(who.sessionId())
-                    .agentId(agentId())
-                    .interactionId(turnId)
-                    .eventType(AceRecord.USER_MESSAGE)
-                    .participantId(owner)
-                    .content(user)
-                    .timestamp(context.timestamp() == null ? Instant.now() : context.timestamp())
-                    .build());
+            out.add(userRecord(who.sessionId(), turnId, owner, user, context.timestamp() == null ? Instant.now() : context.timestamp()));
           }
           if (tools != null) {
             synchronized (tools) {
@@ -224,21 +212,10 @@ public final class LangChain4jAdapter extends RuntimeAdapter {
         who.call());
   }
 
-  private AceRecord.Builder agentRecord(String sessionId, String turnId, String eventId, String eventType, Instant at) {
-    return AceRecord.builder()
-        .eventId(eventId)
-        .sessionId(sessionId)
-        .agentId(agentId())
-        .interactionId(turnId)
-        .eventType(eventType)
-        .participantId(agentId())
-        .timestamp(at);
-  }
-
   /** {@code turn-} + 12 hex characters of the invocation id: stable across a turn's events. */
   private static String turnId(InvocationContext context) {
     UUID id = context.invocationId();
-    return id == null ? ContextRuntime.newTurnId() : "turn-" + id.toString().replace("-", "").substring(0, 12);
+    return id == null ? ContextRuntime.newTurnId() : SessionIds.of("turn", id);
   }
 
   private static String userText(InvocationContext context) {
@@ -264,19 +241,13 @@ public final class LangChain4jAdapter extends RuntimeAdapter {
     if (context == null) return new Who(null, new CallOptions(null, null));
     InvocationParameters params = context.invocationParameters();
     Map<String, Object> map = params == null ? Map.of() : params.asMap();
-    Object auth = map.get(AUTH);
-    if (auth != null && !(auth instanceof PerCallAuth)) {
-      throw new IllegalArgumentException(
-          "LangChain4jAdapter: " + AUTH + " takes a UserContextAuth, ContextAuth or ApiKeyAuth, got " + auth.getClass().getName());
-    }
-    Object owner = map.get(OWNER_ID);
     Object session = map.get(SESSION_ID);
     if (session == null) {
       Object memoryId = context.chatMemoryId();
       // LangChain4j's placeholder when the method has no @MemoryId.
       if (memoryId != null && !"default".equals(memoryId)) session = memoryId;
     }
-    return new Who(session == null ? null : String.valueOf(session), new CallOptions((PerCallAuth) auth, owner == null ? null : String.valueOf(owner)));
+    return new Who(session == null ? null : String.valueOf(session), CallOptions.from(map.get(AUTH), map.get(OWNER_ID), "LangChain4jAdapter: " + AUTH));
   }
 
   private static <T extends dev.langchain4j.observability.api.event.AiServiceEvent> AiServiceListener<T> listener(
@@ -311,7 +282,7 @@ public final class LangChain4jAdapter extends RuntimeAdapter {
 
     @Override
     public ToolExecutionResult executeWithContext(ToolExecutionRequest request, InvocationContext context) {
-      return ToolExecutionResult.builder().resultText(execute(request, context == null ? null : context.chatMemoryId())).build();
+      return ToolExecutionResult.builder().resultText(execute(request, null)).build();
     }
   }
 }

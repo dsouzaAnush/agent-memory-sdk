@@ -10,7 +10,6 @@ import io.github.dsouzaanush.agentmemory.CallOptions;
 import io.github.dsouzaanush.agentmemory.ContextFormatter;
 import io.github.dsouzaanush.agentmemory.ContextRuntime;
 import io.github.dsouzaanush.agentmemory.ContextRuntime.PackToolOptions;
-import io.github.dsouzaanush.agentmemory.ContextRuntime.Resolved;
 import io.github.dsouzaanush.agentmemory.PerCallAuth;
 import io.github.dsouzaanush.agentmemory.RuntimeAdapter;
 import io.github.dsouzaanush.agentmemory.ToolSpecs;
@@ -126,16 +125,11 @@ public final class SpringAiAdapter extends RuntimeAdapter implements BaseAdvisor
     CallOptions call = callOptions(context);
     // A call without memory auth runs unchanged (as the LangChain4j adapter does), so adding the advisor never fails it.
     if (call.auth() == null) return request;
-    Resolved resolved = runtime.resolve(sessionId, call, false);
-    List<String> parts = new ArrayList<>(2);
-    String seeded = runtime.seededContext(resolved, formatter);
-    if (!seeded.isEmpty()) parts.add(seeded);
-    if (contextPackTool) parts.add(runtime.contextPackBlock(resolved));
+    String extra = runtime.systemAddendum(runtime.resolve(sessionId, call, false), formatter, contextPackTool);
     String userText = request.prompt().getUserMessage().getText();
     Turn turn = new Turn(sessionId, call, userText == null ? "" : userText, ContextRuntime.newTurnId(), Instant.now());
     ChatClientRequest.Builder next = request.mutate().context(TURN, turn);
-    if (!parts.isEmpty()) {
-      String extra = String.join("\n\n", parts);
+    if (!extra.isEmpty()) {
       next.prompt(
           request.prompt().augmentSystemMessage(system -> {
             String base = system.getText();
@@ -168,20 +162,9 @@ public final class SpringAiAdapter extends RuntimeAdapter implements BaseAdvisor
   }
 
   private List<AceRecord> records(Turn turn, String owner, ChatResponse chatResponse) {
-    String agentId = runtime.agentId();
     List<AceRecord> out = new ArrayList<>();
     if (!turn.userMessage().isEmpty()) {
-      out.add(
-          AceRecord.builder()
-              .eventId(turn.turnId() + "-user")
-              .sessionId(turn.sessionId())
-              .agentId(agentId)
-              .interactionId(turn.turnId())
-              .eventType(AceRecord.USER_MESSAGE)
-              .participantId(owner)
-              .content(turn.userMessage())
-              .timestamp(turn.startedAt())
-              .build());
+      out.add(userRecord(turn.sessionId(), turn.turnId(), owner, turn.userMessage(), turn.startedAt()));
     }
     if (chatResponse == null) return out;
     Instant now = Instant.now();
@@ -195,28 +178,17 @@ public final class SpringAiAdapter extends RuntimeAdapter implements BaseAdvisor
         if (text != null && !text.isEmpty()) reasoning.append(reasoning.length() == 0 ? "" : "\n").append(text);
       }
       if (reasoning.length() > 0) {
-        out.add(agentRecord(turn, id + "-reasoning", AceRecord.AGENT_REASONING, now)
+        out.add(agentRecord(turn.sessionId(), turn.turnId(), id + "-reasoning", AceRecord.AGENT_REASONING, now)
             .category(AceRecord.TRACE)
             .variable(Map.of("OutputValueText", reasoning.toString()))
             .build());
       }
       String text = message.getText();
       if (text != null && !text.isEmpty()) {
-        out.add(agentRecord(turn, id + "-response", AceRecord.AGENT_RESPONSE, now).content(text).build());
+        out.add(agentRecord(turn.sessionId(), turn.turnId(), id + "-response", AceRecord.AGENT_RESPONSE, now).content(text).build());
       }
     }
     return out;
-  }
-
-  private AceRecord.Builder agentRecord(Turn turn, String eventId, String eventType, Instant at) {
-    return AceRecord.builder()
-        .eventId(eventId)
-        .sessionId(turn.sessionId())
-        .agentId(runtime.agentId())
-        .interactionId(turn.turnId())
-        .eventType(eventType)
-        .participantId(runtime.agentId())
-        .timestamp(at);
   }
 
   /**
@@ -247,12 +219,6 @@ public final class SpringAiAdapter extends RuntimeAdapter implements BaseAdvisor
   }
 
   static CallOptions callOptions(Map<String, ?> context) {
-    Object auth = context.get(AUTH);
-    Object owner = context.get(OWNER_ID);
-    if (auth != null && !(auth instanceof PerCallAuth)) {
-      throw new IllegalArgumentException(
-          "SpringAiAdapter: " + AUTH + " takes a UserContextAuth, ContextAuth or ApiKeyAuth, got " + auth.getClass().getName());
-    }
-    return new CallOptions((PerCallAuth) auth, owner == null ? null : String.valueOf(owner));
+    return CallOptions.from(context.get(AUTH), context.get(OWNER_ID), "SpringAiAdapter: " + AUTH);
   }
 }

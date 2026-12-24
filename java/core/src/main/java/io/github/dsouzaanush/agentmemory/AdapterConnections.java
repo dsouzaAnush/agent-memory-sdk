@@ -61,11 +61,6 @@ public final class AdapterConnections {
     }
   }
 
-  /** True if {@code auth} can no longer be used (released, or the adapter closed). */
-  public synchronized boolean gone(Object auth) {
-    return closed || (auth != null && releasedAuths.contains(auth));
-  }
-
   /** {@code auth}'s connection, opened on first use. */
   public synchronized Connection connection(PerCallAuth auth) {
     checkUsable(auth);
@@ -76,11 +71,6 @@ public final class AdapterConnections {
                 "conn-" + (++next),
                 ContextClient.builder().auth(a).dataspace(dataspace).timeout(timeout).transport(transport).build(),
                 ownerType != null ? ownerType : a.defaultOwnerType()));
-  }
-
-  /** Every open connection. */
-  public synchronized List<Connection> live() {
-    return new ArrayList<>(conns.values());
   }
 
   /** Close {@code auth}'s connection. Final: the auth (and tools built with it) can't be used afterwards. */

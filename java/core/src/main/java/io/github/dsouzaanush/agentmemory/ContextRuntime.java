@@ -96,7 +96,6 @@ public final class ContextRuntime {
   private final Map<String, String> sessionOwners = new HashMap<>();
   /** Each owner's most recently written session: where a call without a session goes. */
   private final Map<String, String> lastSessions = new HashMap<>();
-  private final Set<String> opened = new HashSet<>();
   private final Set<String> catalogFetched = new HashSet<>();
   /** Context-pack catalogs, one per org (Context Service URL), least recently used first. */
   private final LinkedHashMap<String, PackCatalog> catalogs =
@@ -108,11 +107,7 @@ public final class ContextRuntime {
       };
   private List<String> pinnedPackIds = List.of();
   private final Map<String, CompletableFuture<String>> seeds = new HashMap<>();
-  /** The payload a session's auto-seed read, served once to the first recall (keyed by session and connection). */
-  private final Map<String, ContextResponse> seededPayloads = new HashMap<>();
   private final Map<String, Set<String>> sent = new HashMap<>();
-  /** Turns being ingested in the background. */
-  private final Set<CompletableFuture<?>> pendingTurns = ConcurrentHashMap.newKeySet();
 
   /**
    * @param name the adapter's name, used in errors and logs
@@ -139,20 +134,8 @@ public final class ContextRuntime {
         new AdapterConnections(name, opts.dataspace, opts.ownerType, opts.timeout, opts.transport, this::closeConnection);
   }
 
-  public String name() {
-    return name;
-  }
-
   public String agentId() {
     return agentId;
-  }
-
-  public AdapterConnections connections() {
-    return connections;
-  }
-
-  System.Logger log() {
-    return log;
   }
 
   // ── Owners ──
@@ -239,21 +222,12 @@ public final class ContextRuntime {
 
   public Resolved resolve(String sessionId, CallOptions call, boolean fallback) {
     PerCallAuth auth = requireAuth(call == null ? null : call.auth());
-    connections.checkUsable(auth);
+    Connection conn = connections.connection(auth); // throws first for a released auth or closed adapter
     String owner = userOwner(auth, call.ownerId());
-    Connection conn = connections.connection(auth);
     synchronized (lock) {
       String sid = sessionId != null ? sessionId : fallback ? lastSessions.get(owner) : null;
       if (sid != null) checkSessionOwner(sid, sessionOwners.get(sid), owner);
       return new Resolved(sid, owner, conn);
-    }
-  }
-
-  /** Record {@code owner} as the session's owner (a session serves one owner); throws if another owns it. */
-  public void claimSession(String sessionId, String owner) {
-    synchronized (lock) {
-      checkSessionOwner(sessionId, sessionOwners.get(sessionId), owner);
-      sessionOwners.putIfAbsent(sessionId, owner);
     }
   }
 
@@ -315,9 +289,11 @@ public final class ContextRuntime {
               : r);
     }
     List<String> keys = sentKeys(owned);
+    // The manager first (it rejects another owner or a released connection), then reserve the fresh keys
+    // in one lock section, so overlapping re-sends from two threads can't both classify a record as new.
+    // Scheduled outside the lock, so no callback runs under the runtime-wide lock.
+    SessionManager manager = manager(sessionId, resolved.owner(), resolved.conn());
     LinkedHashMap<String, AceRecord> fresh = new LinkedHashMap<>();
-    // Reserve the fresh keys under the lock, so overlapping re-sends from two threads can't both classify
-    // the same records as new; schedule outside it, so no callback runs under the runtime-wide lock.
     synchronized (lock) {
       Set<String> seen = sent.computeIfAbsent(sessionId, k -> new HashSet<>());
       for (int i = 0; i < owned.size(); i++) {
@@ -325,43 +301,22 @@ public final class ContextRuntime {
       }
       if (fresh.isEmpty()) return List.of();
       seen.addAll(fresh.keySet());
+      if (seen.size() > MAX_SENT_PER_CONVERSATION) {
+        seen.clear();
+        seen.addAll(keys);
+      }
     }
     try {
-      manager(sessionId, resolved.owner(), resolved.conn()).ingest(new ArrayList<>(fresh.values()));
+      manager.ingest(new ArrayList<>(fresh.values()));
     } catch (RuntimeException e) {
-      // Not scheduled: release the reservation so the next re-send retries these records.
+      // Not scheduled (the manager closed meanwhile): release the reservation so a re-send retries these.
       synchronized (lock) {
         Set<String> seen = sent.get(sessionId);
         if (seen != null) seen.removeAll(fresh.keySet());
       }
       throw e;
     }
-    synchronized (lock) {
-      Set<String> seen = sent.computeIfAbsent(sessionId, k -> new HashSet<>());
-      if (seen.size() > MAX_SENT_PER_CONVERSATION) {
-        seen.clear();
-        seen.addAll(keys);
-      }
-    }
     return new ArrayList<>(fresh.values());
-  }
-
-  /** Keep {@code work} (a turn ingested in the background) for {@link #release} / {@link #close} to wait on. */
-  public <T> CompletableFuture<T> track(CompletableFuture<T> work) {
-    pendingTurns.add(work);
-    work.whenComplete((value, error) -> pendingTurns.remove(work));
-    return work;
-  }
-
-  /** Wait for turns being ingested in the background. */
-  public void settle() {
-    for (CompletableFuture<?> work : List.copyOf(pendingTurns)) {
-      try {
-        work.join();
-      } catch (RuntimeException ignored) {
-        // Settled either way.
-      }
-    }
   }
 
   /**
@@ -434,10 +389,8 @@ public final class ContextRuntime {
       });
       sessionOwners.remove(sessionId);
       lastSessions.values().removeIf(sessionId::equals);
-      opened.remove(sessionId);
       catalogFetched.remove(sessionId);
       seeds.keySet().removeIf(k -> k.startsWith(prefix));
-      seededPayloads.keySet().removeIf(k -> k.startsWith(prefix));
       sent.remove(sessionId);
       all = new ArrayList<>(catalogs.values());
     }
@@ -447,13 +400,11 @@ public final class ContextRuntime {
 
   /** Close {@code auth}'s connection, draining its deliveries. Final: the auth, and hooks or tools built with it, stop working. */
   public void release(PerCallAuth auth) {
-    settle();
     connections.release(auth);
   }
 
   /** Drain every delivery and close every connection. Call on shutdown. */
   public void close() {
-    settle();
     connections.close();
     List<PackCatalog> all;
     synchronized (lock) {
@@ -472,7 +423,6 @@ public final class ContextRuntime {
         return true;
       });
       seeds.keySet().removeIf(k -> k.endsWith(suffix));
-      seededPayloads.keySet().removeIf(k -> k.endsWith(suffix));
     }
     closing.forEach(SessionManager::close);
   }
@@ -487,37 +437,6 @@ public final class ContextRuntime {
     Objects.requireNonNull(next, "contextMode");
     if (next != mode) log.log(Level.INFO, "[" + name + "] context_mode: " + mode + " → " + next + " (runtime toggle)");
     mode = next;
-  }
-
-  /** Claim the conversation's first-turn slot; true when this is that turn and the mode is AUTO. */
-  public boolean shouldSeed(String sessionId) {
-    boolean isOpen;
-    synchronized (lock) {
-      isOpen = opened.add(sessionId);
-    }
-    return isOpen && mode == ContextMode.AUTO;
-  }
-
-  /**
-   * On a session's first turn in AUTO mode, read its context and keep it for
-   * the turn's first recall call (one Beacon round-trip saved). Best-effort;
-   * claims the slot either way.
-   */
-  public void seedForRecall(Resolved resolved) {
-    if (resolved.sessionId() == null || !shouldSeed(resolved.sessionId())) return;
-    ContextResponse context = read(resolved);
-    if (context != null) {
-      synchronized (lock) {
-        seededPayloads.put(resolved.sessionId() + SEP + resolved.conn().key(), context);
-      }
-    }
-  }
-
-  /** Context for the conversation's first turn in AUTO mode, else "". Claims the slot either way. */
-  public String seedContext(Resolved resolved, ContextFormatter formatter) {
-    if (resolved.sessionId() == null || !shouldSeed(resolved.sessionId())) return "";
-    ContextResponse context = read(resolved);
-    return context == null ? "" : (formatter == null ? ContextFormatter.standard() : formatter).format(context);
   }
 
   /**
@@ -539,27 +458,45 @@ public final class ContextRuntime {
       }
     }
     if (mine) {
-      try {
-        ContextResponse context = read(resolved);
-        seed.complete(context == null ? "" : (formatter == null ? ContextFormatter.standard() : formatter).format(context));
-      } catch (RuntimeException e) {
-        // As Python's seeded_context: continue without context, and don't cache the failure (the next turn reads again).
-        log.log(Level.WARNING, "[" + name + "] context seeding failed [session=" + resolved.sessionId().substring(0, Math.min(8, resolved.sessionId().length())) + "]; continuing without it", e);
+      ContextResponse context = read(resolved);
+      String text = context == null ? null : format(context, formatter, resolved.sessionId());
+      if (text == null) {
+        // A failed read or formatter isn't cached: the next turn reads again (Python's seeded_context).
         synchronized (lock) {
           seeds.remove(key, seed);
         }
-        seed.complete("");
-      } finally {
-        // An Error gets here with the seed still open: never leave concurrent callers waiting on it.
-        if (!seed.isDone()) {
-          synchronized (lock) {
-            seeds.remove(key, seed);
-          }
-          seed.completeExceptionally(new IllegalStateException(name + ": context seeding failed"));
-        }
       }
+      seed.complete(text == null ? "" : text);
     }
     return seed.join();
+  }
+
+  /**
+   * What an adapter adds to the system message each turn: the FAST context
+   * (AUTO mode, read once per session) and, with the pack tool, the
+   * context-pack instruction and {@code [Available context packs]} catalog.
+   * Joined by a blank line; "" when there is nothing to add.
+   */
+  public String systemAddendum(Resolved resolved, ContextFormatter formatter, boolean contextPackTool) {
+    List<String> parts = new ArrayList<>(2);
+    String seeded = seededContext(resolved, formatter);
+    if (!seeded.isEmpty()) parts.add(seeded);
+    if (contextPackTool) parts.add(contextPackBlock(resolved));
+    return String.join("\n\n", parts);
+  }
+
+  /**
+   * {@code context} formatted, or null when the formatter fails:
+   * as Python's {@code seeded_context}, the turn continues without context.
+   * Catches {@link Error} too, so a shared seed is always completed.
+   */
+  private String format(ContextResponse context, ContextFormatter formatter, String sessionId) {
+    try {
+      return (formatter == null ? ContextFormatter.standard() : formatter).format(context);
+    } catch (RuntimeException | Error e) {
+      log.log(Level.WARNING, "[" + name + "] context seeding failed [session=" + sessionId.substring(0, Math.min(8, sessionId.length())) + "]; continuing without it", e);
+      return null;
+    }
   }
 
   // ── Reads ──
@@ -596,12 +533,7 @@ public final class ContextRuntime {
     if (resolved.sessionId() == null) {
       return miss(onMiss, "Context recall is not available for this turn — there is no conversation yet.");
     }
-    // The turn's first recall serves what the auto-seed read; later recalls read live.
-    ContextResponse seeded;
-    synchronized (lock) {
-      seeded = seededPayloads.remove(resolved.sessionId() + SEP + resolved.conn().key());
-    }
-    ContextResponse context = seeded != null ? seeded : read(resolved);
+    ContextResponse context = read(resolved);
     boolean has = context != null && !context.entries().isEmpty();
     // Audit actor + target + outcome only — never the payload.
     log.log(
@@ -783,17 +715,9 @@ public final class ContextRuntime {
 
   /** A tool call's arguments as a map: an object, or JSON object text; anything else is no arguments. */
   static Map<String, Object> toolInput(Object args) {
-    Object parsed = args;
-    if (args instanceof String text) {
-      try {
-        parsed = Json.MAPPER.readValue(text.isBlank() ? "{}" : text, Object.class);
-      } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-        parsed = null; // Not JSON: no arguments.
-      }
-    }
-    Map<String, Object> out = new LinkedHashMap<>();
-    if (parsed instanceof Map<?, ?> map) map.forEach((k, v) -> out.put(String.valueOf(k), v));
-    return out;
+    // Text that isn't a JSON object means no arguments.
+    Map<String, Object> parsed = args instanceof String text ? Json.objectOrNull(text) : args instanceof Map<?, ?> ? Json.toMap(args) : null;
+    return parsed == null ? new LinkedHashMap<>() : parsed;
   }
 
   /** The agent's pack list from Beacon (best-effort: null on failure). */
@@ -950,7 +874,7 @@ public final class ContextRuntime {
 
   /** Interaction id for one turn: {@code turn-} + 12 hex characters (every SDK). */
   public static String newTurnId() {
-    return "turn-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+    return SessionIds.allocate("turn");
   }
 
   static String describe(Throwable error) {

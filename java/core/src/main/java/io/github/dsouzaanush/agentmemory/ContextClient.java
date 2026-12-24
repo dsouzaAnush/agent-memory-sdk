@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Blocking client for the Context Service (Beacon) REST API: auth, base-URL
@@ -447,16 +448,8 @@ public final class ContextClient {
   }
 
   /** A read with the shared retry policy. {@code retryReadTimeout=false}: a request that timed out waiting is not retried. */
-  private static <T> T read(java.util.function.Supplier<T> call, boolean retryReadTimeout) {
-    for (int attempt = 0; ; attempt++) {
-      try {
-        return call.get();
-      } catch (RuntimeException e) {
-        boolean readTimeout = e.getCause() instanceof HttpTimeoutException;
-        if (!Retry.isRetryable(e) || (readTimeout && !retryReadTimeout) || attempt >= Retry.MAX_RETRIES) throw e;
-        Retry.sleep(Retry.delay(attempt, e));
-      }
-    }
+  private static <T> T read(Supplier<T> call, boolean retryReadTimeout) {
+    return Retry.call(call, e -> Retry.isRetryable(e) && (retryReadTimeout || !(e.getCause() instanceof HttpTimeoutException)));
   }
 
   private <T> T send(
