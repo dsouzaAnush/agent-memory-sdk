@@ -45,9 +45,10 @@ jobs:
         run: uv run pytest tests -q -p no:cacheprovider
       - name: Community adapter tests
         run: |
-          # semantic_kernel runs in its own job below.
+          # semantic_kernel and crewai run in their own jobs below.
           for adapter in $(python3 community/upstream_check.py adapters); do
             [ "$adapter" = semantic_kernel ] && continue
+            [ "$adapter" = crewai ] && continue
             echo "::group::$adapter"
             (cd "adapters/$adapter" && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider)
             echo "::endgroup::"
@@ -81,3 +82,15 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --group semantic-kernel
       - run: cd adapters/semantic_kernel && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider
+
+  crewai:
+    # CrewAI pins openai<3, which would hold openai-agents back in the dev extra, so it gets its own environment.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --group crewai
+      - run: cd adapters/crewai && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider

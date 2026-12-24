@@ -1,5 +1,5 @@
 diff --git a/src/agentic_context/__init__.py b/src/agentic_context/__init__.py
-index 9bde92c..ff13c8f 100644
+index 9bde92c..06ef622 100644
 --- a/src/agentic_context/__init__.py
 +++ b/src/agentic_context/__init__.py
 @@ -25,7 +25,8 @@ Preview (exported, not yet semver-committed):
@@ -8,17 +8,18 @@ index 9bde92c..ff13c8f 100644
      ClaudeAdapter, GoogleAdkAdapter, LangGraphAdapter, FoundryAdapter,
 -    OpenAIAdapter.
 +    OpenAIAdapter, PydanticAIAdapter, SemanticKernelAdapter, BedrockAgentsAdapter,
-+    AgentforceAdapter, HerokuAdapter, FinAdapter, StrandsAdapter.
++    AgentforceAdapter, HerokuAdapter, FinAdapter, StrandsAdapter, CrewAIAdapter.
  
  The five framework adapters are re-exported here so a single
  ``from agentic_context import ClaudeAdapter`` works even though each adapter
-@@ -88,10 +89,17 @@ if TYPE_CHECKING:
+@@ -88,10 +89,18 @@ if TYPE_CHECKING:
      # Import-time only for type checkers/IDEs; never executed at runtime, so it
      # neither triggers the circular import nor requires the framework SDKs.
      from agentic_context_adk import GoogleAdkAdapter
 +    from agentic_context_agentforce import AgentforceAdapter
 +    from agentic_context_bedrock_agents import BedrockAgentsAdapter
      from agentic_context_claude import ClaudeAdapter
++    from agentic_context_crewai import CrewAIAdapter
 +    from agentic_context_fin import FinAdapter
      from agentic_context_foundry import FoundryAdapter
 +    from agentic_context_heroku import HerokuAdapter
@@ -30,7 +31,7 @@ index 9bde92c..ff13c8f 100644
  
  # name exposed on `agentic_context` -> (module to import, attribute in it)
  _LAZY_ADAPTERS = {
-@@ -100,6 +108,13 @@ _LAZY_ADAPTERS = {
+@@ -100,6 +109,14 @@ _LAZY_ADAPTERS = {
      "LangGraphAdapter": ("agentic_context_langgraph", "LangGraphAdapter"),
      "FoundryAdapter": ("agentic_context_foundry", "FoundryAdapter"),
      "OpenAIAdapter": ("agentic_context_openai", "OpenAIAdapter"),
@@ -41,10 +42,11 @@ index 9bde92c..ff13c8f 100644
 +    "HerokuAdapter": ("agentic_context_heroku", "HerokuAdapter"),
 +    "FinAdapter": ("agentic_context_fin", "FinAdapter"),
 +    "StrandsAdapter": ("agentic_context_strands", "StrandsAdapter"),
++    "CrewAIAdapter": ("agentic_context_crewai", "CrewAIAdapter"),
  }
  
  # adapter attribute name -> the pip install command for its framework SDK.
-@@ -113,6 +128,15 @@ _ADAPTER_SDK_INSTALL = {
+@@ -113,6 +130,16 @@ _ADAPTER_SDK_INSTALL = {
      "LangGraphAdapter": "pip install langgraph langchain-core",
      "FoundryAdapter": "pip install agent-framework-foundry",
      "OpenAIAdapter": "pip install openai-agents",
@@ -57,10 +59,11 @@ index 9bde92c..ff13c8f 100644
 +    "HerokuAdapter": "pip install httpx",
 +    "FinAdapter": "pip install httpx",
 +    "StrandsAdapter": "pip install strands-agents",
++    "CrewAIAdapter": "pip install crewai",
  }
  
  
-@@ -221,6 +245,13 @@ __all__ = [
+@@ -221,6 +248,14 @@ __all__ = [
      "LangGraphAdapter",
      "FoundryAdapter",
      "OpenAIAdapter",
@@ -71,6 +74,7 @@ index 9bde92c..ff13c8f 100644
 +    "HerokuAdapter",
 +    "FinAdapter",
 +    "StrandsAdapter",
++    "CrewAIAdapter",
  ]
  
  __version__ = "0.7.0"

@@ -186,6 +186,9 @@
         },
         "StrandsAdapter": {
           "na": "subpath export ./strands: importing the core never loads a framework SDK"
+        },
+        "CrewAIAdapter": {
+          "na": "CrewAI is Python-only"
         }
       }
     },
@@ -488,6 +491,10 @@
           "na": "TypeScript has no Responses-items layer (ItemsAdapterBase); messages map straight to records with recordsFromMessages"
         }
       }
+    },
+    "agentic_context_crewai": {
+      "entry": null,
+      "na": "CrewAI is Python-only"
     }
   }
 }

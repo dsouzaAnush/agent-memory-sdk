@@ -5,6 +5,17 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — CrewAI adapter
+- **`CrewAIAdapter`** (Python, `agentic_context_crewai`, `crewai` >= 1.15.25):
+  `kickoff(agent_or_crew, ..., session_id=, auth=)` runs one turn with the
+  conversation and user bound for that run (a context variable, so
+  concurrent kickoffs never mix). `default_tools()` gives
+  `recall_customer_context` and `get_context_pack` once, at agent build;
+  every agent's model calls get the context and context-pack catalog as a
+  system message through execution-scoped CrewAI hooks; the turn posts as
+  your message, tool calls and results, and the final answer. Its tests run in
+  their own `crewai` dependency group (CrewAI pins `openai<3`).
+
 ### Added — Strands Agents (Python) and Mastra (TypeScript) adapters
 - **`StrandsAdapter`** (Python, `agentic_context_strands`, `strands-agents`
   >= 1.60): `plugin(session_id, auth=...)` is a Strands plugin that adds
