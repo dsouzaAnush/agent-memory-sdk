@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, Salesforce, Inc.,
+  All rights reserved.
+  For full license text, see the LICENSE.txt file
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.dsouzaanush</groupId>
+    <artifactId>agent-memory-sdk-parent</artifactId>
+    <version>0.11.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>agent-memory-sdk-agentforce</artifactId>
+  <name>Agent Memory for Agentforce</name>
+  <description>Salesforce Agentforce Agent API client that seeds and records Agent Memory.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.dsouzaanush</groupId>
+      <artifactId>agent-memory-sdk</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>io.github.dsouzaanush</groupId>
+      <artifactId>agent-memory-sdk</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

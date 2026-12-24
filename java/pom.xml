@@ -33,6 +33,12 @@
     <module>core</module>
     <module>spring-ai</module>
     <module>langchain4j</module>
+    <module>adk</module>
+    <module>agentforce</module>
+    <module>bedrock-agents</module>
+    <module>fin</module>
+    <module>otel</module>
+    <module>semantic-kernel</module>
   </modules>
 
   <properties>

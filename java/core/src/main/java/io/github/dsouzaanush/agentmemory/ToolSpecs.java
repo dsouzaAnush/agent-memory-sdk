@@ -208,6 +208,22 @@ public final class ToolSpecs {
   }
 
   /**
+   * A {@code context_pack_version} from a framework that passes arguments as
+   * text: {@code "7"} → 7, blank → null. Anything else is passed on, for the
+   * pack tool to refuse.
+   */
+  public static Object coercePackVersion(Object value) {
+    if (!(value instanceof String s)) return value;
+    String text = s.strip();
+    if (text.isEmpty()) return null;
+    try {
+      return Integer.parseInt(text);
+    } catch (NumberFormatException e) {
+      return value;
+    }
+  }
+
+  /**
    * Re-render a catalog block after a "version_expired": set {@code packId}'s
    * {@code version} to {@code newVersion}, or drop it when that is not an integer.
    * Only {@code version} changes. Returns the block unchanged when it is malformed

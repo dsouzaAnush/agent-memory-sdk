@@ -5,6 +5,16 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — Java adapters and single-user client
+- **Java** (`java/`, not published): `AgentContextClient`, the single-user
+  tool facade, in core; and new modules `adk` (`GoogleAdkAdapter`, Google ADK
+  for Java 2.x), `agentforce` (`AgentforceAdapter`), `bedrock-agents`
+  (`BedrockAgentsAdapter`, AWS SDK v2), `semantic-kernel`
+  (`SemanticKernelAdapter`, Semantic Kernel for Java 1.x), `fin`
+  (`FinAdapter`) and `otel` (`AgentMemoryInstrumentor`, one span per HTTP
+  request). `java/parity.json` has no pending entries; each adapter module
+  checks its own package against the Python surface.
+
 ### Added — LlamaIndex adapter
 - **`LlamaIndexAdapter`** (Python, `agentic_context_llamaindex`,
   `llama-index-core` >= 0.14): `run(agent, user_msg, session_id=, auth=,
