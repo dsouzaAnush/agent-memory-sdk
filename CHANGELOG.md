@@ -5,6 +5,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — LlamaIndex adapter
+- **`LlamaIndexAdapter`** (Python, `agentic_context_llamaindex`,
+  `llama-index-core` >= 0.14): `run(agent, user_msg, session_id=, auth=,
+  memory=)` runs one turn of a `FunctionAgent`, `ReActAgent`
+  or a multi-agent `AgentWorkflow`. For that run it wraps the agent's memory so
+  every model call gets the context and context-pack catalog as a system
+  message (nothing extra is stored in your memory), and `default_tools()`
+  gives `recall_customer_context` and `get_context_pack` as `FunctionTool`s
+  that read the conversation and user from the run's `Context`, so one set
+  serves every user. The turn posts from LlamaIndex's `AgentOutput`: your
+  message, each tool call and result (handoffs included), and the final
+  answer. `on_event=` receives streamed workflow events.
+
 ### Added — CrewAI adapter
 - **`CrewAIAdapter`** (Python, `agentic_context_crewai`, `crewai` >= 1.15.25):
   `kickoff(agent_or_crew, ..., session_id=, auth=)` runs one turn with the

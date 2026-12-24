@@ -26,7 +26,8 @@ Preview (exported, not yet semver-committed):
 Unified adapter façade (lazily loaded):
     ClaudeAdapter, GoogleAdkAdapter, LangGraphAdapter, FoundryAdapter,
     OpenAIAdapter, PydanticAIAdapter, SemanticKernelAdapter, BedrockAgentsAdapter,
-    AgentforceAdapter, HerokuAdapter, FinAdapter, StrandsAdapter, CrewAIAdapter.
+    AgentforceAdapter, HerokuAdapter, FinAdapter, StrandsAdapter, CrewAIAdapter,
+    LlamaIndexAdapter.
 
 The five framework adapters are re-exported here so a single
 ``from agentic_context import ClaudeAdapter`` works even though each adapter
@@ -96,6 +97,7 @@ if TYPE_CHECKING:
     from agentic_context_fin import FinAdapter
     from agentic_context_foundry import FoundryAdapter
     from agentic_context_heroku import HerokuAdapter
+    from agentic_context_llamaindex import LlamaIndexAdapter
     from agentic_context_langgraph import LangGraphAdapter
     from agentic_context_openai import OpenAIAdapter
     from agentic_context_pydantic_ai import PydanticAIAdapter
@@ -117,6 +119,7 @@ _LAZY_ADAPTERS = {
     "FinAdapter": ("agentic_context_fin", "FinAdapter"),
     "StrandsAdapter": ("agentic_context_strands", "StrandsAdapter"),
     "CrewAIAdapter": ("agentic_context_crewai", "CrewAIAdapter"),
+    "LlamaIndexAdapter": ("agentic_context_llamaindex", "LlamaIndexAdapter"),
 }
 
 # adapter attribute name -> the pip install command for its framework SDK.
@@ -140,6 +143,7 @@ _ADAPTER_SDK_INSTALL = {
     "FinAdapter": "pip install httpx",
     "StrandsAdapter": "pip install strands-agents",
     "CrewAIAdapter": "pip install crewai",
+    "LlamaIndexAdapter": "pip install llama-index-core",
 }
 
 
@@ -256,6 +260,7 @@ __all__ = [
     "FinAdapter",
     "StrandsAdapter",
     "CrewAIAdapter",
+    "LlamaIndexAdapter",
 ]
 
 __version__ = "0.7.0"
