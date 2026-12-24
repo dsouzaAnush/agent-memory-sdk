@@ -52,8 +52,13 @@ import { RuntimeAdapter, defaultContextFormatter, type AdapterOptions, type Call
 export const AGENT_API = 'https://api.salesforce.com/einstein/ai-agent/v1';
 /** The agent's Text context variable for Agent Memory context (formerly `DEFAULT_CONTEXT_VARIABLE`). */
 export const CONTEXT_VARIABLE = 'customer_context';
-/** Message types whose `message` is text the agent said to the user. */
-export const AGENT_TEXT_TYPES: ReadonlySet<string> = new Set(['Inform', 'Inquire', 'Confirm', 'Escalate']);
+/**
+ * Message types whose `message` is text the agent said to the user: every
+ * response type whose schema has a `message` string in the Agent API spec
+ * (developer.salesforce.com/static/genai/agentforce/agent-api/agents.yaml).
+ * Escalate has none. The same set as Python's adapter.
+ */
+export const AGENT_TEXT_TYPES: ReadonlySet<string> = new Set(['Inform', 'Inquire', 'Confirm', 'Failure']);
 
 type Obj = Record<string, any>;
 
@@ -195,7 +200,7 @@ export interface AgentforceReply {
  * One Agent API exchange from `send`: the reply text, the raw `messages` and
  * the Agent API session it ran in. `ended` is set when Agentforce closed the
  * session (a `SessionEnded` message); `escalated` when it handed off
- * (an `Escalation` or `Escalate` message). Python's `AgentforceTurn`.
+ * (an `Escalate` message). Python's `AgentforceTurn`.
  */
 export interface AgentforceTurn {
   text: string;
@@ -505,7 +510,7 @@ export class AgentforceAdapter extends RuntimeAdapter {
       agentforceSessionId: session.agentforceSessionId,
       messages: reply.messages,
       ended,
-      escalated: reply.messages.some((m) => m.type === 'Escalation' || m.type === 'Escalate'),
+      escalated: reply.messages.some((m) => m.type === 'Escalate'),
       records: reply.records,
     };
   }

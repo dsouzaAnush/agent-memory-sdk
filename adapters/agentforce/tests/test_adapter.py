@@ -137,3 +137,26 @@ def test_snapshot_maps_messages() -> None:
     adapter = AgentforceAdapter("bot", context_mode="manual")
     records = adapter.snapshot("conv-9", [inform("Hello", "m-9")], user_text="Hi", owner_id="dave")
     assert [(r.event_type, r.content) for r in records] == [("user_message", "Hi"), ("agent_response", "Hello")]
+
+
+def test_text_types_follow_the_agent_api_spec() -> None:
+    """Inform, Inquire, Confirm and Failure carry ``message`` text; Escalate,
+    ProgressIndicator and SessionEnded do not. Same set as the TypeScript adapter."""
+    from agentic_context_agentforce import AgentforceTurn, reply_text
+
+    messages = [
+        {"type": "ProgressIndicator", "id": "p", "message": "Looking that up..."},
+        inform("Shipped.", "m-1"),
+        {"type": "Inquire", "id": "m-2", "message": "Which order?", "collect": []},
+        {"type": "Confirm", "id": "m-3", "message": "Cancel order A1?", "confirm": []},
+        {"type": "Failure", "id": "m-4", "message": "I couldn't do that.", "code": "ACTION_FAILED"},
+        {"type": "Escalate", "id": "m-5", "targets": []},
+        {"type": "Inform", "id": "m-6", "message": ""},
+    ]
+    assert reply_text(messages) == "Shipped.\nWhich order?\nCancel order A1?\nI couldn't do that."
+    adapter = AgentforceAdapter("bot", context_mode="manual")
+    records = adapter.snapshot("conv-9", messages, owner_id="dave")
+    assert [r.content for r in records] == ["Shipped.", "Which order?", "Cancel order A1?", "I couldn't do that."]
+    turn = AgentforceTurn(text="", session_id="c", agentforce_session_id="a", messages=messages)
+    assert turn.escalated
+    assert not AgentforceTurn(text="", session_id="c", agentforce_session_id="a", messages=messages[:5]).escalated

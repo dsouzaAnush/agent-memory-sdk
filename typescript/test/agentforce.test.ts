@@ -317,3 +317,16 @@ describe('Python-shaped API (send / start / end / pushMessages)', () => {
     expect(api.sent.filter((s) => s.method === 'DELETE')).toHaveLength(0);
   });
 });
+
+it('text types follow the Agent API spec, the same set as Python', () => {
+  const messages = [
+    { type: 'ProgressIndicator', id: 'p', message: 'Looking that up...' },
+    { type: 'Inform', id: 'm-1', message: 'Shipped.' },
+    { type: 'Inquire', id: 'm-2', message: 'Which order?', collect: [] },
+    { type: 'Confirm', id: 'm-3', message: 'Cancel order A1?', confirm: [] },
+    { type: 'Failure', id: 'm-4', message: "I couldn't do that.", code: 'ACTION_FAILED' },
+    { type: 'Escalate', id: 'm-5', targets: [] },
+    { type: 'Inform', id: 'm-6', message: '' },
+  ];
+  expect(replyText({ messages })).toBe("Shipped.\nWhich order?\nCancel order A1?\nI couldn't do that.");
+});
