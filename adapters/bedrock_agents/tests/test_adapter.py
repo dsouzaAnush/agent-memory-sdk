@@ -225,6 +225,69 @@ async def test_caller_action_groups_end_the_turn_and_recall_results_are_held(moc
     assert second[1]["variable"] == {"Name": "get_invoice", "OutputValueText": '{"paid": true}'}
 
 
+async def test_running_out_of_round_trips_hands_the_round_back(mock_async_clients) -> None:
+    mock_async_clients["retrieval"].get_context.return_value = CONTEXT
+    auth = ctx_auth("dana", aid="bot")
+    runtime = FakeRuntime(
+        [return_control("inv-9", function_input("agent_context", "recall_customer_context", topic="tier"))],
+        [chunk("You're Gold tier.")],
+    )
+    adapter = _adapter(runtime, context_mode="manual")
+
+    turn = await adapter.invoke("What tier am I?", session_id="ses-9", auth=auth, max_round_trips=1)
+    assert len(runtime.requests) == 1
+    assert turn.return_control is not None and turn.return_control["invocationId"] == "inv-9"
+    final = await adapter.invoke(None, session_id="ses-9", auth=auth, invocation_id="inv-9")
+    await adapter.close()
+
+    assert final.text == "You're Gold tier."
+    resumed = runtime.requests[1]["sessionState"]
+    assert resumed["invocationId"] == "inv-9"
+    [result] = resumed["returnControlInvocationResults"]
+    assert json.loads(result["functionResult"]["responseBody"]["TEXT"]["body"]) == CONTEXT
+
+
+async def test_resuming_ignores_caller_answers_to_our_calls(mock_async_clients) -> None:
+    mock_async_clients["retrieval"].get_context.return_value = CONTEXT
+    auth = ctx_auth("erin", aid="bot")
+    runtime = FakeRuntime(
+        [return_control("inv-10", function_input("agent_context", "recall_customer_context", topic="tier"))],
+        [chunk("Gold.")],
+    )
+    adapter = _adapter(runtime, context_mode="manual")
+
+    turn = await adapter.invoke("Tier?", session_id="ses-10", auth=auth, max_round_trips=1)
+    theirs = {"functionResult": {"actionGroup": "agent_context", "function": "recall_customer_context",
+                                 "responseState": "FAILURE", "responseBody": {"TEXT": {"body": "?"}}}}
+    await adapter.invoke(None, session_id="ses-10", auth=auth, return_control_results=[theirs],
+                         invocation_id=turn.return_control["invocationId"])
+    await adapter.close()
+
+    [result] = runtime.requests[1]["sessionState"]["returnControlInvocationResults"]
+    assert json.loads(result["functionResult"]["responseBody"]["TEXT"]["body"]) == CONTEXT
+
+
+async def test_resuming_with_nothing_to_send_is_a_clear_error(mock_async_clients) -> None:
+    adapter = _adapter(FakeRuntime(), context_mode="manual")
+    with pytest.raises(ValueError, match="needs return_control_results"):
+        await adapter.invoke(None, session_id="ses-11", auth=ctx_auth("f", aid="bot"), invocation_id="nope")
+    await adapter.close()
+
+
+async def test_ending_the_session_drops_a_held_round(mock_async_clients) -> None:
+    mock_async_clients["retrieval"].get_context.return_value = CONTEXT
+    auth = ctx_auth("gil", aid="bot")
+    runtime = FakeRuntime(
+        [return_control("inv-12", function_input("agent_context", "recall_customer_context", topic="tier"))])
+    adapter = _adapter(runtime, context_mode="manual")
+
+    await adapter.invoke("Tier?", session_id="ses-12", auth=auth, max_round_trips=1)
+    await adapter.end_session("ses-12")
+    with pytest.raises(ValueError, match="needs return_control_results"):
+        await adapter.invoke(None, session_id="ses-12", auth=auth, invocation_id="inv-12")
+    await adapter.close()
+
+
 async def test_sub_agent_traces_are_opt_in_but_the_collaborator_call_is_kept(mock_async_clients) -> None:
     events = [
         trace({"invocationInput": {"traceId": "c-1", "invocationType": "AGENT_COLLABORATOR",

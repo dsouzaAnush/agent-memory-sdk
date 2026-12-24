@@ -41,6 +41,7 @@
 import { createHash } from 'node:crypto';
 import { InvokeAgentCommand, type BedrockAgentRuntimeClient, type InvokeAgentCommandInput, type ResponseStream } from '@aws-sdk/client-bedrock-agent-runtime';
 import { toText } from '../mappers/responses-items.ts';
+import type { PerCallAuth } from '../connections.ts';
 import type { AceRecord } from '../models.ts';
 import { pyJsonDumps } from '../py-json.ts';
 import {
@@ -175,10 +176,13 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
 
   invocations.forEach((invocation, number) => {
     if (invocation.inputText)
-      add(`${turnId}-${number}-input`, 'user_message', undefined, { participant_id: opts.ownerParticipantId, content: invocation.inputText });
+      add(`${turnId}-${number}-input`, 'user_message', undefined, {
+        participant_id: opts.ownerParticipantId,
+        content: invocation.inputText,
+      });
     const state = invocation.sessionState ?? {};
     const results = ((state.returnControlInvocationResults ?? []) as Obj[]).map(unwrap);
-    callIds(state.invocationId ?? turnId, results).forEach((id, i) => result(`${id}-result`, nameOf(results[i]!), responseBodyText(results[i]!.responseBody)));
+    callIds(state.invocationId ?? turnId, results).forEach((id, i) => result(`${id}-out`, nameOf(results[i]!), responseBodyText(results[i]!.responseBody)));
 
     const open = new Map<string, [string, string]>(); // traceId → [record id, tool name]
     for (const event of invocation.events ?? []) {
@@ -265,7 +269,7 @@ function traceResult(obs: Obj, when: Date | undefined, result: Emit, open: Map<s
     output = code.executionError || code.executionOutput || (code.executionTimeout ? '[timeout]' : '');
   } else if (obs.agentCollaboratorInvocationOutput) output = obs.agentCollaboratorInvocationOutput.output?.text ?? '';
   else return;
-  result(`${id}-result`, name, output, when);
+  result(`${id}-out`, name, output, when);
 }
 
 /** One `invoke()`: the answer, every raw event, and any return control left for the caller. */
@@ -316,7 +320,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
   readonly actionGroupName: string;
   readonly contextAttribute: string;
   /** (session, auth) → [invocationId, memory results held while the caller answers its own action groups]. */
-  private readonly held = new Map<string, Map<unknown, [string, Obj[]]>>();
+  private readonly held = new Map<string, Map<unknown, [string | undefined, Obj[]]>>();
 
   constructor({
     client,
@@ -381,7 +385,9 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
    * the `actionGroup` your agent was created with; `validPackIds` pins the pack
    * ids this agent advertises. To continue after `turn.returnControl`, pass
    * `undefined` text with `returnControlResults` and `invocationId`; memory
-   * results from the same round are added for you.
+   * results from the same round are added for you. If `maxRoundTrips` runs
+   * out while Bedrock waits on recall or pack answers, `turn.returnControl` is
+   * set too; resume with `undefined` text and that `invocationId` alone.
    */
   async invoke(inputText: string | undefined, opts: InvokeOptions): Promise<BedrockAgentTurn> {
     if (!this.client) throw new Error('BedrockAgentsAdapter.invoke needs client: new BedrockAgentRuntimeClient({...})');
@@ -402,16 +408,28 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     let results = [...(opts.returnControlResults ?? [])];
     let invocationId = opts.invocationId;
     const held = this.held.get(sessionId)?.get(opts.auth);
-    this.held.get(sessionId)?.delete(opts.auth);
-    if (results.length && held && (invocationId === undefined || invocationId === held[0])) {
+    // Held results go with the caller's own, or alone when the caller
+    // resumes (undefined text) a round that ran out of round trips.
+    if (held && (invocationId === undefined || invocationId === held[0]) && (results.length || inputText === undefined)) {
       invocationId = held[0];
-      results = [...held[1], ...results];
+      // Our action group's calls are answered already: drop any answer the caller gave them.
+      results = [...held[1], ...results.filter((r) => unwrap(r).actionGroup !== this.actionGroupName)];
+    } else if (inputText === undefined && !results.length) {
+      throw new Error(
+        'BedrockAgentsAdapter.invoke(undefined, ...) needs returnControlResults, or the invocationId of a round handed back with turn.returnControl',
+      );
     }
+    this.forget(sessionId, opts.auth);
 
     const invocations: BedrockInvocation[] = [];
     const allEvents: Obj[] = [];
     let text: string | undefined = inputText;
     let pending: Obj | undefined;
+    let control: Obj | undefined;
+    const hold = (id: string | undefined, memoryResults: Obj[]) => {
+      if (!this.held.has(sessionId)) this.held.set(sessionId, new Map());
+      this.held.get(sessionId)!.set(opts.auth, [id, memoryResults]);
+    };
     try {
       for (let round = 0; round < Math.max(1, opts.maxRoundTrips ?? 5); round++) {
         const state: Obj = { ...baseState };
@@ -432,7 +450,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
         invocations.push({ inputText: text ?? null, sessionState: state, events });
         text = undefined;
         results = [];
-        const control = events.find((e) => e.returnControl)?.returnControl as Obj | undefined;
+        control = events.find((e) => e.returnControl)?.returnControl as Obj | undefined;
         if (!control) break;
         const inputs = ((control.invocationInputs ?? []) as Obj[]).map(unwrap);
         const memory = inputs.filter((i) => i.actionGroup === this.actionGroupName);
@@ -441,14 +459,18 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
         invocationId = control.invocationId;
         if (memory.length < inputs.length) {
           // Bedrock wants every result of a round together: hold ours until the caller answers its own.
-          if (memoryResults.length) {
-            if (!this.held.has(sessionId)) this.held.set(sessionId, new Map());
-            this.held.get(sessionId)!.set(opts.auth, [invocationId ?? '', memoryResults]);
-          }
+          if (memoryResults.length) hold(invocationId, memoryResults);
           pending = control;
           break;
         }
         results = memoryResults;
+      }
+      if (results.length) {
+        // Out of round trips with our answers unsent: Bedrock is still waiting,
+        // so hold them and hand the round back (resume with
+        // invoke(undefined, { invocationId: turn.returnControl.invocationId })).
+        hold(invocationId, results);
+        pending = control;
       }
     } finally {
       if (invocations.length) {
@@ -460,6 +482,30 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
       .map((e) => chunkText(e.chunk.bytes))
       .join('');
     return { text: answer, sessionId, events: allEvents, returnControl: pending };
+  }
+
+  /** Drop `auth`'s held answers in `sessionId`, and the session's entry once it is empty. */
+  private forget(sessionId: string, auth: unknown): void {
+    const bySession = this.held.get(sessionId);
+    if (bySession?.delete(auth) && !bySession.size) this.held.delete(sessionId);
+  }
+
+  /** Also forget that user's held round-trip answers. */
+  override async release(auth: PerCallAuth): Promise<void> {
+    for (const sessionId of [...this.held.keys()]) this.forget(sessionId, auth);
+    await super.release(auth);
+  }
+
+  /** Also forget the conversation's held round-trip answers. */
+  override async endSession(sessionId: string): Promise<void> {
+    this.held.delete(sessionId);
+    await super.endSession(sessionId);
+  }
+
+  /** Also forget every held round-trip answer. */
+  override async close(): Promise<void> {
+    this.held.clear();
+    await super.close();
   }
 
   private async answer(invocation: Obj, sessionId: string, call: CallOptions, contextPacks?: ContextPackToolOptions): Promise<Obj> {

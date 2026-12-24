@@ -355,7 +355,7 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
         self.include_collaborator_traces = include_collaborator_traces
         # (session, id(auth)) → (invocationId, recall results held back while
         # the caller answers its own action groups from the same returnControl).
-        self._held: dict[tuple[str, int], tuple[str, list[dict[str, Any]]]] = {}
+        self._held: dict[tuple[str, int], tuple[str | None, list[dict[str, Any]]]] = {}
 
     # ─── Agent setup ──────────────────────────────────────────────
 
@@ -392,6 +392,21 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
             "actionGroupState": "ENABLED",
         }
 
+    async def release(self, auth: PerCallAuth) -> None:
+        """Also forget that user's held round-trip answers."""
+        self._held = {k: v for k, v in self._held.items() if k[1] != id(auth)}
+        await super().release(auth)
+
+    async def end_session(self, session_id: str) -> None:
+        """Also forget the conversation's held round-trip answers."""
+        self._held = {k: v for k, v in self._held.items() if k[0] != session_id}
+        await super().end_session(session_id)
+
+    async def close(self) -> None:
+        """Also forget every held round-trip answer."""
+        self._held.clear()
+        await super().close()
+
     # ─── One-call wiring ──────────────────────────────────────────
 
     async def invoke(
@@ -422,7 +437,10 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
         To continue after ``turn.return_control``, pass ``input_text=None``,
         your ``return_control_results`` (``functionResult`` / ``apiResult``
         entries) and ``invocation_id`` (``turn.return_control["invocationId"]``);
-        recall results from the same round are added for you.
+        recall results from the same round are added for you. If
+        ``max_round_trips`` runs out while Bedrock waits on recall or pack
+        answers, ``turn.return_control`` is set too; resume with
+        ``input_text=None`` and that ``invocation_id`` alone.
         ``invoke_kwargs`` pass through (``memoryId=``, ``endSession=``, ...).
         """
         if self.client is None:
@@ -440,10 +458,18 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
             }
 
         results = list(return_control_results or [])
-        held = self._held.pop((session_id, id(user)), None)
-        if results and held and (invocation_id is None or invocation_id == held[0]):
+        held = self._held.get((session_id, id(user)))
+        # Held results go with the caller's own, or alone when the caller
+        # resumes (input_text=None) a round that ran out of round trips.
+        if held and (invocation_id is None or invocation_id == held[0]) and (results or input_text is None):
             invocation_id = held[0]
-            results = [*held[1], *results]
+            # Our action group's calls are answered already: drop any answer the caller gave them.
+            results = [*held[1], *(r for r in results if _unwrap(r).get("actionGroup") != ACTION_GROUP)]
+        elif input_text is None and not results:
+            raise ValueError(
+                "BedrockAgentsAdapter.invoke(None, ...) needs return_control_results, or the "
+                "invocation_id of a round handed back with turn.return_control")
+        self._held.pop((session_id, id(user)), None)
 
         invocations: list[dict[str, Any]] = []
         all_events: list[dict[str, Any]] = []
@@ -482,10 +508,16 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
                     # Bedrock wants every result of a round together: hold ours
                     # until the caller answers its own action groups.
                     if our_results:
-                        self._held[(session_id, id(user))] = (invocation_id or "", our_results)
+                        self._held[(session_id, id(user))] = (invocation_id, our_results)
                     pending = control
                     break
                 results = our_results
+            if results:
+                # Out of round trips with our answers unsent: Bedrock is still
+                # waiting, so hold them and hand the round back (resume with
+                # invoke(None, invocation_id=turn.return_control["invocationId"])).
+                self._held[(session_id, id(user))] = (invocation_id, results)
+                pending = control
         finally:
             if invocations:
                 try:

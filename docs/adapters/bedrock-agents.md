@@ -44,6 +44,11 @@ and collaborator calls with their results. When the agent calls one of your own
 `RETURN_CONTROL` action groups, `turn.return_control` is set; answer with
 `adapter.invoke(None, session_id=..., return_control_results=[...],
 invocation_id=turn.return_control["invocationId"], auth=user_auth)`.
+`turn.return_control` is also set when `max_round_trips` (default 5) runs out
+while Bedrock still waits on a memory answer. Its inputs are then the adapter's
+own (`agent_context`): resume with the same call and no
+`return_control_results`, and the held answers are sent (any answer you give
+those calls is ignored).
 For AgentCore-hosted agents, use the adapter of the framework you host there
 (Strands has none yet).
 

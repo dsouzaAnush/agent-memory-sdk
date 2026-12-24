@@ -194,6 +194,9 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
    * the stream ends. To continue after {@link BedrockAgentTurn#returnControl()},
    * pass a null {@code inputText} with your {@code returnControlResults} and
    * {@code invocationId}; memory results from the same round are added for you.
+   * If {@code maxRoundTrips} runs out while Bedrock waits on memory answers,
+   * {@code returnControl()} is set too; resume with a null {@code inputText}
+   * and that {@code invocationId} alone.
    */
   public BedrockAgentTurn invoke(String inputText, InvokeOptions opts) {
     if (client == null) throw new IllegalStateException(NAME + ".invoke needs a BedrockAgentRuntimeAsyncClient");
@@ -216,9 +219,24 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
 
     List<InvocationResultMember> results = new ArrayList<>(opts.returnControlResults);
     String invocationId = opts.invocationId;
-    Held kept = takeHeld(sessionId, call.auth());
-    if (!results.isEmpty() && kept != null && (invocationId == null || invocationId.equals(kept.invocationId()))) {
+    Held kept;
+    synchronized (held) {
+      Map<PerCallAuth, Held> byAuth = held.get(sessionId);
+      kept = byAuth == null ? null : byAuth.get(call.auth());
+      // Held results go with the caller's own, or alone when the caller resumes
+      // (inputText null) a round that ran out of round trips.
+      boolean merge = kept != null && (invocationId == null || invocationId.equals(kept.invocationId())) && (!results.isEmpty() || inputText == null);
+      if (!merge && inputText == null && results.isEmpty()) {
+        throw new IllegalArgumentException(
+            NAME + ".invoke(null, ...) needs returnControlResults, or the invocationId of a round handed back with turn.returnControl");
+      }
+      if (byAuth != null && byAuth.remove(call.auth()) != null && byAuth.isEmpty()) held.remove(sessionId);
+      if (!merge) kept = null;
+    }
+    if (kept != null) {
       invocationId = kept.invocationId();
+      // Our action group's calls are answered already: drop any answer the caller gave them.
+      results.removeIf(r -> ACTION_GROUP.equals(resultGroupOf(r)));
       results.addAll(0, kept.results());
     }
 
@@ -226,6 +244,7 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
     List<ResponseStream> allEvents = new ArrayList<>();
     String text = inputText;
     ReturnControlPayload pending = null;
+    ReturnControlPayload control = null;
     try {
       for (int round = 0; round < Math.max(1, opts.maxRoundTrips); round++) {
         SessionState.Builder stateBuilder = base.toBuilder();
@@ -247,7 +266,7 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
         text = null;
         results = new ArrayList<>();
 
-        ReturnControlPayload control = null;
+        control = null;
         for (ResponseStream event : events) {
           if (event instanceof ReturnControlPayload payload) {
             control = payload;
@@ -263,11 +282,17 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
         invocationId = control.invocationId();
         if (ours.size() < inputs.size()) {
           // Bedrock wants every result of a round together: hold ours until the caller answers its own.
-          if (!ours.isEmpty()) putHeld(sessionId, call.auth(), new Held(invocationId == null ? "" : invocationId, ours));
+          if (!ours.isEmpty()) putHeld(sessionId, call.auth(), new Held(invocationId, ours));
           pending = control;
           break;
         }
         results = ours;
+      }
+      if (!results.isEmpty()) {
+        // Out of round trips with our answers unsent: Bedrock is still waiting, so hold
+        // them and hand the round back (resume with a null inputText and that invocationId).
+        putHeld(sessionId, call.auth(), new Held(invocationId, results));
+        pending = control;
       }
     } finally {
       if (!invocations.isEmpty()) {
@@ -330,14 +355,38 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
     return InvocationResultMember.fromFunctionResult(result.build());
   }
 
-  private Held takeHeld(String sessionId, PerCallAuth auth) {
+  /** The action group a return-control result answers. */
+  private static String resultGroupOf(InvocationResultMember result) {
+    if (result.functionResult() != null) return result.functionResult().actionGroup();
+    if (result.apiResult() != null) return result.apiResult().actionGroup();
+    return null;
+  }
+
+  /** Also forget that user's held round-trip answers. */
+  @Override
+  public void release(PerCallAuth auth) {
     synchronized (held) {
-      Map<PerCallAuth, Held> byAuth = held.get(sessionId);
-      if (byAuth == null) return null;
-      Held kept = byAuth.remove(auth);
-      if (byAuth.isEmpty()) held.remove(sessionId);
-      return kept;
+      held.values().removeIf(byAuth -> byAuth.remove(auth) != null && byAuth.isEmpty());
     }
+    super.release(auth);
+  }
+
+  /** Also forget the conversation's held round-trip answers. */
+  @Override
+  public void endSession(String sessionId) {
+    synchronized (held) {
+      held.remove(sessionId);
+    }
+    super.endSession(sessionId);
+  }
+
+  /** Also forget every held round-trip answer. */
+  @Override
+  public void close() {
+    synchronized (held) {
+      held.clear();
+    }
+    super.close();
   }
 
   private void putHeld(String sessionId, PerCallAuth auth, Held value) {

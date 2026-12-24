@@ -10,7 +10,7 @@ import type { AceRecord } from '../src/models.ts';
 import { afterEach } from 'vitest';
 import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
-// Generated from the Python adapter by scripts/build_bedrock_fixture.py.
+// Generated from the Python adapter by scripts/build_fixtures.py.
 const FIXTURE: {
   cases: Array<{
     name: string;
@@ -34,13 +34,14 @@ function decode(value: any): any {
   return value;
 }
 
-/** As Python's model_dump(mode="json", exclude_none, exclude_defaults), without the timestamp. */
+/** As Python's model_dump(mode="json", exclude_none), without the timestamp. */
 function comparable(r: AceRecord) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(r)) {
-    if (v === undefined || v === null || k === 'timestamp' || (k === 'category' && v === 'Message')) continue;
+    if (v === undefined || v === null || k === 'timestamp') continue;
     out[k] = v;
   }
+  out.category = r.category ?? 'Message'; // the Python model's default
   return out;
 }
 
@@ -159,6 +160,58 @@ describe('BedrockAgentsAdapter.invoke', () => {
     const results = t.requests[1].sessionState.returnControlInvocationResults;
     expect(results.map((r: any) => r.functionResult.function)).toEqual(['recall_customer_context', 'refund']);
     expect(t.requests[1].sessionState.invocationId).toBe('inv-2');
+  });
+
+  it('running out of round trips hands the round back; resuming with its invocationId sends the held answers', async () => {
+    const t = await setup([[{ returnControl: { invocationId: 'inv-9', invocationInputs: [memoryCall('tier')] } }], [chunk("You're Gold tier.")]]);
+    const auth = testAuth('dana');
+    const turn = await t.ace.invoke('What tier am I?', { sessionId: 'ses-9', auth, maxRoundTrips: 1 });
+    expect(t.requests).toHaveLength(1);
+    expect(turn.returnControl?.invocationId).toBe('inv-9');
+    const final = await t.ace.invoke(undefined, { sessionId: 'ses-9', auth, invocationId: 'inv-9' });
+    await t.ace.close();
+
+    expect(final.text).toBe("You're Gold tier.");
+    const resumed = t.requests[1].sessionState;
+    expect(resumed.invocationId).toBe('inv-9');
+    expect(resumed.returnControlInvocationResults).toHaveLength(1);
+    expect(JSON.parse(resumed.returnControlInvocationResults[0].functionResult.responseBody.TEXT.body)).toEqual({
+      userContext: [{ sourceType: 'memory', entry: 'Prefers email' }],
+    });
+  });
+
+  it("resuming ignores the caller's answers to our own calls", async () => {
+    const t = await setup([[{ returnControl: { invocationId: 'inv-10', invocationInputs: [memoryCall('tier')] } }], [chunk('Gold.')]]);
+    const auth = testAuth('erin');
+    const turn = await t.ace.invoke('Tier?', { sessionId: 'ses-10', auth, maxRoundTrips: 1 });
+    const theirs = {
+      functionResult: { actionGroup: ACTION_GROUP, function: 'recall_customer_context', responseState: 'FAILURE', responseBody: { TEXT: { body: '?' } } },
+    };
+    await t.ace.invoke(undefined, { sessionId: 'ses-10', auth, returnControlResults: [theirs], invocationId: turn.returnControl?.invocationId });
+    await t.ace.close();
+
+    const results = t.requests[1].sessionState.returnControlInvocationResults;
+    expect(results).toHaveLength(1);
+    expect(JSON.parse(results[0].functionResult.responseBody.TEXT.body)).toEqual({
+      userContext: [{ sourceType: 'memory', entry: 'Prefers email' }],
+    });
+  });
+
+  it('resuming with nothing to send is a clear error', async () => {
+    const t = await setup([]);
+    await expect(t.ace.invoke(undefined, { sessionId: 'ses-11', auth: testAuth('f'), invocationId: 'nope' })).rejects.toThrow('needs returnControlResults');
+    expect(t.requests).toHaveLength(0);
+    await t.ace.close();
+  });
+
+  it('ending the session drops a held round', async () => {
+    const t = await setup([[{ returnControl: { invocationId: 'inv-12', invocationInputs: [memoryCall('tier')] } }]]);
+    const auth = testAuth('gil');
+    await t.ace.invoke('Tier?', { sessionId: 'ses-12', auth, maxRoundTrips: 1 });
+    await t.ace.endSession('ses-12');
+    await expect(t.ace.invoke(undefined, { sessionId: 'ses-12', auth, invocationId: 'inv-12' })).rejects.toThrow('needs returnControlResults');
+    expect(t.requests).toHaveLength(1);
+    await t.ace.close();
   });
 
   it('a failed memory read answers FAILURE instead of ending the turn', async () => {
