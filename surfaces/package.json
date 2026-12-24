@@ -1,0 +1,30 @@
+{
+  "name": "agent-memory-surfaces",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generates the Agent Memory CLI operation table, docs reference pages and MCP tools from the SDK's OpenAPI spec with Cloudflare Forge.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "check:generated": "tsx scripts/generate.ts && git add --intent-to-add out && git diff --exit-code --stat -- out",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run check:generated"
+  },
+  "devDependencies": {
+    "@bytecodealliance/jco": "^1.15.0",
+    "@cloudflare/forge": "0.5.1",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@types/node": "^24.0.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.20.0",
+    "typescript": "5.9",
+    "vitest": "^5.0.5",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

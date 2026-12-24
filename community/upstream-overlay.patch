@@ -1,18 +1,19 @@
 diff --git a/src/agentic_context/__init__.py b/src/agentic_context/__init__.py
-index 9bde92c..06ef622 100644
+index 9bde92c..4f64448 100644
 --- a/src/agentic_context/__init__.py
 +++ b/src/agentic_context/__init__.py
-@@ -25,7 +25,8 @@ Preview (exported, not yet semver-committed):
+@@ -25,7 +25,9 @@ Preview (exported, not yet semver-committed):
  
  Unified adapter façade (lazily loaded):
      ClaudeAdapter, GoogleAdkAdapter, LangGraphAdapter, FoundryAdapter,
 -    OpenAIAdapter.
 +    OpenAIAdapter, PydanticAIAdapter, SemanticKernelAdapter, BedrockAgentsAdapter,
-+    AgentforceAdapter, HerokuAdapter, FinAdapter, StrandsAdapter, CrewAIAdapter.
++    AgentforceAdapter, HerokuAdapter, FinAdapter, StrandsAdapter, CrewAIAdapter,
++    LlamaIndexAdapter.
  
  The five framework adapters are re-exported here so a single
  ``from agentic_context import ClaudeAdapter`` works even though each adapter
-@@ -88,10 +89,18 @@ if TYPE_CHECKING:
+@@ -88,10 +90,19 @@ if TYPE_CHECKING:
      # Import-time only for type checkers/IDEs; never executed at runtime, so it
      # neither triggers the circular import nor requires the framework SDKs.
      from agentic_context_adk import GoogleAdkAdapter
@@ -23,6 +24,7 @@ index 9bde92c..06ef622 100644
 +    from agentic_context_fin import FinAdapter
      from agentic_context_foundry import FoundryAdapter
 +    from agentic_context_heroku import HerokuAdapter
++    from agentic_context_llamaindex import LlamaIndexAdapter
      from agentic_context_langgraph import LangGraphAdapter
      from agentic_context_openai import OpenAIAdapter
 +    from agentic_context_pydantic_ai import PydanticAIAdapter
@@ -31,7 +33,7 @@ index 9bde92c..06ef622 100644
  
  # name exposed on `agentic_context` -> (module to import, attribute in it)
  _LAZY_ADAPTERS = {
-@@ -100,6 +109,14 @@ _LAZY_ADAPTERS = {
+@@ -100,6 +111,15 @@ _LAZY_ADAPTERS = {
      "LangGraphAdapter": ("agentic_context_langgraph", "LangGraphAdapter"),
      "FoundryAdapter": ("agentic_context_foundry", "FoundryAdapter"),
      "OpenAIAdapter": ("agentic_context_openai", "OpenAIAdapter"),
@@ -43,10 +45,11 @@ index 9bde92c..06ef622 100644
 +    "FinAdapter": ("agentic_context_fin", "FinAdapter"),
 +    "StrandsAdapter": ("agentic_context_strands", "StrandsAdapter"),
 +    "CrewAIAdapter": ("agentic_context_crewai", "CrewAIAdapter"),
++    "LlamaIndexAdapter": ("agentic_context_llamaindex", "LlamaIndexAdapter"),
  }
  
  # adapter attribute name -> the pip install command for its framework SDK.
-@@ -113,6 +130,16 @@ _ADAPTER_SDK_INSTALL = {
+@@ -113,6 +133,17 @@ _ADAPTER_SDK_INSTALL = {
      "LangGraphAdapter": "pip install langgraph langchain-core",
      "FoundryAdapter": "pip install agent-framework-foundry",
      "OpenAIAdapter": "pip install openai-agents",
@@ -60,10 +63,11 @@ index 9bde92c..06ef622 100644
 +    "FinAdapter": "pip install httpx",
 +    "StrandsAdapter": "pip install strands-agents",
 +    "CrewAIAdapter": "pip install crewai",
++    "LlamaIndexAdapter": "pip install llama-index-core",
  }
  
  
-@@ -221,6 +248,14 @@ __all__ = [
+@@ -221,6 +252,15 @@ __all__ = [
      "LangGraphAdapter",
      "FoundryAdapter",
      "OpenAIAdapter",
@@ -75,6 +79,7 @@ index 9bde92c..06ef622 100644
 +    "FinAdapter",
 +    "StrandsAdapter",
 +    "CrewAIAdapter",
++    "LlamaIndexAdapter",
  ]
  
  __version__ = "0.7.0"

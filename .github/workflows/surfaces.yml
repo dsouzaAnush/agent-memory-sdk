@@ -1,0 +1,40 @@
+# Copyright (c) 2026, Salesforce, Inc.,
+# All rights reserved.
+# For full license text, see the LICENSE.txt file
+
+# Generated surfaces (surfaces/): CLI table, docs pages and MCP tools from the
+# OpenAPI spec. Fails when a spec, overlay or plugin change isn't regenerated.
+#
+# Actions are pinned to commit SHAs (the comment names the tag).
+name: surfaces
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["surfaces/**", "typescript/spec/**", "typescript/src/auth.ts", "typescript/src/retry.ts", ".github/workflows/surfaces.yml"]
+  pull_request:
+    paths: ["surfaces/**", "typescript/spec/**", "typescript/src/auth.ts", "typescript/src/retry.ts", ".github/workflows/surfaces.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: surfaces
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: surfaces/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx prettier --check .
+      - name: Generated output is current
+        run: npm run check:generated
+      - run: npm test

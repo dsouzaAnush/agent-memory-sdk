@@ -35,6 +35,7 @@ def test_dir_lists_every_adapter() -> None:
         "ClaudeAdapter", "GoogleAdkAdapter", "LangGraphAdapter", "FoundryAdapter", "OpenAIAdapter",
         "PydanticAIAdapter", "SemanticKernelAdapter", "BedrockAgentsAdapter",
         "AgentforceAdapter", "HerokuAdapter", "FinAdapter", "StrandsAdapter", "CrewAIAdapter",
+        "LlamaIndexAdapter",
     ):
         assert name in listed
 
@@ -91,6 +92,7 @@ def test_langgraph_missing_sdk_raises_friendly_importerror(
         ("BedrockAgentsAdapter", "boto3"),
         ("StrandsAdapter", "strands"),
         ("CrewAIAdapter", "crewai"),
+        ("LlamaIndexAdapter", "llama_index"),
     ],
 )
 def test_lazy_sdk_adapters_import_without_sdk(

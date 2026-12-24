@@ -8,7 +8,7 @@
 
 | Added here | |
 |---|---|
-| Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin, Strands Agents, CrewAI |
+| Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin, Strands Agents, CrewAI, LlamaIndex |
 | TypeScript SDK | The same client and auth, with LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, Mastra, eve, Strands, Azure, Codex, Bedrock Agents, Agentforce, ElevenLabs, Fin, chat messages and OpenTelemetry adapters |
 | Java SDK | The same client and auth, with Spring AI and LangChain4j adapters ([java/](java/)) |
 | Tests | A smoke tier that drives the adapters with a real model on Heroku Managed Inference |
@@ -29,7 +29,7 @@ two things:
 
 ## Supported frameworks
 
-All thirteen adapters ship in this one package. The last eight are community adapters, only in this repository.
+All fourteen adapters ship in this one package. The last nine are community adapters, only in this repository.
 
 | Framework | Adapter | Guide |
 |---|---|---|
@@ -46,6 +46,7 @@ All thirteen adapters ship in this one package. The last eight are community ada
 | Intercom Fin | `FinAdapter` | [intercom-fin.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/intercom-fin.md) |
 | AWS Strands Agents | `StrandsAdapter` | [strands.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/strands.md) |
 | CrewAI | `CrewAIAdapter` | [crewai.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/crewai.md) |
+| LlamaIndex | `LlamaIndexAdapter` | [llamaindex.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/llamaindex.md) |
 | OpenTelemetry (Datadog, Langfuse, LangSmith, Arize, Honeycomb, Grafana, New Relic, ...) | `AgentMemoryInstrumentor` | [opentelemetry.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/opentelemetry.md) |
 
 Running something else, or can't use SDK? Use [`AgentContextClient`](#any-other-runtime-agentcontextclient).

@@ -189,6 +189,9 @@
         },
         "CrewAIAdapter": {
           "na": "CrewAI is Python-only"
+        },
+        "LlamaIndexAdapter": {
+          "na": "a TypeScript LlamaIndex adapter would be a subpath export: importing the core never loads a framework SDK"
         }
       }
     },
@@ -495,6 +498,10 @@
     "agentic_context_crewai": {
       "entry": null,
       "na": "CrewAI is Python-only"
+    },
+    "agentic_context_llamaindex": {
+      "entry": null,
+      "pending": "not ported yet: a TypeScript adapter would target LlamaIndex.TS (llamaindex on npm)"
     }
   }
 }
