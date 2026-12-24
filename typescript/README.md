@@ -153,7 +153,7 @@ export default defineMemory({
 | Entry | Framework | Shape |
 |---|---|---|
 | `./messages` | Any LLM API: Chat Completions and look-alikes, Anthropic, Gemini, Bedrock Converse, Responses, Realtime, Assistants, batches | `tools(format)`, `callTool`, `ingestMessages` |
-| `./otel` | Anything emitting OpenTelemetry GenAI spans | `spanProcessor()`; `auth` resolves each conversation's user |
+| `./otel` | Anything emitting OpenTelemetry GenAI spans; and any OTLP backend | `spanProcessor()` ingests GenAI spans (`auth` resolves each conversation's user); `AgentMemoryInstrumentor` / `instrumentAgentMemory` trace every Agent Memory call as GenAI memory spans ([guide](../docs/adapters/opentelemetry.md)) |
 | `./strands` | AWS Strands Agents | `plugin(sessionId, { auth })` |
 | `./bedrock-agents` | Amazon Bedrock Agents (`InvokeAgent`) | `actionGroup()`, `invoke(text, { sessionId, auth })`, `pushInvocations` |
 | `./azure` | Azure AI Foundry Agent Service (Responses API) | `respond(input, { conversationId, agentName, auth })` |

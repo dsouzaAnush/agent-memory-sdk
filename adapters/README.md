@@ -19,6 +19,7 @@ One subpackage per agent framework. Each adapter:
 | `agentic_context_agentforce` | Agentforce (Agent API) | AgentforceAdapter |
 | `agentic_context_heroku` | Heroku Managed Inference and Agents | HerokuAdapter |
 | `agentic_context_fin` | Intercom Fin | FinAdapter |
+| `agentic_context_otel` | OpenTelemetry (spans for Agent Memory calls, not a framework) | AgentMemoryInstrumentor |
 
 An adapter whose transcript fits Responses API items (user and assistant
 text, reasoning, tool calls and results) can subclass

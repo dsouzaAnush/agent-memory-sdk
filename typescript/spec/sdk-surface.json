@@ -892,6 +892,28 @@
         }
       }
     },
+    "agentic_context_otel": {
+      "source": "adapters/otel/src/agentic_context_otel/__init__.py",
+      "symbols": {
+        "AGENT_MEMORY_PROVIDER": {
+          "kind": "constant"
+        },
+        "AgentMemoryInstrumentor": {
+          "kind": "class",
+          "methods": [
+            "instrument",
+            "is_instrumented",
+            "uninstrument"
+          ]
+        },
+        "CAPTURE_CONTENT_ENV": {
+          "kind": "constant"
+        },
+        "capture_content_from_env": {
+          "kind": "function"
+        }
+      }
+    },
     "agentic_context_pydantic_ai": {
       "source": "adapters/pydantic_ai/src/agentic_context_pydantic_ai/__init__.py",
       "symbols": {

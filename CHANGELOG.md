@@ -5,6 +5,18 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — OpenTelemetry spans for Agent Memory calls
+- **`agentic_context_otel.AgentMemoryInstrumentor`** (Python) and
+  **`AgentMemoryInstrumentor` / `instrumentAgentMemory`** (TypeScript,
+  `@anushdsouza/agent-memory-sdk/otel`): one span per Agent Memory call in the
+  OpenTelemetry GenAI memory conventions (`search_memory`, `create_memory`,
+  `update_memory`, `delete_memory`, `upsert_memory` for ingestion, `retrieval`
+  for context packs), exported by your own OTLP exporter to any backend.
+  Content capture is opt-in (`capture_content` or
+  `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`). Backend setup for Datadog,
+  Langfuse, LangSmith, Arize, Honeycomb, Grafana Cloud, New Relic, Google Cloud
+  and AWS is in `docs/adapters/opentelemetry.md`.
+
 ### Added — Semantic Kernel, Pydantic AI and Bedrock Agents adapters
 - **`SemanticKernelAdapter`** (Microsoft Semantic Kernel): `run(agent, ...)`
   invokes a copy of any SK agent with the `agent_context` plugin
