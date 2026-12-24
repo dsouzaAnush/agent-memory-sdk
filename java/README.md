@@ -3,16 +3,23 @@
 A Java port of the Agent Memory SDK: the same Context Service client, auth,
 session lifecycle and memory tools as the Python reference
 ([`src/agentic_context/`](../src/agentic_context/)) and the TypeScript port
-([`typescript/`](../typescript/)), with adapters for **Spring AI** and
-**LangChain4j**. Community edition, not an official Salesforce release.
+([`typescript/`](../typescript/)), with adapters for **Spring AI**, **LangChain4j**,
+**Google ADK**, **Agentforce**, **Bedrock Agents**, **Semantic Kernel**,
+**Intercom Fin** and **OpenTelemetry**. Community edition, not an official Salesforce release.
 
 Not published to Maven Central yet: build it from this repository (below).
 
 | Module | Artifact | What it holds |
 |---|---|---|
-| `core/` | `io.github.dsouzaanush:agent-memory-sdk` | `ContextClient`, `ContextAuth` / `UserContextAuth` / `ApiKeyAuth`, token stores, `SessionManager`, the tool contract and `ContextRuntime` (the adapter plumbing). Depends only on Jackson. |
+| `core/` | `io.github.dsouzaanush:agent-memory-sdk` | `ContextClient`, `ContextAuth` / `UserContextAuth` / `ApiKeyAuth`, token stores, `SessionManager`, the tool contract, `ContextRuntime` (the adapter plumbing) and `AgentContextClient` (the single-user tool facade). Depends only on Jackson. |
 | `spring-ai/` | `io.github.dsouzaanush:agent-memory-sdk-spring-ai` | `SpringAiAdapter`: a `ChatClient` advisor plus the memory tools (Spring AI 2.x). |
 | `langchain4j/` | `io.github.dsouzaanush:agent-memory-sdk-langchain4j` | `LangChain4jAdapter`: system-message transformer, tool provider and listeners for AI Services (LangChain4j 1.x). |
+| `adk/` | `io.github.dsouzaanush:agent-memory-sdk-adk` | `GoogleAdkAdapter`: `LlmAgent` callbacks or a Runner plugin, plus the recall and context-pack tools (Google ADK for Java 2.x). |
+| `agentforce/` | `io.github.dsouzaanush:agent-memory-sdk-agentforce` | `AgentforceAdapter`: Agent API client that starts sessions with the context in a context variable and records each turn. No framework dependency. |
+| `bedrock-agents/` | `io.github.dsouzaanush:agent-memory-sdk-bedrock-agents` | `BedrockAgentsAdapter`: `InvokeAgent` turns with the memory tools as a RETURN_CONTROL action group (AWS SDK for Java 2.x). |
+| `semantic-kernel/` | `io.github.dsouzaanush:agent-memory-sdk-semantic-kernel` | `SemanticKernelAdapter`: memory-tool plugin, agent wrapper and chat-history ingestion (Semantic Kernel for Java 1.x). |
+| `fin/` | `io.github.dsouzaanush:agent-memory-sdk-fin` | `FinAdapter`: Intercom Fin data connector, webhook signature check, conversation fetch and push. No framework dependency. |
+| `otel/` | `io.github.dsouzaanush:agent-memory-sdk-otel` | `AgentMemoryInstrumentor`: OpenTelemetry GenAI memory spans for Agent Memory calls, through a tracing `Transport` (OpenTelemetry API 1.x). |
 
 Java 17 or later. The framework libraries are `provided` dependencies: your app
 brings its own version.
@@ -104,6 +111,83 @@ call and result, and the answer. A failed invocation ingests nothing. If you
 already use a transformer or tool provider, wire `systemMessageTransformer()`,
 `toolProvider()` and `listeners()` into yours instead.
 
+## Google ADK
+
+```java
+GoogleAdkAdapter memory = new GoogleAdkAdapter(AdapterOptions.builder("support-bot").build());
+LlmAgent agent = memory.callbacks().applyTo(LlmAgent.builder()
+        .name("support").model(model).instruction(prompt).tools(memory.defaultTools()))
+    .build();                       // or: new InMemoryRunner(agent, app, List.of(memory.plugin()))
+memory.bindAuth(session.id(), auth); // before the session's turns
+```
+
+Every model call gets the context-pack instruction and the `[Available context
+packs]` catalog. Python finds the session through a per-task variable; Java
+methods such as `getContext` and `ownerId` take the `sessionId` instead, since
+ADK runs callbacks on RxJava threads.
+
+## Agentforce, Bedrock Agents and Semantic Kernel
+
+```java
+AgentforceAdapter agentforce = AgentforceAdapter.builder(opts)
+    .agentforceAgentId("0Xx...").instanceUrl("https://acme.my.salesforce.com").build();
+AgentforceTurn turn = agentforce.send(question, conversationId, TurnOptions.of(auth, agentApiToken));
+
+BedrockAgentsAdapter bedrock = new BedrockAgentsAdapter(opts, BedrockAgentRuntimeAsyncClient.create(), agentId, aliasId);
+BedrockAgentTurn reply = bedrock.invoke(question, sessionId, CallOptions.of(auth)); // agent built with actionGroup()
+
+SemanticKernelAdapter sk = new SemanticKernelAdapter(opts);
+var answer = sk.run(chatCompletionAgent, question, sessionId, CallOptions.of(auth), thread);
+```
+
+Bedrock's `invoke` uses the async client and blocks until the event stream
+ends, answering the memory tools' return-control calls in between. Semantic
+Kernel's `wrapAgent` returns a wrapper `Agent` (Java agents can't be copied
+with new settings) that passes the plugin, context and catalog on every
+invoke; it needs an agent that honours invoke options, as `ChatCompletionAgent`
+does.
+
+## Intercom Fin
+
+```java
+FinAdapter fin = new FinAdapter(opts);
+Map<String, Object> answer = fin.context(conversationId, CallOptions.of(auth), null, null); // data connector
+if (FinAdapter.verifySignature(body, signature, secret)) {
+  fin.pushConversation(fin.fetchConversation(id, intercomToken), CallOptions.of(auth));
+}
+```
+
+`SavedParts` delivery is neither exactly-once nor at-least-once; see
+[`typescript/formal/fin_store_model.py`](../typescript/formal/fin_store_model.py).
+
+## OpenTelemetry
+
+```java
+AdapterOptions opts = AdapterOptions.builder("support-bot")
+    .transport(AgentMemoryInstrumentor.transport())  // or ContextClient.builder().transport(...)
+    .build();
+new AgentMemoryInstrumentor().instrument();          // global provider, or Options.builder().tracerProvider(p)
+```
+
+Java can't patch the client the way Python does, so spans come from a tracing
+`Transport`: one span per HTTP request, so a retried call or a paged list is
+several spans. Content capture is off unless
+`OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` is `SPAN_ONLY` or
+`SPAN_AND_EVENT`, or `captureContent(true)` is set.
+
+## Single-user tool facade
+
+```java
+AgentContextClient ace = AgentContextClient.builder().build();
+var start = ace.startConversation(null, AgentContextClient.AuthOptions.of(auth));
+// add start.get("system_prompt_suffix") to the system prompt
+ace.ingestCustomerMessage("Where is my order?");
+var pack = ace.callTool("ace_get_context_pack", Map.of("context_pack_id", "Orders"));
+ace.ingestAgentMessage("It ships tomorrow.");
+```
+
+Calls are serialized on the instance; `flush()` and `reset()` drain ingestion.
+
 ## Any other framework
 
 `ContextRuntime` is the framework-neutral core both adapters use; a new
@@ -153,9 +237,12 @@ What keeps it honest:
 - `ParityTest` checks [`parity.json`](parity.json): every public Python name
   is ported, marked not applicable, or marked pending, with a reason.
 
-Not ported yet (pending in `parity.json`): `AgentContextClient` (the
-single-user tool facade), and Google ADK, Agentforce, Bedrock Agents,
-Semantic Kernel, Intercom Fin and OpenTelemetry adapters.
+Nothing is pending in `parity.json`. Adapter modules check their own package
+with `ParityTest.check(...)`. Not ported, with reasons there: the adapters for
+Python-only frameworks (CrewAI, Pydantic AI, LangGraph, Strands, OpenAI Agents,
+Claude Agent SDK, Microsoft Agent Framework), `AgentContextClient.ingestLineage`
+(Java core has no lineage model yet) and `toolSkillDir` (the jar ships no
+skills directory).
 
 ## Development
 

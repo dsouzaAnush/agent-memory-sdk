@@ -231,6 +231,23 @@ public final class ContextRuntime {
     }
   }
 
+  /**
+   * Bind {@code sessionId} to {@code owner} before its first write, so another
+   * owner's call fails at once (for adapters that bind auth per session ahead
+   * of the turn, such as ADK). Throws if another owner already holds it.
+   */
+  public void claimSession(String sessionId, String owner) {
+    synchronized (lock) {
+      checkSessionOwner(sessionId, sessionOwners.get(sessionId), owner);
+      sessionOwners.putIfAbsent(sessionId, owner);
+    }
+  }
+
+  /** True if {@code auth} was released or the adapter closed. */
+  public boolean gone(PerCallAuth auth) {
+    return connections.gone(auth);
+  }
+
   /** The resolved session, or a throw when the owner has none yet. */
   public String requireSession(Resolved resolved) {
     if (resolved.sessionId() == null) {

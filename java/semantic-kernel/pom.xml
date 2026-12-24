@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, Salesforce, Inc.,
+  All rights reserved.
+  For full license text, see the LICENSE.txt file
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.dsouzaanush</groupId>
+    <artifactId>agent-memory-sdk-parent</artifactId>
+    <version>0.11.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>agent-memory-sdk-semantic-kernel</artifactId>
+  <name>Agent Memory for Semantic Kernel</name>
+  <description>Semantic Kernel plugin, agent wiring and chat-history ingestion for Agent Memory.</description>
+
+  <properties>
+    <semantic-kernel.version>1.5.0</semantic-kernel.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>io.github.dsouzaanush</groupId>
+      <artifactId>agent-memory-sdk</artifactId>
+    </dependency>
+    <dependency>
+      <!-- Provided: the app brings its own Semantic Kernel version. -->
+      <groupId>com.microsoft.semantic-kernel</groupId>
+      <artifactId>semantickernel-api</artifactId>
+      <version>${semantic-kernel.version}</version>
+      <scope>provided</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>io.github.dsouzaanush</groupId>
+      <artifactId>agent-memory-sdk</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <!-- ChatCompletionAgent, to run the wrapper against SK's own agent. -->
+      <groupId>com.microsoft.semantic-kernel</groupId>
+      <artifactId>semantickernel-agents-core</artifactId>
+      <version>${semantic-kernel.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

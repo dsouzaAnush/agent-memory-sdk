@@ -19,9 +19,33 @@ import org.junit.jupiter.api.Test;
  * Python reference) is ported, marked not applicable, or marked pending in
  * java/parity.json, and every Java name it lists exists. Fix a failure by
  * porting the name or adding an entry with its reason.
+ *
+ * <p>A package ported in an adapter module names it with {@code "module"} and
+ * its Java package with {@code "javaPackage"} (relative to
+ * {@code io.github.dsouzaanush.agentmemory}). This test checks only that the
+ * entry is well formed, because the adapter's classes aren't on core's class
+ * path; the module's own test calls {@link #check(String)} for its symbols.
  */
-class ParityTest {
+public class ParityTest {
   private static final String PKG = "io.github.dsouzaanush.agentmemory.";
+
+  /**
+   * The gaps in one adapter package's symbols. Names resolve in the entry's
+   * {@code javaPackage} first, then in core (for re-exports such as
+   * {@code ToolSpecs.CONTEXT_PACK_INSTRUCTION}). Call it from the adapter
+   * module's tests, where its classes are on the class path.
+   */
+  public static List<String> check(String pyPackage) {
+    Map<String, Object> surface = Fixtures.map(Fixtures.json("typescript/spec/sdk-surface.json").get("packages"));
+    Map<String, Object> entry = Fixtures.map(Fixtures.map(Fixtures.json("java/parity.json").get("packages")).get(pyPackage));
+    List<String> gaps = new ArrayList<>();
+    if (entry == null || !entry.containsKey("symbols")) {
+      gaps.add("package " + pyPackage + ": needs symbols");
+      return gaps;
+    }
+    checkSymbols(pyPackage, entry, Fixtures.map(surface.get(pyPackage)), gaps);
+    return gaps;
+  }
 
   @Test
   void javaSdkMatchesThePythonSurface() {
@@ -40,33 +64,44 @@ class ParityTest {
         if (!hasReason(entry)) gaps.add("package " + pkg.getKey() + ": needs symbols, or an na/pending reason");
         continue;
       }
-      Map<String, Object> pySymbols = Fixtures.map(Fixtures.map(surface.get(pkg.getKey())).get("symbols"));
-      Map<String, Object> javaSymbols = Fixtures.map(entry.get("symbols"));
-      for (String name : pySymbols.keySet()) {
-        if (!javaSymbols.containsKey(name)) gaps.add(pkg.getKey() + "." + name + ": no entry");
-      }
-      for (Map.Entry<String, Object> symbol : javaSymbols.entrySet()) {
-        String where = pkg.getKey() + "." + symbol.getKey();
-        if (!pySymbols.containsKey(symbol.getKey())) {
-          gaps.add(where + ": stale entry");
-          continue;
+      if (entry.containsKey("module")) {
+        if (!(entry.get("module") instanceof String m && !m.isBlank()) || !(entry.get("javaPackage") instanceof String p && !p.isBlank())) {
+          gaps.add("package " + pkg.getKey() + ": module entries need module and javaPackage");
         }
-        checkSymbol(where, Fixtures.map(symbol.getValue()), Fixtures.map(pySymbols.get(symbol.getKey())), gaps);
+        continue; // symbols checked by the module's own test (check(pyPackage))
       }
+      checkSymbols(pkg.getKey(), entry, Fixtures.map(surface.get(pkg.getKey())), gaps);
     }
     assertEquals(List.of(), gaps);
   }
 
+  private static void checkSymbols(String pkg, Map<String, Object> entry, Map<String, Object> py, List<String> gaps) {
+    String javaPackage = entry.get("javaPackage") instanceof String p ? PKG + p + "." : null;
+    Map<String, Object> pySymbols = Fixtures.map(py.get("symbols"));
+    Map<String, Object> javaSymbols = Fixtures.map(entry.get("symbols"));
+    for (String name : pySymbols.keySet()) {
+      if (!javaSymbols.containsKey(name)) gaps.add(pkg + "." + name + ": no entry");
+    }
+    for (Map.Entry<String, Object> symbol : javaSymbols.entrySet()) {
+      String where = pkg + "." + symbol.getKey();
+      if (!pySymbols.containsKey(symbol.getKey())) {
+        gaps.add(where + ": stale entry");
+        continue;
+      }
+      checkSymbol(where, javaPackage, Fixtures.map(symbol.getValue()), Fixtures.map(pySymbols.get(symbol.getKey())), gaps);
+    }
+  }
+
   @SuppressWarnings("unchecked")
-  private static void checkSymbol(String where, Map<String, Object> entry, Map<String, Object> py, List<String> gaps) {
+  private static void checkSymbol(String where, String javaPackage, Map<String, Object> entry, Map<String, Object> py, List<String> gaps) {
     if (!entry.containsKey("java")) {
       if (!hasReason(entry)) gaps.add(where + ": needs java, na or pending");
       return;
     }
     String target = (String) entry.get("java");
-    Class<?> type = resolveClass(target);
+    Class<?> type = resolveClass(javaPackage, target);
     if (type == null) {
-      if (!memberExists(target)) gaps.add(where + ": " + target + " not found");
+      if (!memberExists(javaPackage, target)) gaps.add(where + ": " + target + " not found");
       return;
     }
     Map<String, Object> overrides = entry.containsKey("methods") ? Fixtures.map(entry.get("methods")) : Map.of();
@@ -87,20 +122,23 @@ class ParityTest {
     return (na instanceof String s && !s.isBlank()) || (pending instanceof String p && !p.isBlank());
   }
 
-  /** {@code Class} or {@code Outer.Inner}; null when the last segment is a member. */
-  private static Class<?> resolveClass(String name) {
-    try {
-      return Class.forName(PKG + name.replace('.', '$'));
-    } catch (ClassNotFoundException e) {
-      return null;
+  /** {@code Class} or {@code Outer.Inner}, in the adapter package and then core; null when the last segment is a member. */
+  private static Class<?> resolveClass(String javaPackage, String name) {
+    for (String prefix : javaPackage == null ? List.of(PKG) : List.of(javaPackage, PKG)) {
+      try {
+        return Class.forName(prefix + name.replace('.', '$'));
+      } catch (ClassNotFoundException e) {
+        // try the next package
+      }
     }
+    return null;
   }
 
   /** {@code Class.member}: a public static field or method. */
-  private static boolean memberExists(String target) {
+  private static boolean memberExists(String javaPackage, String target) {
     int dot = target.lastIndexOf('.');
     if (dot < 0) return false;
-    Class<?> owner = resolveClass(target.substring(0, dot));
+    Class<?> owner = resolveClass(javaPackage, target.substring(0, dot));
     String member = target.substring(dot + 1);
     if (owner == null) return false;
     for (Field field : owner.getFields()) {
