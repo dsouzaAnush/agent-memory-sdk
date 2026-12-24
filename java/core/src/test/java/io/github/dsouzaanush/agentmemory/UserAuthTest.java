@@ -69,10 +69,14 @@ class UserAuthTest {
     FileRefreshTokenStore store = new FileRefreshTokenStore(dir.resolve("tokens"));
     store.save("org", "user", "rt-1");
     try (var files = Files.list(dir.resolve("tokens"))) {
-      Path file = files.filter(Files::isRegularFile).findFirst().orElseThrow();
+      // The token file, not the directory's empty ".lock" file (listing order varies by filesystem).
+      Path file = files.filter(p -> Files.isRegularFile(p) && !p.getFileName().toString().startsWith(".")).findFirst().orElseThrow();
       assertFalse(file.getFileName().toString().contains("user"), "file names are hashed");
       assertEquals(Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE), Files.getPosixFilePermissions(file));
     }
+    assertEquals(
+        Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE),
+        Files.getPosixFilePermissions(dir.resolve("tokens")));
     store.delete("org", "user", "rt-other");
     assertEquals(Optional.of("rt-1"), store.load("org", "user"));
     store.delete("org", "user", "rt-1");
