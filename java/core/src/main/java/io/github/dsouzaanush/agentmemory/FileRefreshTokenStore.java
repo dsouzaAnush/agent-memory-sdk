@@ -17,6 +17,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
@@ -25,7 +27,14 @@ import java.util.function.Supplier;
  * Plaintext: for local development and demos only.
  */
 public final class FileRefreshTokenStore implements RefreshTokenStore {
+  /**
+   * One in-JVM lock per directory, shared by every store on it: {@link FileChannel#lock()} throws
+   * (rather than waits) when this JVM already holds the directory's lock through another store.
+   */
+  private static final Map<Path, ReentrantLock> DIRECTORY_LOCKS = new ConcurrentHashMap<>();
+
   private final Path dir;
+  private final ReentrantLock dirLock;
   private final Logger logger;
 
   public FileRefreshTokenStore(Path directory) {
@@ -35,6 +44,13 @@ public final class FileRefreshTokenStore implements RefreshTokenStore {
   /** {@code logger} receives the token-delete audit records (never the token). */
   public FileRefreshTokenStore(Path directory, Logger logger) {
     this.dir = Stores.privateDir(directory);
+    Path key;
+    try {
+      key = dir.toRealPath();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    this.dirLock = DIRECTORY_LOCKS.computeIfAbsent(key, k -> new ReentrantLock());
     this.logger = logger;
   }
 
@@ -111,8 +127,17 @@ public final class FileRefreshTokenStore implements RefreshTokenStore {
     return dir.resolve(Stores.hashedName(orgId, userId));
   }
 
-  /** Run {@code work} holding the directory's exclusive lock (also blocks other processes). */
-  private synchronized <T> T locked(Supplier<T> work) {
+  /** Run {@code work} holding the directory's exclusive lock (in this JVM, then across processes). */
+  private <T> T locked(Supplier<T> work) {
+    dirLock.lock();
+    try {
+      return osLocked(work);
+    } finally {
+      dirLock.unlock();
+    }
+  }
+
+  private <T> T osLocked(Supplier<T> work) {
     try (FileChannel channel = FileChannel.open(dir.resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
       FileLock lock = channel.lock();
       try {

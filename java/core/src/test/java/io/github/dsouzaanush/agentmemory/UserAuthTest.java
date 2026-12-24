@@ -13,9 +13,14 @@ import io.github.dsouzaanush.agentmemory.FakeContextService.Reply;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -91,5 +96,25 @@ class UserAuthTest {
     assertEquals(Optional.of(request), store.consume("state-1"));
     assertEquals(Optional.empty(), store.consume("state-1"));
     assertTrue(request.toString().indexOf("verifier") < 0, "toString redacts the verifier");
+  }
+
+  @Test
+  void twoStoresOnOneDirectorySerializeInsteadOfFailing(@TempDir Path dir) throws Exception {
+    FileRefreshTokenStore first = new FileRefreshTokenStore(dir.resolve("tokens"));
+    FileRefreshTokenStore second = new FileRefreshTokenStore(dir.resolve("tokens"));
+    ExecutorService pool = Executors.newFixedThreadPool(8);
+    try {
+      List<Future<?>> saves = new ArrayList<>();
+      for (int i = 0; i < 64; i++) {
+        FileRefreshTokenStore store = i % 2 == 0 ? first : second;
+        String user = "user-" + (i % 4);
+        String token = "rt-" + i;
+        saves.add(pool.submit(() -> store.save("org", user, token)));
+      }
+      for (Future<?> save : saves) save.get();
+    } finally {
+      pool.shutdown();
+    }
+    for (int u = 0; u < 4; u++) assertTrue(first.load("org", "user-" + u).isPresent());
   }
 }
