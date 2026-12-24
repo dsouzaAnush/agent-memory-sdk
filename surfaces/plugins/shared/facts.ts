@@ -2,8 +2,8 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
-// The API facts every surface shares (spec/coverage-overlay.yaml, stamped by
-// scripts/generate.ts), and a strict reader for each plugin's own hints.
+// The API facts every surface shares (x-agent-memory-* in openapi.yaml, stamped
+// by scripts/generate.ts), and a strict reader for each plugin's own hints.
 import type { Json, Method } from '@cloudflare/forge/plugin';
 
 export type Auth = 'beacon' | 'instance';
@@ -13,6 +13,8 @@ export const AUTH = 'x-agent-memory-auth';
 export const READ_ONLY = 'x-agent-memory-read-only';
 export const BINDING = 'x-agent-memory-binding';
 export const BOUNDS = 'x-agent-memory-bounds';
+/** A schema's, parameter's or media type's OpenAPI `example` (or first of `examples`), stamped by generate.ts. */
+export const EXAMPLE = 'x-agent-memory-example';
 
 /**
  * A hint object, with only the given keys; a typo in an overlay fails loudly.

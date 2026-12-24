@@ -12,4 +12,5 @@ export type {
   AceTimestamp,
   LifecycleResult,
   OwnerType,
+  PassThrough,
 } from "./models.js";

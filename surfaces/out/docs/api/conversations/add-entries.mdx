@@ -1,6 +1,6 @@
 ---
 title: "Add entries"
-description: "Append entries (messages and traces)."
+description: "Add entries to a conversation. Adds messages and traces to a session of a conversation, in order, so later turns and memory extraction can use them."
 mode: wide
 api: POST /api/v1/agentic/conversations/{conversationId}/entries
 authMethod: bearer
@@ -27,10 +27,35 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "sessionId": "example_session_id",
+  "sessionId": "employee-case-session-001",
   "entries": [
     {
-      "participantId": "example_participant_id"
+      "participantId": "005000000000001AAA",
+      "interactionId": "turn-001",
+      "category": "Message",
+      "type": "user_message",
+      "content": "Can you check the status of case CS-1042?",
+      "timestamp": "2026-10-08T16:00:05.000Z"
+    },
+    {
+      "participantId": "Employee_Case_Assistant",
+      "interactionId": "turn-001",
+      "category": "Trace",
+      "type": "tool_call",
+      "timestamp": "2026-10-08T16:00:05.000Z",
+      "variable": {
+        "Name": "lookup_case",
+        "InputValueText": "{\"case_id\": \"500000000000001AAA\"}",
+        "OutputValueText": "{\"status\": \"Open\", \"priority\": \"Normal\"}"
+      }
+    },
+    {
+      "participantId": "Employee_Case_Assistant",
+      "interactionId": "turn-001",
+      "category": "Message",
+      "type": "agent_response",
+      "content": "Case CS-1042 is open at normal priority.",
+      "timestamp": "2026-10-08T16:00:09.000Z"
     }
   ]
 }
@@ -52,10 +77,35 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "sessionId": "example_session_id",
+    "sessionId": "employee-case-session-001",
     "entries": [
       {
-        "participantId": "example_participant_id"
+        "participantId": "005000000000001AAA",
+        "interactionId": "turn-001",
+        "category": "Message",
+        "type": "user_message",
+        "content": "Can you check the status of case CS-1042?",
+        "timestamp": "2026-10-08T16:00:05.000Z"
+      },
+      {
+        "participantId": "Employee_Case_Assistant",
+        "interactionId": "turn-001",
+        "category": "Trace",
+        "type": "tool_call",
+        "timestamp": "2026-10-08T16:00:05.000Z",
+        "variable": {
+          "Name": "lookup_case",
+          "InputValueText": "{\"case_id\": \"500000000000001AAA\"}",
+          "OutputValueText": "{\"status\": \"Open\", \"priority\": \"Normal\"}"
+        }
+      },
+      {
+        "participantId": "Employee_Case_Assistant",
+        "interactionId": "turn-001",
+        "category": "Message",
+        "type": "agent_response",
+        "content": "Case CS-1042 is open at normal priority.",
+        "timestamp": "2026-10-08T16:00:09.000Z"
       }
     ]
   })
@@ -82,10 +132,35 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "sessionId": "example_session_id",
+        "sessionId": "employee-case-session-001",
         "entries": [
             {
-                "participantId": "example_participant_id"
+                "participantId": "005000000000001AAA",
+                "interactionId": "turn-001",
+                "category": "Message",
+                "type": "user_message",
+                "content": "Can you check the status of case CS-1042?",
+                "timestamp": "2026-10-08T16:00:05.000Z"
+            },
+            {
+                "participantId": "Employee_Case_Assistant",
+                "interactionId": "turn-001",
+                "category": "Trace",
+                "type": "tool_call",
+                "timestamp": "2026-10-08T16:00:05.000Z",
+                "variable": {
+                    "Name": "lookup_case",
+                    "InputValueText": "{\"case_id\": \"500000000000001AAA\"}",
+                    "OutputValueText": "{\"status\": \"Open\", \"priority\": \"Normal\"}"
+                }
+            },
+            {
+                "participantId": "Employee_Case_Assistant",
+                "interactionId": "turn-001",
+                "category": "Message",
+                "type": "agent_response",
+                "content": "Case CS-1042 is open at normal priority.",
+                "timestamp": "2026-10-08T16:00:09.000Z"
             }
         ]
     },
@@ -105,8 +180,8 @@ print(response.text)
 ```json JSON
 {
   "statusCode": "example_status_code",
-  "conversationId": "example_conversation_id",
-  "sessionId": "example_session_id"
+  "conversationId": "employee-case-conversation-001",
+  "sessionId": "employee-case-session-001"
 }
 ```
 
@@ -115,9 +190,16 @@ print(response.text)
 </aside>
 <div className="ace-reference-fields">
 
+<div className="ace-operation-note">
+
+Adds messages and traces to a session of a conversation, in order, so later turns and memory extraction can use them. Message entries need non-empty `content`; trace details go in `variable`. Acceptance does not mean memory extraction has finished.
+
+</div>
+
 ## Path parameters
 
 <ParamField path="conversationId" type="string" required>
+Conversation ID.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -129,14 +211,19 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="dataspace" type="string" default="default">
+Data space of the agent. Defaults to `default`.
+
 SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 </ParamField>
 
 <ParamField header="owner_id" type="string">
+Individual or User ID of the authorized owner; the same owner as the request body.
+
 SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
+API name of the registered agent the call acts for.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>
@@ -149,62 +236,79 @@ application/json.
 ## Body parameters
 
 <ParamField body="sessionId" type="string" required>
+Session the entries belong to.
 </ParamField>
 
 <ParamField body="conversationOwnerId" type="string">
+Owner of the conversation.
+
 SDK extension: Sent by the SDKs; not in the published entries table.
 </ParamField>
 
 <ParamField body="entries" type="array" required>
+Entries to add, in order. At least one.
 
 <Expandable title="entries item fields">
 <ParamField body="entries[].id" type="string">
-Entry id. Beacon dedupes on a client-sent id; the SDKs omit it.
+Your ID for the entry. When omitted the service assigns one, and sending the same entry again stores it twice; entries sent again with the same ID are not duplicated.
 </ParamField>
 
 <ParamField body="entries[].participantId" type="string" required>
+Participant who wrote the entry.
 </ParamField>
 
 <ParamField body="entries[].type" type="string" values="user_message, agent_response, agent_reasoning, tool_call, tool_result, context_lineage">
+Entry type: `user_message`, `agent_response`, `agent_reasoning`, `tool_call`, `tool_result` or `context_lineage`.
 </ParamField>
 
 <ParamField body="entries[].role" type="string">
+Role of the author.
 </ParamField>
 
 <ParamField body="entries[].timestamp" type="string">
-UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other ISO forms are dropped by the Data Cloud transform.
+When the entry happened; set by the service when omitted. UTC timestamp with millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.
 </ParamField>
 
 <ParamField body="entries[].category" type="string" values="Message, Trace, Entry" default="Message">
+`Message` (the default), `Trace` or `Entry`.
 </ParamField>
 
 <ParamField body="entries[].interactionId" type="string">
+Groups related entries, such as the entries of one turn.
 </ParamField>
 
 <ParamField body="entries[].content" type="string">
+<Badge variant="warning">Required for Message</Badge> Message text. Required for `Message` entries; not used for `Trace`.
 </ParamField>
 
 <ParamField body="entries[].attachments" type="array">
+Files attached to the entry.
 
 <Expandable title="attachments item fields">
 <ParamField body="entries[].attachments[].contentType" type="string" required>
+Media type of the attachment.
 </ParamField>
 
 <ParamField body="entries[].attachments[].contentUrl" type="string" required>
+URL of the attachment.
 </ParamField>
 </Expandable>
 </ParamField>
 
 <ParamField body="entries[].variable" type="object">
+Metadata for the entry. For a `Trace`, it carries the activity.
 
 <Expandable title="variable fields">
 <ParamField body="entries[].variable.Name" type="string">
+Name of the traced activity, such as the tool called.
 </ParamField>
 
 <ParamField body="entries[].variable.InputValueText" type="string">
+Input of the traced activity, as text.
 </ParamField>
 
 <ParamField body="entries[].variable.OutputValueText" type="string">
+Output of the traced activity, as text.
 </ParamField>
 </Expandable>
 </ParamField>
@@ -215,21 +319,27 @@ UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other IS
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge> <Badge variant="success">202 Accepted</Badge></div>
 
-Created (201) or accepted (202). Acceptance does not mean extraction has finished.
+Created (201) or accepted (202). Acceptance does not mean memory extraction has finished.
 
 <ResponseField name="statusCode" type="string">
-created, participantsAdded, entriesAdded or closed.
+Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or `closed`.
 </ResponseField>
 
 <ResponseField name="conversationId" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="sessionId" type="string">
+Session ID, when the request names a session.
 </ResponseField>
+
+## Result
+
+Message entries need nonempty `content`. Trace payloads belong in `variable`. Attachments use `contentType` and `contentUrl`. Acceptance does not prove extraction.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-add-entries.html">Salesforce documentation</a>.</div>
 

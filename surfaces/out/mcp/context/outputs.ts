@@ -11,7 +11,13 @@ export const ContextEntry: JSONObject = {
     "entry": {
       "type": "string"
     },
+    "reason": {
+      "type": "string"
+    },
     "sourceType": {
+      "type": "string"
+    },
+    "status": {
       "type": "string"
     }
   },
@@ -70,6 +76,9 @@ export const ContextResponse: JSONObject = {
     },
     "createdAt": {
       "type": "string"
+    },
+    "ontology": {
+      "type": "object"
     },
     "sessionId": {
       "type": "string"

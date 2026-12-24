@@ -2,94 +2,219 @@
 /* eslint-disable */
 
 export interface Agent {
+  /**
+   * Profile, memory and context settings of the agent.
+   */
   configuration?: AgentConfigurationOutput;
+  /**
+   * User who created the registration: `id`, `name` and `profilePhotoUrl`.
+   */
   createdBy?: UserRef;
+  /**
+   * When the registration was created.
+   */
   createdDate?: string;
+  /**
+   * Data space the agent is registered in.
+   */
   dataspaceName?: string;
+  /**
+   * Registration ID.
+   */
   id?: string;
+  /**
+   * Display label.
+   */
   label?: string;
+  /**
+   * User who last changed the registration: `id`, `name` and `profilePhotoUrl`.
+   */
   lastModifiedBy?: UserRef;
+  /**
+   * When the registration last changed.
+   */
   lastModifiedDate?: string;
+  /**
+   * Agent API name. Use it as `agent_id` in runtime calls.
+   */
   name?: string;
+  /**
+   * Namespace prefix, when the registration has one.
+   */
   namespace?: string;
+  /**
+   * The agent setup this registration belongs to.
+   */
   setupName?: AssetRef;
   /**
-   * Processing, Active or Error in the schema; live orgs and the published
-   * examples return upper case (ACTIVE).
+   * Registration status: Processing, Active or Error. Returned in upper case,
+   * such as `ACTIVE`.
    */
   status?: string;
+  /**
+   * URL of this registration resource.
+   */
   url?: string;
   [key: string]: unknown;
 }
 
 export interface AgentCollection {
+  /**
+   * Agent registrations.
+   */
   agents?: Agent[];
+  /**
+   * URL of this page.
+   */
   currentPageUrl?: string;
+  /**
+   * Page size used.
+   */
   limit?: number;
+  /**
+   * URL of the next page, when there is one.
+   */
   nextPageUrl?: string;
+  /**
+   * Offset of this page.
+   */
   offset?: number;
   /**
-   * Observed to describe the page
+   * Number of registrations on this page, not the total.
    */
   totalSize?: number;
   [key: string]: unknown;
 }
 
 export interface AgentConfiguration {
+  /**
+   * Additional sources of context.
+   */
   contextDataSources?: { dataGraphs?: NamedRef[]; [key: string]: unknown };
+  /**
+   * Whether to extract memory automatically from the agent's conversations. Set
+   * it explicitly when you rely on extraction, and read it back.
+   */
   isMemoryGenerationEnabled?: boolean;
+  /**
+   * Profile data model objects the agent reads: User for an employee agent,
+   * Individual or Unified Individual for a customer agent.
+   */
   profileDmos?: NamedRef[];
   [key: string]: unknown;
 }
 
 export interface AgentConfigurationOutput {
+  /**
+   * Additional sources of context for the agent.
+   */
   contextDataSources?: { dataGraphs?: NamedRef[]; [key: string]: unknown };
+  /**
+   * Whether memory is extracted automatically from the agent's conversations.
+   */
   isMemoryGenerationEnabled?: boolean;
+  /**
+   * Profile data model objects the agent reads, such as the User DMO for an
+   * employee agent.
+   */
   profileDmos?: AssetRef[];
   [key: string]: unknown;
 }
 
 /**
- * The v68.0 input schema spells the data space `dataSpaceName`; the
- * published example and every response use `dataspaceName`, which live
- * creates accept. Send at most one; with neither, the default data space
- * applies.
+ * A new agent registration. Name the data space with `dataSpaceName` or
+ * `dataspaceName`, not both; with neither, the default data space is used.
  */
 export interface AgentInput {
+  /**
+   * Profile, memory and context settings of the agent.
+   */
   configuration?: AgentConfiguration;
+  /**
+   * Data space, spelled as in the published v68.0 input schema. Send at most
+   * one of `dataSpaceName` and `dataspaceName`; with neither, the default data
+   * space is used.
+   */
   dataSpaceName?: string;
+  /**
+   * Data space, spelled as in the published example and in responses. Send at
+   * most one of `dataSpaceName` and `dataspaceName`; with neither, the default
+   * data space is used.
+   */
   dataspaceName?: string;
+  /**
+   * What the agent does.
+   */
   description?: string;
+  /**
+   * Display label.
+   */
   label: string;
   /**
-   * API name.
+   * API name of the agent. Use it as `agent_id` in runtime calls.
    */
   name: string;
 }
 
 export interface AssetRef {
+  /**
+   * User who created it.
+   */
   createdBy?: UserRef;
+  /**
+   * When it was created.
+   */
   createdDate?: string;
+  /**
+   * Record ID.
+   */
   id?: string;
+  /**
+   * Display label.
+   */
   label?: string;
+  /**
+   * User who last changed it.
+   */
   lastModifiedBy?: UserRef;
+  /**
+   * When it last changed.
+   */
   lastModifiedDate?: string;
+  /**
+   * Developer name.
+   */
   name?: string;
+  /**
+   * Namespace prefix, when there is one.
+   */
   namespace?: string;
+  /**
+   * URL of the resource.
+   */
   url?: string;
   [key: string]: unknown;
 }
 
 export interface NamedRef {
   /**
-   * Developer name.
+   * Developer name of the referenced profile object or data graph.
    */
   name: string;
 }
 
 export interface UserRef {
+  /**
+   * User ID.
+   */
   id?: string;
+  /**
+   * User name.
+   */
   name?: string;
+  /**
+   * URL of the user's profile photo.
+   */
   profilePhotoUrl?: string;
   [key: string]: unknown;
 }

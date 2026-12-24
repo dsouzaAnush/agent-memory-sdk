@@ -1,6 +1,6 @@
 ---
 title: "Close session"
-description: "Close a session."
+description: "Close a session. Closes a session when the interaction ends, which starts the final memory extraction for it."
 mode: wide
 api: POST /api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close
 authMethod: bearer
@@ -74,8 +74,8 @@ print(response.text)
 ```json JSON
 {
   "statusCode": "example_status_code",
-  "conversationId": "example_conversation_id",
-  "sessionId": "example_session_id"
+  "conversationId": "employee-case-conversation-001",
+  "sessionId": "employee-case-session-001"
 }
 ```
 
@@ -84,12 +84,20 @@ print(response.text)
 </aside>
 <div className="ace-reference-fields">
 
+<div className="ace-operation-note">
+
+Closes a session when the interaction ends, which starts the final memory extraction for it. The request is accepted asynchronously: acceptance does not mean extraction has finished or that later reads show the session closed. Whether memory is extracted depends on the agent's configuration.
+
+</div>
+
 ## Path parameters
 
 <ParamField path="conversationId" type="string" required>
+Conversation ID.
 </ParamField>
 
 <ParamField path="sessionId" type="string" required>
+Session ID.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -101,14 +109,19 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="dataspace" type="string" default="default">
+Data space of the agent. Defaults to `default`.
+
 SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 </ParamField>
 
 <ParamField header="owner_id" type="string">
+Individual or User ID of the authorized owner; the same owner as the request body.
+
 SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
+API name of the registered agent the call acts for.
 </ParamField>
 
 </Expandable>
@@ -118,21 +131,27 @@ SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge> <Badge variant="success">202 Accepted</Badge></div>
 
-Created (201) or accepted (202). Acceptance does not mean extraction has finished.
+Created (201) or accepted (202). Acceptance does not mean memory extraction has finished.
 
 <ResponseField name="statusCode" type="string">
-created, participantsAdded, entriesAdded or closed.
+Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or `closed`.
 </ResponseField>
 
 <ResponseField name="conversationId" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="sessionId" type="string">
+Session ID, when the request names a session.
 </ResponseField>
+
+## Result
+
+No request body is required. HTTP 202 acknowledges the close request; it does not establish extraction or a closed state in subsequent reads. Verify session readback and memory separately. Session-close behavior can differ by deployment.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-close-session.html">Salesforce documentation</a>.</div>
 

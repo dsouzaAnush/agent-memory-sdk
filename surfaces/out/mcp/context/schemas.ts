@@ -7,22 +7,26 @@ import type { JSONObject } from "@modelcontextprotocol/server";
  * The schema of `ContextPackRequest`.
  */
 export const ContextPackRequest: JSONObject = {
+  "description": "Body of POST /context. The base read sends only the four identifiers\n(`owner_type` defaults to individual); a named-pack read adds\n`context_pack`, `params` and optionally `context_pack_version` and\n`latency_budget`. The service rejects unknown properties.",
   "properties": {
     "agent_id": {
+      "description": "API name of the registered agent.",
       "type": "string"
     },
     "context_pack": {
+      "description": "`contextPackId` of the pack to run, from the list of packs the agent may use. Omit it for the base context read.",
       "type": "string"
     },
     "context_pack_version": {
-      "description": "Pins the call to this pack revision. When it is not the pack's\ncurrent revision, the response is one `userContext` entry with\n`sourceType` \"contextPack\" whose `entry` describes the latest\nrevision as TOON. Omit for an unpinned read.",
+      "description": "Pins the call to this pack revision. If it is not the pack's current revision, the response is a single `userContext` entry with `sourceType` `contextPack` whose `entry` describes the latest revision as TOON. Omit it to read the current revision.",
       "type": "integer"
     },
     "conversation_id": {
+      "description": "Current conversation ID.",
       "type": "string"
     },
     "latency_budget": {
-      "description": "Assembly budget for pack data needs.",
+      "description": "Time budget for assembling the pack's data needs: `QUICK` is tighter, for a reply that can do without some sources; `EXTENDED` allows longer assembly. No fixed duration is promised.",
       "enum": [
         "QUICK",
         "EXTENDED"
@@ -30,10 +34,12 @@ export const ContextPackRequest: JSONObject = {
       "type": "string"
     },
     "owner_id": {
+      "description": "Individual or User ID of the authorized owner. Send `owner_type` with it.",
       "type": "string"
     },
     "owner_type": {
       "default": "individual",
+      "description": "`individual` or `employee`, matching `owner_id`.",
       "enum": [
         "individual",
         "employee"
@@ -41,6 +47,7 @@ export const ContextPackRequest: JSONObject = {
       "type": "string"
     },
     "params": {
+      "description": "For a pack read: values for the pack's declared parameters, as strings, named without their leading colon. Pass task selectors such as `case_id` when you know them; a missing one can leave a data need incomplete.",
       "properties": {
         "owner_id": {
           "description": "Owner the pack resolves for. Always the request's owner.",
@@ -53,8 +60,7 @@ export const ContextPackRequest: JSONObject = {
   "required": [
     "conversation_id",
     "owner_id",
-    "agent_id",
-    "context_pack"
+    "agent_id"
   ],
   "type": "object"
 };

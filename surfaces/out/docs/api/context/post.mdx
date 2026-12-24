@@ -1,6 +1,6 @@
 ---
 title: "Get context and Context Packs (POST)"
-description: "Get a named context pack. PREVIEW."
+description: "Get context, optionally from a named Context Pack. Returns source-labeled context for the next turn of a conversation, like the GET request, and can also run one named Context Pack."
 mode: wide
 api: POST /api/v1/agentic/context
 authMethod: bearer
@@ -28,10 +28,16 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "conversation_id": "example_conversation_id",
-  "owner_id": "example_owner_id",
-  "agent_id": "example_agent_id",
-  "context_pack": "example_context_pack"
+  "conversation_id": "employee-case-conversation-001",
+  "owner_id": "005000000000001AAA",
+  "owner_type": "employee",
+  "agent_id": "Employee_Case_Assistant",
+  "context_pack": "Employee_Case_Help",
+  "params": {
+    "user_id": "005000000000001AAA",
+    "case_id": "500000000000001AAA"
+  },
+  "latency_budget": "QUICK"
 }
 ```
 
@@ -52,10 +58,16 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "conversation_id": "example_conversation_id",
-    "owner_id": "example_owner_id",
-    "agent_id": "example_agent_id",
-    "context_pack": "example_context_pack"
+    "conversation_id": "employee-case-conversation-001",
+    "owner_id": "005000000000001AAA",
+    "owner_type": "employee",
+    "agent_id": "Employee_Case_Assistant",
+    "context_pack": "Employee_Case_Help",
+    "params": {
+      "user_id": "005000000000001AAA",
+      "case_id": "500000000000001AAA"
+    },
+    "latency_budget": "QUICK"
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -81,10 +93,16 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "conversation_id": "example_conversation_id",
-        "owner_id": "example_owner_id",
-        "agent_id": "example_agent_id",
-        "context_pack": "example_context_pack"
+        "conversation_id": "employee-case-conversation-001",
+        "owner_id": "005000000000001AAA",
+        "owner_type": "employee",
+        "agent_id": "Employee_Case_Assistant",
+        "context_pack": "Employee_Case_Help",
+        "params": {
+            "user_id": "005000000000001AAA",
+            "case_id": "500000000000001AAA"
+        },
+        "latency_budget": "QUICK"
     },
     timeout=30, allow_redirects=False,
 )
@@ -101,7 +119,16 @@ print(response.text)
 
 ```json JSON
 {
-  "key": "value"
+  "contextId": "example-context-002",
+  "sessionId": "employee-case-session-001",
+  "createdAt": "2026-10-08T16:00:07.000Z",
+  "userContext": [
+    {
+      "sourceType": "assigned_case",
+      "entry": "Case CS-1042 is open at normal priority.",
+      "status": "SUCCESS"
+    }
+  ]
 }
 ```
 
@@ -112,13 +139,25 @@ print(response.text)
 
 <div className="ace-operation-note">
 
-PREVIEW. Retrieve one named context pack advertised in the GET
-response's `contextPack[]`. May 404/405 where not deployed. Deep fetch;
-clients use a 60 s timeout for this call.
+Returns source-labeled context for the next turn of a conversation, like the GET request, and can also run one named Context Pack. Without `context_pack` it returns the in-session summary and facts about the owner from other conversations (an empty object on a brand-new conversation). With `context_pack`, a `contextPackId` from the list of packs the agent may use, it returns one entry per data need of that pack, filled from `params`. A 200 response can hold partial results: check each entry's `status` before using it. This call only reads; nothing is stored. Named-pack reads are a preview and can return 404 or 405 where they are not deployed.
 
 </div>
 
-SDK extension: Preview operation; not in the published runtime reference.
+SDK extension: The published runtime reference documents GET; the Python SDK reads context with POST. The named-pack read is a preview.
+
+## Context Packs
+
+Use this request when your runtime supports POST. Salesforce’s [public Get Context reference](https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-context.html) documents GET. The [official SDK Quickstart](/integration/salesforce-sdk) and pinned SDK use POST for starter and named Context Pack context. Both routes use the runtime `/api/v1` namespace.
+
+## Example values
+
+Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from token exchange and keep the bearer token in your secret store. The example employee pack takes two declared selectors. Replace `005000000000001AAA` with the authenticated User ID and `500000000000001AAA` with the case selected for the task. The matching registration is `Employee_Case_Assistant`, with data space `default` in this example.
+
+## Choose starter or named retrieval
+
+- **Beginning a conversation:** leave out `context_pack` to let the runtime use the agent's configured [starter](/concepts/context-packs#starter-context). A customized starter returns the needs you included. Check the starter association and its memory needs if expected facts, preferences, or summaries are absent.
+- **Task-specific retrieval:** find the associated active pack's `contextPackId` in the [runtime catalog](/api/context-packs/runtime-list). For the two selectors in the employee example, the backend supplies the authorized `user_id` and selected `case_id` in `params`. A named call with a missing selector can return incomplete results; ask for the missing value before relying on that need.
+- **Choosing a budget:** use `QUICK` for a latency-sensitive reply that can handle missing sources. Use `EXTENDED` when the task can wait for additional evidence. Check each returned source and its status either way.
 
 <section id="request-headers" className="ace-header-fields">
 
@@ -129,17 +168,19 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="ctx-dataspace-ds_name" type="string" default="default">
+Context data space of the agent, for example `default`.
+
 SDK extension: The fast-mode guide asks for it; the reference resolves the data space from the agent.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
-Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.
+API name of the registered agent; the same value as the agent ID the request carries (`agent_id` or `agentApiName`).
 
 SDK extension: Beacon uses it for authz and telemetry on context reads; absent from the published page.
 </ParamField>
 
 <ParamField header="ctx-agent-id" type="string" required>
-The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.
+API name of the registered agent; the same value as `agent_id`. Context reads without it are rejected with 403.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>
@@ -152,21 +193,27 @@ application/json.
 ## Body parameters
 
 <ParamField body="conversation_id" type="string" required>
+Current conversation ID.
 </ParamField>
 
 <ParamField body="owner_id" type="string" required>
+Individual or User ID of the authorized owner. Send `owner_type` with it.
 </ParamField>
 
 <ParamField body="owner_type" type="string" values="individual, employee" default="individual">
+`individual` or `employee`, matching `owner_id`.
 </ParamField>
 
 <ParamField body="agent_id" type="string" required>
+API name of the registered agent.
 </ParamField>
 
-<ParamField body="context_pack" type="string" required>
+<ParamField body="context_pack" type="string">
+`contextPackId` of the pack to run, from the list of packs the agent may use. Omit it for the base context read.
 </ParamField>
 
 <ParamField body="params" type="object">
+For a pack read: values for the pack's declared parameters, as strings, named without their leading colon. Pass task selectors such as `case_id` when you know them; a missing one can leave a data need incomplete.
 
 <Expandable title="params fields">
 <ParamField body="params.owner_id" type="string">
@@ -176,27 +223,92 @@ Owner the pack resolves for. Always the request's owner.
 </ParamField>
 
 <ParamField body="context_pack_version" type="integer">
-Pins the call to this pack revision. When it is not the pack's
-current revision, the response is one `userContext` entry with
-`sourceType` "contextPack" whose `entry` describes the latest
-revision as TOON. Omit for an unpinned read.
+Pins the call to this pack revision. If it is not the pack's current revision, the response is a single `userContext` entry with `sourceType` `contextPack` whose `entry` describes the latest revision as TOON. Omit it to read the current revision.
 </ParamField>
 
 <ParamField body="latency_budget" type="string" values="QUICK, EXTENDED">
-Assembly budget for pack data needs.
+Time budget for assembling the pack's data needs: `QUICK` is tighter, for a reply that can do without some sources; `EXTENDED` allows longer assembly. No fixed duration is promised.
 </ParamField>
 
 ## Response fields
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-Pack payload.
+Context entries; for a pack read, one entry per data need. A failed need does not fail the request.
 
-A JSON object whose keys the spec leaves open.
+<ResponseField name="contextId" type="string">
+ID of this assembly, for tracing.
+</ResponseField>
+
+<ResponseField name="sessionId" type="string">
+Session ID, when returned.
+</ResponseField>
+
+<ResponseField name="createdAt" type="string">
+When the context was assembled (ISO 8601), when returned.
+</ResponseField>
+
+<ResponseField name="userContext" type="array">
+Context entries; for a pack read, one per data need.
+
+<Expandable title="userContext item fields">
+<ResponseField name="userContext[].entry" type="string">
+Context text. Absent for a failed data need or one trimmed by the latency budget.
+</ResponseField>
+
+<ResponseField name="userContext[].sourceType" type="string">
+Where the entry came from: `Profile`, `Conversation`, a data graph name, or the data need's name for a Context Pack result.
+</ResponseField>
+
+<ResponseField name="userContext[].status" type="string">
+For Context Pack data needs: `SUCCESS`, `TRIMMED` or `FAILED`. A failed need does not fail the request.
+</ResponseField>
+
+<ResponseField name="userContext[].reason" type="string">
+Why a need was trimmed: `ITEM_COUNT` when results were capped, `LATENCY_BUDGET` when the need ran past `latency_budget` and returned no entry.
+</ResponseField>
+</Expandable>
+</ResponseField>
+
+<ResponseField name="contextPack" type="array">
+Context Packs available for this turn (preview).
+
+SDK extension: Preview; lists the packs getContextPack can fetch.
+
+<Expandable title="contextPack item fields">
+<ResponseField name="contextPack[].id" type="string">
+Context Pack ID.
+</ResponseField>
+
+<ResponseField name="contextPack[].name" type="string">
+Context Pack name.
+</ResponseField>
+
+<ResponseField name="contextPack[].description" type="string">
+What the pack provides; use it to choose a pack.
+</ResponseField>
+</Expandable>
+</ResponseField>
+
+<ResponseField name="ontology" type="map">
+Ontology snapshot, when the selected pack carries one. Read it separately from the text entries.
+</ResponseField>
+
+## Result
+
+The identifiers belong in the JSON body. A successful response may contain no usable context; inspect the returned entries before passing them to a model. POST retrieves context here; it does not ingest a conversation.
+
+## SDK and HTTP bodies
+
+The Python SDK and direct HTTP samples build the same identity/conversation body. Their wire headers differ. See [SDK and HTTP routing](/resources/contract-notes#context-requests). Named retrieval adds `context_pack` and `params`. The current runtime schema also defines `context_pack_version` and `latency_budget`; the pinned public SDK revision accepts `context_pack_version` in its named-pack helper. Use direct HTTP to specify `latency_budget`. Do not send `mode`, top-level `query`, `latency_sensitivity`, or `token_budget` in this JSON body. A query required by a pack belongs under `params` using that pack’s declared name. Unknown body properties are rejected.
+
+## Routing headers
+
+The direct HTTP example sends both routing headers. The Python SDK sends `agent_id` and `ctx-dataspace-ds_name` for POST. Follow the client and method you use. Set `ACE_DATASPACE` to the agent’s data space and keep `ctx-agent-id` equal to `agent_id`. Headers do not replace bearer authorization. Supply the authenticated owner and matching owner type. See [API notes](/resources/contract-notes).
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Related: <a href="/api/context-packs/runtime-list">/api/context-packs/runtime-list</a></div>
 

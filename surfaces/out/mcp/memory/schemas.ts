@@ -9,14 +9,15 @@ import type { JSONObject } from "@modelcontextprotocol/server";
 export const MemoryWrite: JSONObject = {
   "properties": {
     "content": {
+      "description": "Memory text.",
       "type": "string"
     },
     "memoryId": {
-      "description": "Present to update (replace) that memory; absent to create.",
+      "description": "ID of the memory to replace. Omit it to create a memory.",
       "type": "string"
     },
     "metadata": {
-      "description": "Free-form metadata stored with the memory.",
+      "description": "Metadata to store with the memory, as string keys and values. Reserved keys include `confidence_score` and `valid_to_timestamp`.",
       "type": "object"
     }
   },
@@ -32,6 +33,7 @@ export const MemoryWrite: JSONObject = {
 export const MemoryWriteRequest: JSONObject = {
   "properties": {
     "memories": {
+      "description": "Memories to write. At least one.",
       "items": {
         "$ref": "#/$defs/MemoryWrite"
       },

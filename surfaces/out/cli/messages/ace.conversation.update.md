@@ -7,5 +7,9 @@ Rename a conversation.
 # description
 PATCH /api/v1/agentic/conversations/{conversationId}
 
+Writes default to disabled. Review --dry-run before enabling --allow-write. Interactive execution asks for confirmation; automation requires --no-prompt --confirm FINGERPRINT. Read affected state before retrying an uncertain outcome.
+
+Changes the display name of an existing conversation. Read the conversation afterwards to confirm the new name.
+
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --agent-id EXAMPLE_ID --conversation-id EXAMPLE_ID --name EXAMPLE_ID --dry-run --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --agent-id AGENT_API_NAME --conversation-id EXAMPLE_ID --name "Order 2041 follow-up" --dry-run --json

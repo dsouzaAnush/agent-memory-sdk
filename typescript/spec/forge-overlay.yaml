@@ -63,3 +63,42 @@ actions:
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
     update:
       operationId: agents.delete
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].patch"
+    update:
+      operationId: conversations.update
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].delete"
+    update:
+      operationId: conversations.delete
+  - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
+    update:
+      operationId: memory.get
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get"
+    update:
+      operationId: memory.categories.list
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].post"
+    update:
+      operationId: memory.categories.create
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].get"
+    update:
+      operationId: memory.categories.get
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].put"
+    update:
+      operationId: memory.categories.update
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].delete"
+    update:
+      operationId: memory.categories.delete
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].get"
+    update:
+      operationId: memory.prompts.list
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].post"
+    update:
+      operationId: memory.prompts.create
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].get"
+    update:
+      operationId: memory.prompts.get
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].patch"
+    update:
+      operationId: memory.prompts.update
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].delete"
+    update:
+      operationId: memory.prompts.delete

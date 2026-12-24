@@ -9,12 +9,15 @@ export type {
   ClientOptions,
   DeleteRequest,
   DeleteResponse,
+  GetRequest,
+  GetResponse,
   ListRequest,
   ListResponse,
   WriteRequest,
   WriteResponse,
 } from "./client.js";
 export type {
+  MemoryCategoryName,
   MemoryEntry,
   MemoryPage,
   MemoryWrite,

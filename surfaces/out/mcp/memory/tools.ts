@@ -12,17 +12,19 @@ import { MemoryWrite, MemoryWriteRequest } from "./schemas.js";
 export const tools: readonly Tool[] = [
   {
     name: "memory_delete",
-    title: "Delete memories by id",
-    description: "Delete explicit memory ids. No wildcard delete; enumerate with listMemory first.\n\nDELETE /api/v1/agentic/memory",
+    title: "Delete memories by ID",
+    description: "Deletes the listed memories of a profile in one category. Name each memory by ID; there is no wildcard delete, so read the memories first to get their IDs. Deletion can't be undone.\n\nDELETE /api/v1/agentic/memory",
     inputSchema: {
       type: "object",
       properties: {
         "body": {
           "properties": {
             "memories": {
+              "description": "Memories to delete. At least one.",
               "items": {
                 "properties": {
                   "memoryId": {
+                    "description": "ID of the memory to delete.",
                     "type": "string"
                   }
                 },
@@ -44,7 +46,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Optional on the memory APIs; the SDKs always send it.",
+              "description": "API name of the registered agent; selects the agent's data space. Optional.",
               "type": "string"
             }
           },
@@ -55,14 +57,16 @@ export const tools: readonly Tool[] = [
           "properties": {
             "category": {
               "default": "PROFILE_FACT",
-              "description": "Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.",
+              "description": "Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.",
               "type": "string"
             },
             "profile_id": {
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
+              "description": "`individual` for an Individual ID, `employee` for a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -96,7 +100,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Delete memories by id"
+      "title": "Delete memories by ID"
     },
     [OPERATION]: {
       method: "DELETE",
@@ -127,7 +131,10 @@ export const tools: readonly Tool[] = [
             "location": "query",
             "wire": "profile_type"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to delete specific memories of a profile. Read the memories first and pass their exact IDs; there is no wildcard delete. Permanent; never retry automatically."
+        }
       },
       responses: {
         schemas: {
@@ -147,8 +154,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "memory_get",
-    title: "Read one memory by its identifier",
-    description: "The reference defaults `category` to PROFILE_FACT, but on CP omitting it\nreturned 403 and sys_PROFILE_FACT returned 200, so it is required here.\n\nGET /api/v1/agentic/memory/{memoryId}",
+    title: "Read one memory by its ID",
+    description: "Returns one memory by its ID, such as an ID from a memory list. Send the same profile and category you used for that read; the category is required here even though the reference lists a default.\n\nGET /api/v1/agentic/memory/{memoryId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -156,7 +163,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Optional on the memory APIs; the SDKs always send it.",
+              "description": "API name of the registered agent; selects the agent's data space. Optional.",
               "type": "string"
             }
           },
@@ -166,6 +173,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "memoryId": {
+              "description": "Memory ID.",
               "type": "string"
             }
           },
@@ -179,19 +187,21 @@ export const tools: readonly Tool[] = [
           "properties": {
             "category": {
               "default": "PROFILE_FACT",
-              "description": "Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.",
+              "description": "Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.",
               "type": "string"
             },
             "include_metadata": {
               "default": false,
-              "description": "Return the memory's metadata.",
+              "description": "Return the memory's metadata. Defaults to false.",
               "type": "boolean"
             },
             "profile_id": {
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
+              "description": "`individual` for an Individual ID, `employee` for a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -224,7 +234,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Read one memory by its identifier"
+      "title": "Read one memory by its ID"
     },
     [OPERATION]: {
       method: "GET",
@@ -255,7 +265,10 @@ export const tools: readonly Tool[] = [
             "location": "header",
             "wire": "agent_id"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants one memory whose ID is already known, for example from a memory list. Returns its text and, on request, metadata; it does not list or search memories."
+        }
       },
       responses: {
         schemas: {
@@ -274,8 +287,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "memory_list",
-    title: "List stored memories for a profile",
-    description: "List stored memories for a profile\n\nGET /api/v1/agentic/memory",
+    title: "Read the memories of a profile",
+    description: "Returns one page of the memories stored for a profile in one category, with their IDs. Read each category separately. Pass `nextPageToken` as `page_token` for the next page.\n\nGET /api/v1/agentic/memory",
     inputSchema: {
       type: "object",
       properties: {
@@ -283,11 +296,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Optional on the memory APIs; the SDKs always send it.",
+              "description": "API name of the registered agent; selects the agent's data space. Optional.",
               "type": "string"
             },
             "x-sfdc-dataspace": {
               "default": "default",
+              "description": "Data space of the agent. Defaults to `default`.",
               "type": "string"
             }
           },
@@ -298,29 +312,35 @@ export const tools: readonly Tool[] = [
           "properties": {
             "category": {
               "default": "PROFILE_FACT",
-              "description": "Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.",
+              "description": "Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.",
               "type": "string"
             },
             "include_metadata": {
               "default": false,
+              "description": "Return each memory's metadata. Defaults to false.",
               "type": "boolean"
             },
             "is_unified": {
               "default": false,
+              "description": "Not described in the published reference. Defaults to false.",
               "type": "boolean"
             },
             "page_size": {
               "default": 200,
+              "description": "Memories per page.",
               "type": "integer"
             },
             "page_token": {
+              "description": "`nextPageToken` from the previous page.",
               "type": "string"
             },
             "profile_id": {
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
+              "description": "`individual` for an Individual ID, `employee` for a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -353,7 +373,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "List stored memories for a profile"
+      "title": "Read the memories of a profile"
     },
     [OPERATION]: {
       method: "GET",
@@ -392,7 +412,10 @@ export const tools: readonly Tool[] = [
             "location": "query",
             "wire": "profile_type"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the stored memory of a profile. Built-in categories are sys_PROFILE_FACT and sys_PROFILE_PREFERENCES; a tenant may define others. Read each category separately. Returns memory IDs and text; it does not search."
+        }
       },
       responses: {
         schemas: {
@@ -413,7 +436,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_write",
     title: "Create or update memories",
-    description: "One operation, two shapes. Entries without `memoryId` are created;\nentries with one replace that memory, and the response carries a NEW\nmemoryId that supersedes the old one. Not idempotent: a replayed create\nadds a duplicate, a replayed update targets an id that no longer exists.\n\nPOST /api/v1/agentic/memory",
+    description: "Adds memories to a profile in one category, or replaces existing ones. An entry without `memoryId` creates a memory. An entry with a `memoryId` replaces that memory, and the response gives it a new ID that supersedes the old one: keep the returned IDs. The request is not idempotent: sending a create again adds a duplicate, and sending an update again targets an ID that no longer exists.\n\nPOST /api/v1/agentic/memory",
     inputSchema: {
       type: "object",
       properties: {
@@ -424,7 +447,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Optional on the memory APIs; the SDKs always send it.",
+              "description": "API name of the registered agent; selects the agent's data space. Optional.",
               "type": "string"
             }
           },
@@ -435,14 +458,16 @@ export const tools: readonly Tool[] = [
           "properties": {
             "category": {
               "default": "PROFILE_FACT",
-              "description": "Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.",
+              "description": "Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.",
               "type": "string"
             },
             "profile_id": {
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
+              "description": "`individual` for an Individual ID, `employee` for a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -511,7 +536,10 @@ export const tools: readonly Tool[] = [
             "location": "query",
             "wire": "profile_type"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to add or correct a memory for a profile. Omit memoryId to create; pass an existing memoryId to replace it, and keep the new ID it returns. Not idempotent: never send the same request twice."
+        }
       },
       responses: {
         schemas: {

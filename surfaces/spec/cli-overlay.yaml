@@ -15,12 +15,15 @@
 #                page size just before page_token
 # Only the exceptions are written here. Each says why.
 #
-# Hint shapes
+# Hint shapes (help keys: see surfaces/README.md, "Writing help and page prose")
 #   operation:  x-agent-memory-cli: { command?, body?, pageStyle?, together?, requires?,
-#                                     warning?, order?, skip? }   (or a list: one per command)
+#                                     warning?, order?, skip?,
+#                                     summary?, description?, tips?, bodyFile?, examples? }
+#               (or a list: one per command)
 #               together: [[a, b]] means a requires b and b requires a; requires is one-way.
+#               examples: [{ summary?, with?: [flag], values?: { flag: value }, extra?: { flag: value } }]
 #   parameter or body property:
-#               x-agent-memory-cli: { hide?, alias?, flag?, wire?, required?, options?, kind?, min?, max?, also? }
+#               x-agent-memory-cli: { hide?, alias?, flag?, wire?, required?, options?, kind?, min?, max?, also?, example? }
 #               alias: no flag; sent (as `also`) with the flag bound to the same x-agent-memory-binding.
 
 overlay: 1.0.0
@@ -63,6 +66,9 @@ actions:
     update: { x-agent-memory-cli: { flag: agent-id, wire: agentId } }
   - target: $.components.parameters.MemoryCategoryNamePath
     update: { x-agent-memory-cli: { flag: category-name } }
+  # Example values (help only): the category must be one the tenant supports, so the example says so.
+  - target: $.components.parameters.CategoryQuery
+    update: { x-agent-memory-cli: { example: VERIFIED_CATEGORY } }
 
   # ------------------------------------------------------------ agents
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get"
@@ -111,10 +117,12 @@ actions:
         - command: ace memory create
           body: memoryCreate
           together: [[profile-id, profile-type]]
+          summary: Create memories for an authorized profile.
         - command: ace memory update
           body: memoryUpdate
           together: [[profile-id, profile-type]]
           warning: warnings.memory-update
+          summary: Replace memories and return their new identifiers.
   - target: "$.paths['/api/v1/agentic/memory'].delete"
     update:
       x-agent-memory-cli:
@@ -148,11 +156,8 @@ actions:
         order: [agent-id, conversation-id, owner-id, owner-type, context-pack, context-pack-version, param, latency-budget, dataspace]
         requires: [[owner-id, owner-type], [context-pack-version, context-pack], [param, context-pack]]
         warning: warnings.partial-context
-  # The spec requires owner_id and context_pack; the CLI makes both optional
-  # (owner pair via requires; no pack = the configured starter). See report.
+  # The spec requires owner_id; the CLI makes it optional (owner pair via requires).
   - target: $.components.schemas.ContextPackRequest.properties.owner_id
-    update: { x-agent-memory-cli: { required: false } }
-  - target: $.components.schemas.ContextPackRequest.properties.context_pack
     update: { x-agent-memory-cli: { required: false } }
   - target: $.components.schemas.ContextPackRequest.properties.params
     update: { x-agent-memory-cli: { flag: param } }
@@ -191,3 +196,134 @@ actions:
     update: { x-agent-memory-cli: { body: promptCreate, warning: warnings.prompt } }
   - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].patch"
     update: { x-agent-memory-cli: { body: promptUpdate } }
+
+  # ================================================================ help
+  # Messages-file text (plugins/cli/help.ts): summary, description, tips, bodyFile,
+  # examples. Structure is above; only words and example values here.
+  - target: $.components.parameters.MemoryCategoryNamePath
+    update: { x-agent-memory-cli: { example: ServiceCommitments } }
+  # The spec's examples are one worked scenario (Employee_Case_Assistant, employee owner). CLI help
+  # keeps neutral placeholders, as the hand-written plugin does: an ID the reader must replace, and
+  # a customer (individual) owner unless the command's own example says otherwise.
+  - target: $.components.parameters.AgentIdOrApiNamePath
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.ConversationIdPath
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.SessionIdPath
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.MemoryIdPath
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.PromptIdPath
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.OwnerIdQuery
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.OwnerTypeQuery
+    update: { x-agent-memory-cli: { example: individual } }
+  - target: $.components.parameters.OwnerTypeRequiredQuery
+    update: { x-agent-memory-cli: { example: individual } }
+  - target: $.components.parameters.ProfileIdQuery
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.parameters.ProfileTypeQuery
+    update: { x-agent-memory-cli: { example: individual } }
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?(@.name=='conversation_id')]"
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.schemas.ContextPackRequest.properties.conversation_id
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+  - target: $.components.schemas.ContextPackRequest.properties.owner_id
+    update: { x-agent-memory-cli: { example: EXAMPLE_ID } }
+
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get"
+    update: { x-agent-memory-cli: { summary: 'List Agent Memory agent registrations.' } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].get"
+    update: { x-agent-memory-cli: { summary: 'Get an Agent Memory agent registration by ID or API name.' } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent'].post"
+    update: { x-agent-memory-cli: { summary: 'Register an Agent Memory agent using a reviewed configuration file.' } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
+    update: { x-agent-memory-cli: { summary: 'Irreversibly delete an Agent Memory agent and its associated data.' } }
+
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get"
+    update: { x-agent-memory-cli: { summary: 'Retrieve a conversation data graph.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].patch"
+    update: { x-agent-memory-cli: { examples: [{ values: { name: 'Order 2041 follow-up' } }] } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/close'].post"
+    update: { x-agent-memory-cli: { summary: 'Submit a request to close a conversation.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/entries'].post"
+    update: { x-agent-memory-cli: { summary: 'Add messages, traces, or entries to a conversation.' } }
+
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
+    update:
+      x-agent-memory-cli:
+        summary: List sessions in an authorized conversation.
+        tips:
+          - >-
+            Use --source conversation to project session summaries from the governed conversation API
+            when the session index omits closed sessions. The result identifies its source. This mode
+            supports status and id/startTime/status field projection; time-range and participant-id
+            filters are rejected. Missing fields remain absent.
+        examples:
+          - {}
+          - { values: { owner-type: employee, status: CLOSED }, extra: { source: conversation } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].post"
+    update: { x-agent-memory-cli: { summary: 'Create a conversation session with participants.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants'].post"
+    update: { x-agent-memory-cli: { summary: 'Add participants to a conversation session.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close'].post"
+    update:
+      x-agent-memory-cli:
+        summary: Submit a request to close a session.
+        tips:
+          - Memory extraction depends on agent configuration and service processing. An accepted closure request does not prove extraction completed.
+
+  - target: "$.paths['/api/v1/agentic/memory'].get"
+    update: { x-agent-memory-cli: { summary: 'Read memories in an explicitly selected profile category.' } }
+  - target: "$.paths['/api/v1/agentic/memory'].delete"
+    update: { x-agent-memory-cli: { summary: 'Delete explicitly selected memories.' } }
+  - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
+    update:
+      x-agent-memory-cli:
+        summary: Read one memory by its identifier.
+        examples: [{ values: { category: sys_PROFILE_FACT, include-metadata: true } }]
+
+  - target: "$.paths['/api/v1/agentic/context'].get"
+    update: { x-agent-memory-cli: { summary: 'Retrieve assembled Agent Memory context in fast mode.' } }
+  - target: "$.paths['/api/v1/agentic/context'].post"
+    update:
+      x-agent-memory-cli:
+        summary: Retrieve context with a JSON request, optionally from a named Context Pack.
+        tips:
+          - Prefer this over ace context get for named Context Packs. Check each userContext item for SUCCESS, TRIMMED or FAILED.
+        examples:
+          - with: [owner-id, owner-type, latency-budget]
+            values: { owner-type: employee, context-pack: PACK_ID, param: case_id=EXAMPLE_ID }
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get"
+    update:
+      x-agent-memory-cli:
+        summary: List the active Context Packs an agent can use.
+        tips: [Pass a returned contextPackId to ace context retrieve --context-pack.]
+        examples: [{ values: { page-size: 25 } }]
+
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get"
+    update: { x-agent-memory-cli: { tips: ['System categories (sys_ prefix) are not listed.'], examples: [{ values: { limit: 20 } }] } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].get"
+    update: { x-agent-memory-cli: { summary: 'Read a custom memory category by API name.' } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].delete"
+    update: { x-agent-memory-cli: { tips: ['Delete the prompt that references the category first.'] } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].post"
+    update:
+      x-agent-memory-cli:
+        description: The name, lifetime and decay cannot change after creation.
+        bodyFile: category.json
+        tips: ['To extract into it, create a prompt, then associate and activate it with ace memory prompt update.']
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].put"
+    update:
+      x-agent-memory-cli:
+        summary: Update a custom memory category label or description.
+        tips: [decayDurationSeconds must equal the current value.]
+        bodyFile: category.json
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].post"
+    update: { x-agent-memory-cli: { description: 'New prompts are inactive and unassociated.', bodyFile: prompt.json } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].patch"
+    update:
+      { x-agent-memory-cli: { tips: ['Send only the fields to change. To start curation, set memoryCategory and isActive true.'], bodyFile: prompt.json } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].delete"
+    update: { x-agent-memory-cli: { description: 'To pause curation instead, set isActive false with ace memory prompt update.' } }

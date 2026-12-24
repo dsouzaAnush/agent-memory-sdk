@@ -4,57 +4,114 @@
 import type { AceTimestamp, OwnerType } from "../models.js";
 
 export interface CreateSessionRequest {
+  /**
+   * Owner of the parent conversation.
+   */
   conversationOwnerId: string;
+  /**
+   * `individual` or `employee`, matching the parent conversation.
+   */
   ownerType: OwnerType;
+  /**
+   * First participants of the session. At least one.
+   */
   participants: SessionParticipant[];
+  /**
+   * ID for the new session, chosen by the caller.
+   */
   sessionId: string;
+  /**
+   * Extra metadata for the session.
+   */
   variable?: { [key: string]: unknown };
 }
 
 export interface Participant {
+  /**
+   * Participant ID: the agent's API name, an Individual ID or a User ID.
+   */
   id: string;
+  /**
+   * Salesforce org ID of the participant, for handoffs between orgs.
+   */
   orgId?: string;
+  /**
+   * `owner` for the conversation owner, `participant` for anyone else.
+   */
   role: "owner" | "participant";
   /**
-   * UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z).
-   * Other ISO forms are dropped by the Data Cloud transform.
+   * When the participant joined. UTC timestamp with millisecond precision and a
+   * `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601
+   * forms are dropped.
    */
   startTime?: AceTimestamp;
   /**
-   * individual | employee | agent, or free-form
+   * Participant type: `individual`, `employee`, `agent`, or another value of
+   * your choice.
    */
   type: string;
 }
 
 export interface SessionList {
+  /**
+   * Conversation ID.
+   */
   conversationId?: string;
+  /**
+   * Token for the next page; absent on the last page.
+   */
   nextPageToken?: string;
+  /**
+   * Session summaries.
+   */
   sessions?: SessionSummary[];
   [key: string]: unknown;
 }
 
 export interface SessionParticipant {
   /**
-   * UTC timestamp, or null while the participant is active.
+   * When the participant left, or null while they are still active. UTC
+   * timestamp with millisecond precision and a `Z` suffix, such as
+   * 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.
    */
   endTime?: string | null;
+  /**
+   * Participant ID: the agent's API name, an Individual ID or a User ID.
+   */
   id: string;
+  /**
+   * Salesforce org ID of the participant, for handoffs between orgs.
+   */
   orgId?: string;
+  /**
+   * `owner` for the conversation owner, `participant` for anyone else.
+   */
   role: "owner" | "participant";
   /**
-   * UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z).
-   * Other ISO forms are dropped by the Data Cloud transform.
+   * When the participant joined. UTC timestamp with millisecond precision and a
+   * `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601
+   * forms are dropped.
    */
   startTime?: AceTimestamp;
   /**
-   * individual | employee | agent, or free-form
+   * Participant type: `individual`, `employee`, `agent`, or another value of
+   * your choice.
    */
   type: string;
 }
 
 export interface SessionSummary {
+  /**
+   * Session ID. The conversation read returns the same value as `sessionId`.
+   */
   id: string;
+  /**
+   * When the session started.
+   */
   startTime?: string;
+  /**
+   * Session status.
+   */
   status?: string;
   [key: string]: unknown;
 }

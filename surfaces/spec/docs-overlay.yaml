@@ -1,8 +1,9 @@
 # OpenAPI Overlay: docs hints (x-agent-memory-docs) for plugins/docs.
 # Only what the spec cannot say: where each page lives on the ace-docs site
 # (so existing /api/... links keep working; `page` only where it differs from
-# <group>/<method>), its nav title and order, and group titles. Everything
-# else on a page comes from the spec.
+# <group>/<method>), its nav title and order, group titles, and prose the spec
+# cannot hold (result, pagination, sections, badges, request/response example
+# overrides; shapes in surfaces/README.md). Everything else comes from the spec.
 overlay: 1.0.0
 info:
   title: Agent Memory docs hints
@@ -47,6 +48,8 @@ actions:
     update: { x-agent-memory-docs: { title: Get conversation graph, order: 8, source: 'sf-api:get-conversation-data-graph.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
     update: { x-agent-memory-docs: { page: conversations/list-sessions, title: List sessions, order: 9, source: 'sf-api:list-sessions.html' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].patch"
+    update: { x-agent-memory-docs: { title: Rename conversation, order: 11 } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].delete"
     update: { x-agent-memory-docs: { title: Delete conversation, order: 10, source: 'sf-api:delete-conversation.html' } }
 
@@ -81,3 +84,206 @@ actions:
     update: { x-agent-memory-docs: { title: Create agent, order: 3, source: 'connect-api:Agent-Configuration' } }
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
     update: { x-agent-memory-docs: { title: Delete agent, order: 4, source: 'connect-api:Agent-Configuration' } }
+
+  # Memory categories and prompts (Salesforce Connect API): nav titles in the site's style.
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get"
+    update: { x-agent-memory-docs: { title: List memory categories, order: 1 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].get"
+    update: { x-agent-memory-docs: { title: Get memory category, order: 2 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].post"
+    update: { x-agent-memory-docs: { title: Create memory category, order: 3 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].put"
+    update: { x-agent-memory-docs: { title: Update memory category, order: 4 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].delete"
+    update: { x-agent-memory-docs: { title: Delete memory category, order: 5 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].get"
+    update: { x-agent-memory-docs: { title: List memory category prompts, order: 1 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].get"
+    update: { x-agent-memory-docs: { title: Get memory category prompt, order: 2 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].post"
+    update: { x-agent-memory-docs: { title: Create memory category prompt, order: 3 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].patch"
+    update: { x-agent-memory-docs: { title: Update memory category prompt, order: 4 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].delete"
+    update: { x-agent-memory-docs: { title: Delete memory category prompt, order: 5 } }
+
+  # ================================================================ prose
+  # Page prose the spec cannot hold (plugins/docs): result, pagination (appended to the
+  # derived paragraph), sections and badges. Bodies are MDX written for the site.
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent'].post"
+    update:
+      x-agent-memory-docs:
+        sections:
+          - title: Registration request
+            at: intro
+            body: |-
+              This cookbook demonstrates one registration request. See Salesforce’s [Create Agent Configuration operation](https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration/paths/~1ssot~1agentic~1agent/post) for the published schema. In the v68.0 request shown here, send `dataspaceName` with this capitalization. Replace the example data space, profile DMO, and graph with ones that exist in your org.
+
+              `configuration` controls the registered agent’s profile, memory extraction and context sources. Use the current schema exposed by your org for optional features and keep an explicit setting when your workflow depends on it. In particular, send `isMemoryGenerationEnabled` explicitly when testing automatic extraction, and read it back. For decisions about profiles and graphs, use [Registration](/get-started/setup) and [Additional data graphs](/guides/data-graphs).
+          - title: After creation
+            at: end
+            body: Use [Get agent](/api/agents/get) to read the registration `status`; the spec sample shows `ACTIVE`, and the Agents list in Data 360 shows Processing, Active, or Error.
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].get"
+    update:
+      x-agent-memory-docs:
+        sections:
+          - title: Verify the stored configuration
+            at: end
+            body: >-
+              Use Salesforce’s [Get Agent Configuration operation](https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration/paths/~1ssot~1agentic~1agent~1{agentIdOrApiName}/get)
+              for the response schema. Registration status and the returned `configuration` answer different questions.
+              Compare the returned profile, context data space, and memory settings with the ones the recipe relies on
+              before running a turn. Runtime reads separately establish whether the registration has propagated.
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
+    update:
+      x-agent-memory-docs:
+        result: The published operation requires no body.
+
+  - target: "$.paths['/api/v1/agentic/conversations'].post"
+    update:
+      x-agent-memory-docs:
+        result: '[Get Conversation](/api/conversations/get) returns 404 until the conversation has a session. [Create a session](/api/conversations/create-session) next.'
+  - target: "$.paths['/api/v1/agentic/conversations'].get"
+    update: { x-agent-memory-docs: { pagination: 'When selecting fields, repeat the query parameter: `fields=id&fields=name`.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get"
+    update:
+      { x-agent-memory-docs: { result: 'Session objects use `sessionId`; List Sessions summaries use `id`. Nullable response fields can contain `null`.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].delete"
+    update: { x-agent-memory-docs: { result: 'No request body is required.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/close'].post"
+    update: { x-agent-memory-docs: { result: 'No request body is required. Closing the conversation also closes its remaining sessions.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/entries'].post"
+    update:
+      x-agent-memory-docs:
+        result: Message entries need nonempty `content`. Trace payloads belong in `variable`. Attachments use `contentType` and `contentUrl`. Acceptance does not prove extraction.
+        badges: { 'entries[].content': Required for Message }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
+    update: { x-agent-memory-docs: { pagination: 'When selecting fields, repeat the query parameter: `fields=id&fields=name`.' } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].post"
+    update:
+      x-agent-memory-docs:
+        result: Provide at least one participant and align ownership with the parent conversation. A participant’s `endTime` can be null.
+        sections:
+          - title: Agent-scoped participation
+            at: end
+            body: |-
+              This practice comes from the [governance guide](/concepts/governance), not the Create Session reference.
+
+              A single participant satisfies the minimum request schema. When the runtime token contains `aid`, also include that registered agent as a participant before reading the session. Keep the authorized owner and agent IDs distinct; participation does not replace authentication. See [Salesforce governance](https://developer.salesforce.com/docs/data/agentic-memory-context/guide/agentic-memory-governance.html).
+
+              ```json Owner and agent participants
+              {
+                "sessionId": "SESSION_ID",
+                "conversationOwnerId": "OWNER_ID",
+                "ownerType": "employee",
+                "participants": [
+                  { "id": "OWNER_ID", "type": "employee", "role": "owner" },
+                  { "id": "AGENT_API_NAME", "type": "agent", "role": "participant" }
+                ]
+              }
+              ```
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants'].post"
+    update:
+      {
+        x-agent-memory-docs:
+          { result: 'Supply at least one participant with ID, type, and role to add to an active session. Participant type permits free-form strings.' },
+      }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close'].post"
+    update:
+      x-agent-memory-docs:
+        result: No request body is required. HTTP 202 acknowledges the close request; it does not establish extraction or a closed state in subsequent reads. Verify session readback and memory separately. Session-close behavior can differ by deployment.
+
+  - target: "$.paths['/api/v1/agentic/memory'].get"
+    update:
+      x-agent-memory-docs:
+        badges: { profile_type: Required with profile_id }
+        sections:
+          - title: Example values
+            at: intro
+            body: For example, set `PROFILE_ID=005000000000001AAA`, `PROFILE_TYPE=employee`, and `CATEGORY=sys_PROFILE_FACT` to read facts for the authenticated employee. For a customer, use that customer's authorized profile ID and `individual`. Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from the runtime token exchange and keep `ACE_RUNTIME_TOKEN` in your secret store. See [Category names](/api/memory#category-names).
+  - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
+    update:
+      x-agent-memory-docs:
+        badges: { profile_type: Required with profile_id }
+        sections:
+          - title: Example values
+            at: intro
+            body: Set `MEMORY_ID` to a `memoryId` from [Read memories](/api/memory/read). Send the same profile and category you used for that read. See [Category names](/api/memory#category-names).
+  - target: "$.paths['/api/v1/agentic/memory'].post"
+    update:
+      x-agent-memory-docs:
+        result: Send content without a memory ID. To update an existing entry, use the update body shape.
+        badges: { profile_id: Required for profile-scoped categories, profile_type: Required for profile-scoped categories }
+  - target: "$.paths['/api/v1/agentic/memory'].delete"
+    update:
+      x-agent-memory-docs:
+        result: Deletion is permanent. Read the current profile and exact memory IDs before a separately authorized deletion.
+        badges: { profile_id: Required for profile-scoped categories, profile_type: Required for profile-scoped categories }
+
+  - target: "$.paths['/api/v1/agentic/context'].get"
+    update:
+      x-agent-memory-docs:
+        result: '`agent_id` is a query parameter. When supplying `owner_id`, also supply `owner_type`. Only `fast` is supported; latency and token budget parameters do not apply.'
+        badges: { owner_type: Required with owner_id }
+        sections:
+          - title: GET and Context Packs
+            at: intro
+            body: This is the [Salesforce-documented GET request](https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-context.html). Its supported retrieval mode is `fast`. Use [POST context](/api/context/post#choose-starter-or-named-retrieval) to invoke a named pack with parameters or use the configured starter in an org with POST support. See the [request comparison](/api/v2).
+          - title: Owner fields
+            at: intro
+            body: The examples take both owner fields from the authenticated caller. The public reference marks `owner_id` optional, but some runtimes reject a request without it (HTTP 400). The owner fields don't replace bearer authorization.
+          - title: Routing headers
+            body: The public reference now requires both routing headers. Set `ACE_DATASPACE` to the agent’s data space and keep `ctx-agent-id` equal to `agent_id`. Headers do not replace bearer authorization. Supply the authenticated owner and matching owner type. See [API notes](/resources/contract-notes).
+  - target: "$.paths['/api/v1/agentic/context'].post"
+    update:
+      x-agent-memory-docs:
+        result: The identifiers belong in the JSON body. A successful response may contain no usable context; inspect the returned entries before passing them to a model. POST retrieves context here; it does not ingest a conversation.
+        sections:
+          - title: Context Packs
+            at: intro
+            body: Use this request when your runtime supports POST. Salesforce’s [public Get Context reference](https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-context.html) documents GET. The [official SDK Quickstart](/integration/salesforce-sdk) and pinned SDK use POST for starter and named Context Pack context. Both routes use the runtime `/api/v1` namespace.
+          - title: Example values
+            at: intro
+            body: Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from token exchange and keep the bearer token in your secret store. The example employee pack takes two declared selectors. Replace `005000000000001AAA` with the authenticated User ID and `500000000000001AAA` with the case selected for the task. The matching registration is `Employee_Case_Assistant`, with data space `default` in this example.
+          # Linked as /api/context/post#choose-starter-or-named-retrieval.
+          - title: Choose starter or named retrieval
+            at: intro
+            body: |-
+              - **Beginning a conversation:** leave out `context_pack` to let the runtime use the agent's configured [starter](/concepts/context-packs#starter-context). A customized starter returns the needs you included. Check the starter association and its memory needs if expected facts, preferences, or summaries are absent.
+              - **Task-specific retrieval:** find the associated active pack's `contextPackId` in the [runtime catalog](/api/context-packs/runtime-list). For the two selectors in the employee example, the backend supplies the authorized `user_id` and selected `case_id` in `params`. A named call with a missing selector can return incomplete results; ask for the missing value before relying on that need.
+              - **Choosing a budget:** use `QUICK` for a latency-sensitive reply that can handle missing sources. Use `EXTENDED` when the task can wait for additional evidence. Check each returned source and its status either way.
+          - title: SDK and HTTP bodies
+            body: The Python SDK and direct HTTP samples build the same identity/conversation body. Their wire headers differ. See [SDK and HTTP routing](/resources/contract-notes#context-requests). Named retrieval adds `context_pack` and `params`. The current runtime schema also defines `context_pack_version` and `latency_budget`; the pinned public SDK revision accepts `context_pack_version` in its named-pack helper. Use direct HTTP to specify `latency_budget`. Do not send `mode`, top-level `query`, `latency_sensitivity`, or `token_budget` in this JSON body. A query required by a pack belongs under `params` using that pack’s declared name. Unknown body properties are rejected.
+          - title: Routing headers
+            body: The direct HTTP example sends both routing headers. The Python SDK sends `agent_id` and `ctx-dataspace-ds_name` for POST. Follow the client and method you use. Set `ACE_DATASPACE` to the agent’s data space and keep `ctx-agent-id` equal to `agent_id`. Headers do not replace bearer authorization. Supply the authenticated owner and matching owner type. See [API notes](/resources/contract-notes).
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get"
+    update:
+      x-agent-memory-docs:
+        sections:
+          - title: Context Packs
+            at: intro
+            body: Requires Context Packs to be enabled for your org. Returns only active packs available to the authenticated agent. [See what changed](/api/changelog#2026-11-05-runtime-catalog).
+        result: This is the runtime serve catalog, separate from the [v2 authoring definition collection](/api/context-packs). A successful empty page does not prove that an agent has an active pack. Retrieve only IDs returned for the authenticated agent and inspect per-data-need status in the context response.
+
+  # Memory categories and prompts: the site documents them on one hand-written
+  # overview (memory/categories); these pages carry what the overview says per operation.
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get"
+    update:
+      {
+        x-agent-memory-docs:
+          { result: 'The category list returns `categoriesList`. A successful list verifies configuration access; it does not show that extraction works.' },
+      }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].post"
+    update:
+      x-agent-memory-docs:
+        sections:
+          - title: Configure extraction
+            body: |-
+              1. **Create the category** with `memoryCategoryName`, `label` and `decayDurationSeconds`. Categories decay by default. For a durable category, set `lifetime` to `DURABLE` and `decayDurationSeconds` to `0`.
+              2. **Create a curation prompt** with `label`, `dataspaceName` and `promptContent`. The label can't contain spaces. New prompts start inactive.
+              3. **Associate and activate the prompt** with the prompt update operation: set `memoryCategory.name` to the category name and `isActive` to `true`.
+              4. **Subscribe each agent.** Update the agent's registration to add the category to its `memoryCategories` array. Creating a category doesn't change extraction: only subscribed agents extract and read memories in it.
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].get"
+    update: { x-agent-memory-docs: { result: 'The prompt list returns `prompts` and `totalSize`.' } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].patch"
+    update: { x-agent-memory-docs: { result: 'To pause extraction for a category, set `isActive` to `false` on its prompt.' } }

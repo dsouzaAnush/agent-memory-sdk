@@ -13,10 +13,14 @@ export type {
   CloseResponse,
   CreateRequest,
   CreateResponse,
+  DeleteRequest,
+  DeleteResponse,
   GetRequest,
   GetResponse,
   ListRequest,
   ListResponse,
+  UpdateRequest,
+  UpdateResponse,
 } from "./client.js";
 export type {
   AddEntriesRequest as AddEntriesRequest$,
@@ -27,6 +31,7 @@ export type {
   ConversationList,
   ConversationPage,
   ConversationSummary,
+  ConversationUpdateRequest,
   CreateConversationRequest,
   Entry,
   EntryType,

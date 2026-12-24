@@ -1,6 +1,6 @@
 ---
-title: "Rename a conversation"
-description: "Rename a conversation."
+title: "Rename conversation"
+description: "Rename a conversation. Changes the display name of an existing conversation."
 mode: wide
 api: PATCH /api/v1/agentic/conversations/{conversationId}
 authMethod: bearer
@@ -27,7 +27,7 @@ curl --fail-with-body -X PATCH \
 
 ```json request.json
 {
-  "name": "example_name"
+  "name": "Case CS-1042 follow-up"
 }
 ```
 
@@ -47,7 +47,7 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "name": "example_name"
+    "name": "Case CS-1042 follow-up"
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -72,7 +72,7 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "name": "example_name"
+        "name": "Case CS-1042 follow-up"
     },
     timeout=30, allow_redirects=False,
 )
@@ -90,8 +90,8 @@ print(response.text)
 ```json JSON
 {
   "statusCode": "example_status_code",
-  "conversationId": "example_conversation_id",
-  "sessionId": "example_session_id"
+  "conversationId": "employee-case-conversation-001",
+  "sessionId": "employee-case-session-001"
 }
 ```
 
@@ -100,9 +100,16 @@ print(response.text)
 </aside>
 <div className="ace-reference-fields">
 
+<div className="ace-operation-note">
+
+Changes the display name of an existing conversation. Read the conversation afterwards to confirm the new name.
+
+</div>
+
 ## Path parameters
 
 <ParamField path="conversationId" type="string" required>
+Conversation ID.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -114,6 +121,7 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
+API name of the registered agent the call acts for.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>
@@ -126,28 +134,30 @@ application/json.
 ## Body parameters
 
 <ParamField body="name" type="string" required>
-New conversation name.
+New display name.
 </ParamField>
 
 ## Response fields
 
 <div className="ace-response-status"><Badge variant="success">202 Accepted</Badge></div>
 
-Created (201) or accepted (202). Acceptance does not mean extraction has finished.
+Created (201) or accepted (202). Acceptance does not mean memory extraction has finished.
 
 <ResponseField name="statusCode" type="string">
-created, participantsAdded, entriesAdded or closed.
+Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or `closed`.
 </ResponseField>
 
 <ResponseField name="conversationId" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="sessionId" type="string">
+Session ID, when the request names a session.
 </ResponseField>
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

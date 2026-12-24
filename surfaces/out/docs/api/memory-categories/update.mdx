@@ -1,6 +1,6 @@
 ---
-title: "Update a custom memory category label or description"
-description: "Update a custom memory category label or description. DecayDurationSeconds must equal the current value."
+title: "Update memory category"
+description: "Update a custom memory category's label or description. Changes the label or description of a custom memory category."
 mode: wide
 api: PUT /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}
 authMethod: bearer
@@ -26,8 +26,9 @@ curl --fail-with-body -X PUT \
 
 ```json request.json
 {
-  "label": "example_label",
-  "decayDurationSeconds": 1
+  "label": "Service commitments",
+  "description": "Follow-up dates, callbacks and other commitments the agent made to the employee.",
+  "decayDurationSeconds": 2592000
 }
 ```
 
@@ -46,8 +47,9 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "label": "example_label",
-    "decayDurationSeconds": 1
+    "label": "Service commitments",
+    "description": "Follow-up dates, callbacks and other commitments the agent made to the employee.",
+    "decayDurationSeconds": 2592000
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -71,8 +73,9 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "label": "example_label",
-        "decayDurationSeconds": 1
+        "label": "Service commitments",
+        "description": "Follow-up dates, callbacks and other commitments the agent made to the employee.",
+        "decayDurationSeconds": 2592000
     },
     timeout=30, allow_redirects=False,
 )
@@ -104,18 +107,18 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-decayDurationSeconds must equal the current value.
+Changes the label or description of a custom memory category. Send `label` and `decayDurationSeconds` every time; `decayDurationSeconds` must equal the current value, because the name, lifetime and decay can't change.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="memoryCategoryName" type="string" required>
-Custom memory category API name.
+API name of the custom category.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -136,22 +139,27 @@ application/json.
 ## Body parameters
 
 <ParamField body="label" type="string" required>
+Display label, up to 80 characters.
 </ParamField>
 
 <ParamField body="decayDurationSeconds" type="integer" required>
+The category's current decay, in seconds. It can't be changed.
 </ParamField>
 
 <ParamField body="description" type="string">
+What the category holds.
 </ParamField>
 
 <ParamField body="lifetime" type="string" values="DECAYING, DURABLE">
+The category's current lifetime, `DECAYING` or `DURABLE`. It can't be changed.
 </ParamField>
 
 <ParamField body="dataspaceName" type="string">
+Data space of the category.
 </ParamField>
 
 <ParamField body="memoryCategoryName" type="string">
-Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.
+The category's API name. It can't be changed.
 </ParamField>
 
 ## Response fields
@@ -164,7 +172,7 @@ A JSON object whose keys the spec leaves open.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

@@ -7,7 +7,11 @@ List custom memory categories.
 # description
 GET /services/data/v{version}/ssot/agentic/memory-category
 
+Returns one page of the custom memory categories in the org. System categories, with the `sys_` prefix, are not listed. Page with `limit` and `offset`.
+
 System categories (sys_ prefix) are not listed.
 
+To read the next page, run the command in result.continuation.
+
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --limit 20 --json

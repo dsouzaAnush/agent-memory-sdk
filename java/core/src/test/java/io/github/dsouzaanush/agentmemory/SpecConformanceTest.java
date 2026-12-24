@@ -49,14 +49,33 @@ import org.junit.jupiter.api.Test;
 class SpecConformanceTest {
   private static final Caller CALLER = new Caller("owner-1", "support-bot");
 
+  private static final String CLI_ONLY = "called by the sf ace CLI, not by the Python SDK";
+  private static final String AGENT_SETUP = "agent registration is a setup task (sf CLI / Setup), not in the Python SDK";
+  private static final String MEMORY_SETUP = "memory category and prompt configuration is a setup task (sf CLI / Setup), not in the Python SDK";
+
   /** Operations the Java client sends differently from the spec, or not at all, and why. */
   private static final Map<String, String> NOT_AS_SPECIFIED =
-      Map.of(
-          "getContext", "POST with a JSON body, as the Python reference SDK sends it (the spec documents the GET form)",
-          "listAgents", "agent registration is a setup task (sf CLI / Setup), not in the Python SDK",
-          "createAgent", "agent registration is a setup task (sf CLI / Setup), not in the Python SDK",
-          "getAgent", "agent registration is a setup task (sf CLI / Setup), not in the Python SDK",
-          "deleteAgent", "agent registration is a setup task (sf CLI / Setup), not in the Python SDK");
+      Map.ofEntries(
+          Map.entry(
+              "getContext",
+              "the published GET form; the Java client reads context with POST and no context_pack (getContextPack's base read), as the Python reference SDK does"),
+          Map.entry("updateConversation", CLI_ONLY),
+          Map.entry("deleteConversation", CLI_ONLY),
+          Map.entry("getMemory", CLI_ONLY),
+          Map.entry("listAgents", AGENT_SETUP),
+          Map.entry("createAgent", AGENT_SETUP),
+          Map.entry("getAgent", AGENT_SETUP),
+          Map.entry("deleteAgent", AGENT_SETUP),
+          Map.entry("listMemoryCategories", MEMORY_SETUP),
+          Map.entry("createMemoryCategory", MEMORY_SETUP),
+          Map.entry("getMemoryCategory", MEMORY_SETUP),
+          Map.entry("updateMemoryCategory", MEMORY_SETUP),
+          Map.entry("deleteMemoryCategory", MEMORY_SETUP),
+          Map.entry("listMemoryPrompts", MEMORY_SETUP),
+          Map.entry("createMemoryPrompt", MEMORY_SETUP),
+          Map.entry("getMemoryPrompt", MEMORY_SETUP),
+          Map.entry("updateMemoryPrompt", MEMORY_SETUP),
+          Map.entry("deleteMemoryPrompt", MEMORY_SETUP));
 
   /** Fields a Java model carries beyond its spec schema ({@code Schema.field}), and why. */
   private static final Map<String, String> EXTENSIONS =

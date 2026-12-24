@@ -7,7 +7,11 @@ Delete a custom memory category.
 # description
 DELETE /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}
 
+Writes default to disabled. Review --dry-run before enabling --allow-write. Interactive execution asks for confirmation; automation requires --no-prompt --confirm FINGERPRINT. Read affected state before retrying an uncertain outcome.
+
+Deletes a custom memory category. Delete the prompt that references it first.
+
 Delete the prompt that references the category first.
 
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --category-name EXAMPLE_ID --dry-run --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --category-name ServiceCommitments --dry-run --json

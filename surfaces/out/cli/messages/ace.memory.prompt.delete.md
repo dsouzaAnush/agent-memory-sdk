@@ -7,7 +7,9 @@ Delete a memory category prompt.
 # description
 DELETE /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}
 
-To pause curation instead, set isActive false. The reference documents 200; CP returned 204.
+Writes default to disabled. Review --dry-run before enabling --allow-write. Interactive execution asks for confirmation; automation requires --no-prompt --confirm FINGERPRINT. Read affected state before retrying an uncertain outcome.
+
+To pause curation instead, set isActive false with ace memory prompt update.
 
 # examples
 - <%= config.bin %> <%= command.id %> --target-org my-org --prompt-id EXAMPLE_ID --dry-run --json

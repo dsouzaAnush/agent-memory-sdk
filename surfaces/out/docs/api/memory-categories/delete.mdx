@@ -1,6 +1,6 @@
 ---
-title: "Delete a custom memory category"
-description: "Delete a custom memory category. Delete the prompt that references the category first."
+title: "Delete memory category"
+description: "Delete a custom memory category. Deletes a custom memory category."
 mode: wide
 api: DELETE /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}
 authMethod: bearer
@@ -85,18 +85,18 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-Delete the prompt that references the category first.
+Deletes a custom memory category. Delete the prompt that references it first.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="memoryCategoryName" type="string" required>
-Custom memory category API name.
+API name of the custom category.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -120,7 +120,7 @@ A JSON object whose keys the spec leaves open.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

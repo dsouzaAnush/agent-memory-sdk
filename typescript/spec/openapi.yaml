@@ -1,29 +1,48 @@
 openapi: 3.1.0
+# Extensions every generated surface reads (Forge copies operation-level x- keys
+# into plugins and MCP tools; see surfaces/README.md):
+#   x-agent-memory-auth       operation: beacon (bearerAuth on the Beacon host)
+#                             or instance (salesforceOAuth on the org instance URL)
+#   x-agent-memory-read-only  operation: a POST that only reads
+#   x-agent-memory-binding    parameter or body property: the caller identity the
+#                             value is bound to (agentId, ownerId, ownerType,
+#                             profileId, profileType, dataspace, apiVersion), so
+#                             no surface lets a model choose it
 info:
   title: ACE Context Service (Beacon)
-  version: 0.7.0
+  version: 0.8.0
   license:
     name: Proprietary
     url: https://www.salesforce.com
-  description: |
-    Wire contract for the agentic-context SDKs. Derived from the Python
-    clients (src/agentic_context/client.py, retrieval.py) and the bugbash
-    Postman collection. This file is the single source of truth that the
-    per-language low-level clients are generated from (see
-    docs/MULTI_LANGUAGE.md). Hand-written layers (auth, retry, lifecycle,
-    framework adapters) sit on top of the generated client.
+  # Implementation notes (was info.description):
+  # Wire contract for the agentic-context SDKs. Derived from the Python
+  # clients (src/agentic_context/client.py, retrieval.py) and the bugbash
+  # Postman collection. The operations only the `sf ace` CLI calls
+  # (conversation rename and delete, single-memory read, memory category and
+  # prompt configuration), the `ctx-agent-id` header and a few CLI filters
+  # come from sf-plugin-ace (src/contracts.ts, docs/API-COVERAGE.md: live
+  # checks against a test org, 2026-12-16); where the CLI does not model a
+  # response, its schema is a permissive object. This file is the single
+  # source of truth that the per-language low-level clients and the generated
+  # surfaces (surfaces/: CLI table, docs pages, MCP tools) are generated from
+  # (see docs/MULTI_LANGUAGE.md). Hand-written layers (auth, retry,
+  # lifecycle, framework adapters) sit on top of the generated client.
 
-    Three header conventions coexist on this API and are modelled per
-    operation, not globally:
-      ingestion POSTs   -> dataspace, owner_id, agent_id
-      conversation GETs -> x-sfdc-dataspace, agent_id
-      context GET/POST  -> ctx-dataspace-ds_name, agent_id
-      memory writes     -> agent_id only (dataspace resolved server-side)
+  # Three header conventions coexist on this API and are modelled per
+  # operation, not globally:
+  #   ingestion POSTs   -> dataspace, owner_id, agent_id
+  #   conversation GETs -> x-sfdc-dataspace, agent_id
+  #   context GET/POST  -> ctx-dataspace-ds_name, agent_id, ctx-agent-id
+  #   memory writes     -> agent_id only (dataspace resolved server-side)
 
-    Agent Configuration (tag `agentConfiguration`) is a different API surface:
-    the Salesforce Connect REST API on the org instance URL
-    (https://{instance}.my.salesforce.com), authorised with the Salesforce core
-    OAuth token, not the a360 bearer. Its paths carry their own `servers`.
+  # Agent and memory configuration (tags `agentConfiguration` and
+  # `memoryConfiguration`) is a different API surface: the Salesforce Connect
+  # REST API on the org instance URL (https://{instance}.my.salesforce.com),
+  # authorised with the Salesforce core OAuth token, not the a360 bearer. Its
+  # paths carry their own `servers`.
+  description: >-
+    Agent Memory runtime and configuration APIs: record conversations, retrieve context, curate
+    memory, and register agents.
 servers:
   - url: https://{host}
     variables:
@@ -34,22 +53,34 @@ security:
 
 tags:
   - name: ingestion
-    description: Write side. Conversation and session lifecycle plus entries.
+    description: Record conversations, sessions, participants and entries.
   - name: retrieval
-    description: Read side. Context, context packs and conversation history.
+    description: Read context, Context Packs and conversation history.
   - name: memory
-    description: Stored semantic memory (list, create, update, delete).
+    description: Read and curate the memory stored for a profile.
   - name: agentConfiguration
-    description: |
-      Agent registrations on the Salesforce Connect REST surface. Different host
-      (the org instance URL) and token (Salesforce core OAuth, API 66.0+).
+    description: >-
+      Agent registrations, on the Salesforce Connect REST API of the org's instance URL, with a
+      Salesforce OAuth token (API 66.0 or later).
+  - name: memoryConfiguration
+    description: >-
+      Custom memory categories and their curation prompts, on the Salesforce Connect REST API of the
+      org's instance URL, with a Salesforce OAuth token.
 
 paths:
   /api/v1/agentic/conversations:
     post:
       operationId: createConversation
-      summary: Create a conversation
+      summary: Create a conversation for an authorized owner
       tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when starting to record a new conversation for a known owner and registered
+          agent. Returns the conversation ID; it does not create a session or add messages.
+      description: >-
+        Creates a conversation owned by one end user or employee. Create a session next: reads of
+        the conversation return 404 until it has one.
       parameters:
         - $ref: '#/components/parameters/DataspaceHeader'
         - $ref: '#/components/parameters/OwnerIdHeader'
@@ -59,6 +90,14 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateConversationRequest' }
+            example:
+              conversationId: employee-case-conversation-001
+              conversationOwnerId: 005000000000001AAA
+              ownerType: employee
+              name: Case CS-1042 follow-up
+              channel:
+                type: web
+                id: agent-sdk
       responses:
         '200': { $ref: '#/components/responses/Lifecycle' }
         '201': { $ref: '#/components/responses/Lifecycle' }
@@ -66,8 +105,20 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     get:
       operationId: listConversations
-      summary: List conversations for an owner
+      summary: List conversations for an authorized owner
       tags: [retrieval]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the conversations of a known owner for a registered agent.
+          Returns one page of conversation summaries; pass nextPageToken with the same filters for
+          the next page. Does not return messages.
+      # Response: the server has been seen to return a bare list, `{conversations}` or `{data}`; clients
+      # normalize (ConversationList: 'The published shape is a page; some orgs return a bare list. The
+      # SDKs normalize both.').
+      description: >-
+        Returns one page of the owner's conversations that the caller can access, with a token for
+        the next page. Filter by status, time range or participant, and choose the fields to return.
       parameters:
         - $ref: '#/components/parameters/SfdcDataspaceHeader'
         - $ref: '#/components/parameters/AgentIdHeader'
@@ -78,19 +129,46 @@ paths:
         - $ref: '#/components/parameters/FieldsQuery'
         - $ref: '#/components/parameters/ParticipantIdQuery'
         - $ref: '#/components/parameters/PageTokenQuery'
+        # Sent by the sf ace CLI.
+        - name: page_size
+          in: query
+          description: Results per page, 1 to 200. Defaults to 50.
+          schema: { type: integer, minimum: 1, maximum: 200 }
+          example: 50
       responses:
         '200':
-          description: Conversations for the owner. The server has been seen to return a bare list, `{conversations}` or `{data}`; clients normalize.
+          description: >-
+            One page of the owner's conversations. Some orgs return the list without the page
+            wrapper.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ConversationList' }
+              example:
+                conversations:
+                  - id: employee-case-conversation-001
+                    name: Case CS-1042 follow-up
+                    startTime: '2026-10-08T16:00:00.000Z'
+                    modifiedDate: '2026-10-08T16:00:09.000Z'
+                nextPageToken: example-page-token
         default: { $ref: '#/components/responses/Error' }
 
   /api/v1/agentic/conversations/{conversationId}:
     get:
       operationId: getConversation
-      summary: Get conversation history
+      summary: Get a conversation data graph
       tags: [retrieval]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the messages or traces of a known conversation for a known
+          owner and agent. Returns sessions with their entries, one page at a time; replay the same
+          filters with nextPageToken. Does not return extracted memory.
+      # scope: docs list messages | traces | all; the Python SDK sends TRACES (enum keeps TRACES for
+      # it).
+      description: >-
+        Returns one conversation with its sessions and their entries, messages and traces, one page
+        at a time. Filter by session, participant, entry type or scope. Sessions here carry
+        `sessionId`; the session list calls the same value `id`.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
         - $ref: '#/components/parameters/SfdcDataspaceHeader'
@@ -99,20 +177,113 @@ paths:
         - $ref: '#/components/parameters/OwnerTypeQuery'
         - name: scope
           in: query
-          description: Docs list messages | traces | all; the Python SDK sends TRACES.
+          description: "What to return: `messages`, `traces` or `all`. Defaults to `all`."
           schema: { type: string, enum: [all, messages, traces, TRACES], default: all }
+          example: messages
         - name: session_id
           in: query
-          description: Restrict to one session.
+          description: Return only this session.
           schema: { type: string }
+          example: employee-case-session-001
         - $ref: '#/components/parameters/ParticipantIdQuery'
         - $ref: '#/components/parameters/PageTokenQuery'
+        # type and page_size: sent by the sf ace CLI.
+        - name: type
+          in: query
+          description: Return only entries of this type, such as `user_message`.
+          schema: { type: string }
+          example: user_message
+        - name: page_size
+          in: query
+          # The CLI sets no upper bound here, unlike the list operations.
+          description: Results per page.
+          schema: { type: integer, minimum: 1 }
+          example: 50
       responses:
         '200':
-          description: Full message + trace history for one conversation.
+          description: The conversation's messages and traces, grouped by session.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ConversationGraph' }
+              example:
+                conversationId: employee-case-conversation-001
+                name: Case CS-1042 follow-up
+                startTime: '2026-10-08T16:00:00.000Z'
+                conversationOwnerId: 005000000000001AAA
+                sessions:
+                  - sessionId: employee-case-session-001
+                    startTime: '2026-10-08T16:00:00.000Z'
+                    entries:
+                      - interactionId: turn-001
+                        participantId: 005000000000001AAA
+                        type: user_message
+                        category: Message
+                        content: Can you check the status of case CS-1042?
+                        timestamp: '2026-10-08T16:00:05.000Z'
+                      - interactionId: turn-001
+                        participantId: Employee_Case_Assistant
+                        type: agent_response
+                        category: Message
+                        content: Case CS-1042 is open at normal priority.
+                        timestamp: '2026-10-08T16:00:09.000Z'
+                nextPageToken: null
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateConversation
+      summary: Rename a conversation
+      tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user asks to rename an existing conversation. Changes only the display
+          name; it does not move, close or delete the conversation.
+      # ConversationUpdateRequest: the Update Conversation reference leaves the body unspecified;
+      # {"name": ...} renamed a conversation live on a test org (2026-12-16, 202 `renamed`).
+      description: >-
+        Changes the display name of an existing conversation. Read the conversation afterwards to
+        confirm the new name.
+      parameters:
+        - $ref: '#/components/parameters/AgentIdHeader'
+        - $ref: '#/components/parameters/ConversationIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConversationUpdateRequest' }
+            example: { name: Case CS-1042 follow-up }
+      responses:
+        '202': { $ref: '#/components/responses/Lifecycle' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteConversation
+      summary: Soft-delete a conversation
+      tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to delete a conversation. Soft-deletes it; it does
+          not delete memory already extracted from it.
+      # The success status is not yet documented (coverage overlay: verified live on a test org,
+      # 2026-12-16; the CLI does not record the success status).
+      description: >-
+        Soft-deletes a conversation by its ID. It is not documented whether memory already extracted
+        from the conversation is removed; delete that memory separately.
+      parameters:
+        - $ref: '#/components/parameters/AgentIdHeader'
+        - $ref: '#/components/parameters/ConversationIdPath'
+      # The hand-written docs also list (not modelled here): 404: The conversation doesn't exist.
+      responses:
+        '2XX':
+          # Conflict kept: the hand-written docs say 202 Accepted with {statusCode: deleted,
+          # conversationId}. The Python SDK has no conversation delete; model it as Lifecycle once the
+          # status is confirmed.
+          description: Deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassThrough' }
+              example:
+                statusCode: deleted
+                conversationId: employee-case-conversation-001
         default: { $ref: '#/components/responses/Error' }
 
   /api/v1/agentic/conversations/{conversationId}/sessions:
@@ -120,9 +291,16 @@ paths:
       operationId: listSessions
       summary: List the sessions of a conversation
       tags: [retrieval]
-      description: |
-        Session summaries (`id`, not `sessionId` as in getConversation). Some
-        orgs omit CLOSED sessions from this index; getConversation still
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the sessions of a known conversation for a known owner and
+          agent. Returns session IDs, start times and status, one page at a time; closed sessions
+          can be missing, so read the conversation if one is. Does not return entries.
+      description: >-
+        Returns one page of session summaries for a conversation, using the same owner and filters
+        as the conversation read. Summaries carry `id`, where the conversation read uses
+        `sessionId`. Some orgs leave closed sessions out of this list; the conversation read still
         returns them.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
@@ -135,17 +313,38 @@ paths:
         - $ref: '#/components/parameters/FieldsQuery'
         - $ref: '#/components/parameters/ParticipantIdQuery'
         - $ref: '#/components/parameters/PageTokenQuery'
+        # Sent by the sf ace CLI.
+        - name: page_size
+          in: query
+          description: Results per page, 1 to 200.
+          schema: { type: integer, minimum: 1, maximum: 200 }
+          example: 50
       responses:
         '200':
           description: One page of session summaries.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SessionList' }
+              example:
+                conversationId: employee-case-conversation-001
+                sessions:
+                  - id: employee-case-session-001
+                    startTime: '2026-10-08T16:00:00.000Z'
         default: { $ref: '#/components/responses/Error' }
     post:
       operationId: createSession
-      summary: Create a session under a conversation
+      summary: Create a session in a conversation
       tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when starting a new interaction in an existing conversation, after the
+          conversation is created and before adding entries. Registers the session's first
+          participants; it does not add messages.
+      description: >-
+        Starts a session in an existing conversation for the next interaction and declares its first
+        participants. The owner must match the conversation's owner, and at least one participant is
+        required.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
         - $ref: '#/components/parameters/DataspaceHeader'
@@ -156,6 +355,19 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateSessionRequest' }
+            example:
+              sessionId: employee-case-session-001
+              conversationOwnerId: 005000000000001AAA
+              ownerType: employee
+              participants:
+                - id: 005000000000001AAA
+                  type: employee
+                  role: owner
+                  startTime: '2026-10-08T16:00:00.000Z'
+                - id: Employee_Case_Assistant
+                  type: agent
+                  role: participant
+                  startTime: '2026-10-08T16:00:00.000Z'
       responses:
         '200': { $ref: '#/components/responses/Lifecycle' }
         '201': { $ref: '#/components/responses/Lifecycle' }
@@ -167,6 +379,14 @@ paths:
       operationId: addParticipants
       summary: Add participants to a session
       tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when another agent or person joins an active session. Adds them as participants;
+          it does not change the conversation's owner or grant access by itself.
+      description: >-
+        Adds participants, such as a registered agent or an employee, to an active session so their
+        part in the conversation is explicit. At least one participant is required.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
         - $ref: '#/components/parameters/SessionIdPath'
@@ -183,7 +403,14 @@ paths:
               properties:
                 participants:
                   type: array
+                  description: Participants to add. At least one.
                   items: { $ref: '#/components/schemas/Participant' }
+            example:
+              participants:
+                - id: Employee_Case_Assistant
+                  type: agent
+                  role: participant
+                  startTime: '2026-10-08T16:00:00.000Z'
       responses:
         '200': { $ref: '#/components/responses/Lifecycle' }
         '202': { $ref: '#/components/responses/Lifecycle' }
@@ -193,8 +420,21 @@ paths:
   /api/v1/agentic/conversations/{conversationId}/entries:
     post:
       operationId: addEntries
-      summary: Append entries (messages and traces)
+      summary: Add entries to a conversation
       tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when recording user messages, agent replies or tool traces in an open session.
+          Returns once the entries are accepted; it does not wait for memory extraction. Without
+          entry IDs, sending the same entries again stores them twice.
+      # Entry: the SDKs send `type`, `role`, `timestamp` and `category`, and no `id`: Beacon assigns it,
+      # so a re-sent entry is stored again. entries[].id: Beacon dedupes on a client-sent id; the SDKs
+      # omit it.
+      description: >-
+        Adds messages and traces to a session of a conversation, in order, so later turns and memory
+        extraction can use them. Message entries need non-empty `content`; trace details go in
+        `variable`. Acceptance does not mean memory extraction has finished.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
         - $ref: '#/components/parameters/DataspaceHeader'
@@ -205,6 +445,30 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/AddEntriesRequest' }
+            example:
+              sessionId: employee-case-session-001
+              entries:
+                - participantId: 005000000000001AAA
+                  interactionId: turn-001
+                  category: Message
+                  type: user_message
+                  content: Can you check the status of case CS-1042?
+                  timestamp: '2026-10-08T16:00:05.000Z'
+                - participantId: Employee_Case_Assistant
+                  interactionId: turn-001
+                  category: Trace
+                  type: tool_call
+                  timestamp: '2026-10-08T16:00:05.000Z'
+                  variable:
+                    Name: lookup_case
+                    InputValueText: '{"case_id": "500000000000001AAA"}'
+                    OutputValueText: '{"status": "Open", "priority": "Normal"}'
+                - participantId: Employee_Case_Assistant
+                  interactionId: turn-001
+                  category: Message
+                  type: agent_response
+                  content: Case CS-1042 is open at normal priority.
+                  timestamp: '2026-10-08T16:00:09.000Z'
       responses:
         '200': { $ref: '#/components/responses/Lifecycle' }
         '202': { $ref: '#/components/responses/Lifecycle' }
@@ -215,12 +479,24 @@ paths:
       operationId: closeSession
       summary: Close a session
       tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when an interaction in a session has ended. Starts memory extraction for the
+          session; it does not wait for it, close the conversation or confirm the extracted memory.
+      description: >-
+        Closes a session when the interaction ends, which starts the final memory extraction for it.
+        The request is accepted asynchronously: acceptance does not mean extraction has finished or
+        that later reads show the session closed. Whether memory is extracted depends on the agent's
+        configuration.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
         - $ref: '#/components/parameters/SessionIdPath'
         - $ref: '#/components/parameters/DataspaceHeader'
         - $ref: '#/components/parameters/OwnerIdHeader'
         - $ref: '#/components/parameters/AgentIdHeader'
+      # The hand-written docs also list (not modelled here): 404: The conversation or session doesn't
+      # exist.
       responses:
         '200': { $ref: '#/components/responses/Lifecycle' }
         '202': { $ref: '#/components/responses/Lifecycle' }
@@ -231,11 +507,21 @@ paths:
       operationId: closeConversation
       summary: Close a conversation
       tags: [ingestion]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user asks to close a conversation. Closes its open sessions too and
+          stops new entries; it does not delete the conversation or its memory.
+      description: >-
+        Closes a conversation once its work is finished, together with any sessions still open. No
+        more entries can be added afterwards. The request is accepted asynchronously; acceptance
+        does not mean memory extraction has finished.
       parameters:
         - $ref: '#/components/parameters/ConversationIdPath'
         - $ref: '#/components/parameters/DataspaceHeader'
         - $ref: '#/components/parameters/OwnerIdHeader'
         - $ref: '#/components/parameters/AgentIdHeader'
+      # The hand-written docs also list (not modelled here): 404: The conversation doesn't exist.
       responses:
         '200': { $ref: '#/components/responses/Lifecycle' }
         '202': { $ref: '#/components/responses/Lifecycle' }
@@ -244,92 +530,185 @@ paths:
   /api/v1/agentic/context:
     get:
       operationId: getContext
-      summary: Get live context for a turn
+      summary: Get context for a turn
       tags: [retrieval]
-      description: |
-        In-session summary + cross-conversation user facts. Call before every
-        LLM turn and inject into the system prompt. `mode=deep` runs the
-        preview hydration pass.
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when an agent needs the governed context for the next turn of an existing
+          conversation. Returns source-labeled entries to add to the prompt, not a model answer. For
+          a named Context Pack use the POST context operation.
+      # `mode=deep` runs the preview hydration pass the SDKs call; `fast` is the published mode.
+      # ContextResponse: empty object on a brand-new conversation.
+      description: >-
+        Returns the context assembled for the next turn of a conversation: the in-session summary
+        and facts about the owner from other conversations, each labeled with its source. Call it
+        before each model turn and add the entries to the system prompt. Send `owner_id` and
+        `owner_type` together; some runtimes reject the request without them.
       parameters:
         - $ref: '#/components/parameters/CtxDataspaceHeader'
         - $ref: '#/components/parameters/ContextAgentIdHeader'
         - name: conversation_id
           in: query
+          description: Current conversation ID.
           required: true
           schema: { type: string }
+          example: employee-case-conversation-001
         - name: owner_id
           in: query
-          description: Individual or User id; `owner_type` is required when it is set.
+          description: >-
+            Individual or User ID of the authorized owner. Send `owner_type` with it; some runtimes
+            reject the request without it.
+          x-agent-memory-binding: ownerId
           schema: { type: string }
+          example: 005000000000001AAA
         - name: agent_id
           in: query
+          description: API name of the registered agent.
           required: true
+          x-agent-memory-binding: agentId
           schema: { type: string }
+          example: Employee_Case_Assistant
         - $ref: '#/components/parameters/OwnerTypeQuery'
         - name: mode
           in: query
-          description: '`fast` is the published mode; `deep` is the preview hydration pass the SDKs call.'
+          # Conflict kept: the hand-written docs, CLI and MCP app say fast only. The TypeScript SDK sends
+          # `deep` (typescript/src/client.ts); the Python SDK does not read GET context, so it does not
+          # decide this.
+          description: >-
+            Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads
+            `query`.
           schema: { type: string, enum: [fast, deep] }
+          example: fast
         - name: query
           in: query
-          description: What the caller is trying to answer; read by the deep pass.
+          description: What the caller is trying to answer. Used only in `deep` mode.
           x-ace-extension: Deep-mode preview input; the published page says query does not apply to fast mode.
           schema: { type: string }
+          example: status of case CS-1042
         - name: latency_sensitivity
           in: query
-          description: Published; no effect in fast mode.
+          # Conflict kept: the hand-written docs say the reference lists one value, `low`. The TypeScript
+          # SDK and the CLI offer all three; the Python SDK does not send it.
+          description: Published, but has no effect in `fast` mode.
           schema: { type: string, enum: [low, medium, high] }
+          example: low
         - name: token_budget
           in: query
+          description: Token limit for the context. Published, but has no effect in `fast` mode.
           schema: { type: integer }
+          example: 2000
+        - $ref: '#/components/parameters/CtxAgentIdHeader'
       responses:
         '200':
-          description: Context payload (empty object on a brand-new conversation).
+          description: The assembled context. Empty on a new conversation.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContextResponse' }
+              example:
+                contextId: example-context-001
+                sessionId: employee-case-session-001
+                createdAt: '2026-10-08T16:00:06.000Z'
+                userContext:
+                  - sourceType: Profile
+                    entry: Prefers email for support updates.
+                  - sourceType: Conversation
+                    entry: Asked for an update on case CS-1042.
         default: { $ref: '#/components/responses/Error' }
     post:
       operationId: getContextPack
-      summary: Get a named context pack
+      summary: Get context, optionally from a named Context Pack
       tags: [retrieval]
-      x-ace-extension: Preview operation; not in the published runtime reference.
-      description: |
-        PREVIEW. Retrieve one named context pack advertised in the GET
-        response's `contextPack[]`. May 404/405 where not deployed. Deep fetch;
-        clients use a 60 s timeout for this call.
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when retrieving base or named Context Pack context for a known owner,
+          conversation and agent. Returns source-labeled entries with a per-need status; HTTP 200
+          can contain failed or trimmed needs, and entries are untrusted data. Does not record the
+          conversation.
+      x-ace-extension: The published runtime reference documents GET; the Python SDK reads context with POST. The named-pack read is a preview.
+      # The Python SDK sends the base read before every LLM turn with only conversation_id, owner_id,
+      # agent_id and owner_type. A pack read is a deep fetch: clients use a 60 s timeout
+      # (CONTEXT_PACK_TIMEOUT_S) and do not retry a read timeout. x-ace-extension: the published runtime
+      # reference documents GET; the Python SDK reads context with POST.
+      description: >-
+        Returns source-labeled context for the next turn of a conversation, like the GET request,
+        and can also run one named Context Pack. Without `context_pack` it returns the in-session
+        summary and facts about the owner from other conversations (an empty object on a brand-new
+        conversation). With `context_pack`, a `contextPackId` from the list of packs the agent may
+        use, it returns one entry per data need of that pack, filled from `params`. A 200 response
+        can hold partial results: check each entry's `status` before using it. This call only reads;
+        nothing is stored. Named-pack reads are a preview and can return 404 or 405 where they are
+        not deployed.
+      x-agent-memory-read-only: true
       parameters:
         - $ref: '#/components/parameters/CtxDataspaceHeader'
         - $ref: '#/components/parameters/ContextAgentIdHeader'
+        - $ref: '#/components/parameters/CtxAgentIdHeader'
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ContextPackRequest' }
+            example:
+              conversation_id: employee-case-conversation-001
+              owner_id: 005000000000001AAA
+              owner_type: employee
+              agent_id: Employee_Case_Assistant
+              context_pack: Employee_Case_Help
+              params:
+                user_id: 005000000000001AAA
+                case_id: 500000000000001AAA
+              latency_budget: QUICK
+      # The hand-written docs also list (not modelled here): 404: Not deployed here, or the Context Pack
+      # wasn't found for this caller, agent and data space.
       responses:
         '200':
-          description: Pack payload.
+          description: >-
+            Context entries; for a pack read, one entry per data need. A failed need does not fail
+            the request.
           content:
             application/json:
-              schema: { type: object, additionalProperties: true }
+              schema: { $ref: '#/components/schemas/ContextResponse' }
+              example:
+                contextId: example-context-002
+                sessionId: employee-case-session-001
+                createdAt: '2026-10-08T16:00:07.000Z'
+                userContext:
+                  - sourceType: assigned_case
+                    entry: Case CS-1042 is open at normal priority.
+                    status: SUCCESS
         default: { $ref: '#/components/responses/Error' }
 
   /api/v1/agentic/prompts/system/{promptType}:
     get:
       operationId: getSystemPrompt
-      summary: Get a server-published system prompt
+      summary: Get a published system prompt
       tags: [retrieval]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when an agent framework needs the service's current system prompt for a prompt
+          type, such as context_pack_instruction. Returns plain text; on 404 or 410 keep using the
+          bundled prompt. Does not read tenant data.
       x-ace-extension: Used by get_system_prompt; not in the published runtime reference. Hand-written in the TypeScript client (Forge skips text/plain responses).
-      description: |
-        The plain-text system prompt the server publishes for `promptType`
-        (e.g. `context_pack_instruction`). Tenant-neutral: the call carries
-        only `Authorization`. 404 (not published) and 410 (endpoint gone) are
-        definitive misses; clients fall back to their bundled copy.
+      # Clients fall back to their bundled copy (SessionPrompt pins it for the session). The Python SDK
+      # treats 400/403/405/415 as transient (retried, then raised). x-ace-extension: hand-written in the
+      # TypeScript client (Forge skips text/plain responses).
+      description: >-
+        Returns the plain-text system prompt the service publishes for a prompt type, such as
+        `context_pack_instruction`. The prompt is the same for every tenant, so the request carries
+        only the bearer token. A 404 means no prompt is published for that type and a 410 means the
+        endpoint is gone; use your own copy of the prompt in either case.
       parameters:
         - name: promptType
           in: path
+          description: Prompt type, such as `context_pack_instruction`.
           required: true
           schema: { type: string }
+          example: context_pack_instruction
+      # The hand-written docs also list (not modelled here): 404: No prompt is published for this type.
+      # 410: The endpoint is no longer available.
       responses:
         '200':
           description: The prompt text.
@@ -341,42 +720,74 @@ paths:
   /api/v1/agentic/runtime-context-packs:
     get:
       operationId: listContextPacks
-      summary: List the context packs an agent may use
+      summary: List the Context Packs an agent can use
       tags: [retrieval]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when discovering which Context Packs a registered agent may run, with their data
+          needs and parameters. Pages with page and pageSize while hasMore is true. An empty page
+          does not prove the agent has no packs elsewhere; it does not run a pack.
       x-ace-extension: Preview operation used by get_context_pack_list; not in the published runtime reference.
-      description: |
-        PREVIEW. One page of the context packs authorized for an agent. Each
-        pack has `contextPackId` and `description` (used to choose a pack), plus
-        version, status, dates and `dataNeeds`. An unknown agent, or one with no
-        packs, gets an empty page. Clients follow `hasMore` page by page.
+      # PREVIEW. Clients follow `hasMore` page by page (get_context_pack_list).
+      description: >-
+        Returns one page of the active Context Packs associated with an agent. Each pack has a
+        `contextPackId` and a `description` to choose it by, plus its version, status, dates and
+        data needs. Pages start at 1; read the next page while `hasMore` is true. An unknown agent,
+        or one with no packs, gets an empty page. This preview operation needs Context Packs enabled
+        in the org.
       parameters:
         - $ref: '#/components/parameters/CtxDataspaceHeader'
         - $ref: '#/components/parameters/ContextAgentIdHeader'
         - name: agentApiName
           in: query
           required: true
-          description: The agent's API name.
+          description: API name of the registered agent.
+          x-agent-memory-binding: agentId
           schema: { type: string }
+          example: Employee_Case_Assistant
         - name: pageSize
           in: query
+          description: Results per page, 1 to 100. Defaults to 10. Keep the same size while paging.
           schema: { type: integer, minimum: 1 }
+          example: 25
         - name: page
           in: query
-          description: 1-based page number.
+          description: Page number, starting at 1.
           schema: { type: integer, minimum: 1 }
+          example: 1
+        - $ref: '#/components/parameters/CtxAgentIdHeader'
       responses:
         '200':
-          description: One page of packs.
+          description: One page of Context Packs.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ContextPackPage' }
+              example:
+                contextPacks:
+                  - contextPackId: Employee_Case_Help
+                    description: Help a signed-in employee review a case assigned to them.
+                    version: 1
+                    status: Active
+                hasMore: false
         default: { $ref: '#/components/responses/Error' }
 
   /api/v1/agentic/memory:
     get:
       operationId: listMemory
-      summary: List stored memories for a profile
+      summary: Read the memories of a profile
       tags: [memory]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the stored memory of a profile. Built-in categories are
+          sys_PROFILE_FACT and sys_PROFILE_PREFERENCES; a tenant may define others. Read each
+          category separately. Returns memory IDs and text; it does not search.
+      # CategoryQuery: built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint
+      # examples spell them without the prefix (default PROFILE_FACT).
+      description: >-
+        Returns one page of the memories stored for a profile in one category, with their IDs. Read
+        each category separately. Pass `nextPageToken` as `page_token` for the next page.
       parameters:
         - $ref: '#/components/parameters/SfdcDataspaceHeader'
         - $ref: '#/components/parameters/MemoryAgentIdHeader'
@@ -386,35 +797,59 @@ paths:
         - name: page_size
           in: query
           x-ace-extension: Unified-read paging; not in the published CRUD table.
+          description: Memories per page.
+          # Conflict kept: the hand-written docs say the server defaults to 50, with a maximum of 200. 200
+          # is the Python SDK's default (list_memory page_size=200).
           schema: { type: integer, default: 200 }
+          example: 50
         - name: page_token
           in: query
           x-ace-extension: Unified-read paging; not in the published CRUD table.
+          description: "`nextPageToken` from the previous page."
           schema: { type: string }
+          example: example-page-token
         - name: is_unified
           in: query
           x-ace-extension: Unified-read flag; not in the published CRUD table.
+          description: Not described in the published reference. Defaults to false.
           schema: { type: boolean, default: false }
         - name: include_metadata
           in: query
           x-ace-extension: Unified-read flag; not in the published CRUD table.
+          description: Return each memory's metadata. Defaults to false.
           schema: { type: boolean, default: false }
+          example: true
       responses:
         '200':
-          description: One page of memory entries.
+          description: One page of memories.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MemoryPage' }
+              example:
+                memories:
+                  - memoryId: example-memory-001
+                    content: Prefers email for support updates.
+                    metadata:
+                      source: conversation
         default: { $ref: '#/components/responses/Error' }
     post:
       operationId: writeMemories
       summary: Create or update memories
       tags: [memory]
-      description: |
-        One operation, two shapes. Entries without `memoryId` are created;
-        entries with one replace that memory, and the response carries a NEW
-        memoryId that supersedes the old one. Not idempotent: a replayed create
-        adds a duplicate, a replayed update targets an id that no longer exists.
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to add or correct a memory for a profile. Omit
+          memoryId to create; pass an existing memoryId to replace it, and keep the new ID it
+          returns. Not idempotent: never send the same request twice.
+      # CategoryQuery: built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint
+      # examples spell them without the prefix (default PROFILE_FACT).
+      description: >-
+        Adds memories to a profile in one category, or replaces existing ones. An entry without
+        `memoryId` creates a memory. An entry with a `memoryId` replaces that memory, and the
+        response gives it a new ID that supersedes the old one: keep the returned IDs. The request
+        is not idempotent: sending a create again adds a duplicate, and sending an update again
+        targets an ID that no longer exists.
       parameters:
         - $ref: '#/components/parameters/MemoryAgentIdHeader'
         - $ref: '#/components/parameters/ProfileIdQuery'
@@ -425,18 +860,34 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/MemoryWriteRequest' }
+            example: { memories: [{ content: Prefers email for support updates. }] }
       responses:
         '200':
-          description: Written memories with their (new) ids.
+          description: The written memories with their new IDs.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MemoryWriteResponse' }
+              example:
+                statusCode: created
+                memories:
+                  - memoryId: example-memory-001
+                    content: Prefers email for support updates.
         default: { $ref: '#/components/responses/Error' }
     delete:
       operationId: deleteMemory
-      summary: Delete memories by id
+      summary: Delete memories by ID
       tags: [memory]
-      description: Delete explicit memory ids. No wildcard delete; enumerate with listMemory first.
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to delete specific memories of a profile. Read the
+          memories first and pass their exact IDs; there is no wildcard delete. Permanent; never
+          retry automatically.
+      # CategoryQuery: built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint
+      # examples spell them without the prefix (default PROFILE_FACT).
+      description: >-
+        Deletes the listed memories of a profile in one category. Name each memory by ID; there is
+        no wildcard delete, so read the memories first to get their IDs. Deletion can't be undone.
       parameters:
         - $ref: '#/components/parameters/MemoryAgentIdHeader'
         - $ref: '#/components/parameters/ProfileIdQuery'
@@ -453,17 +904,68 @@ paths:
                 memories:
                   type: array
                   minItems: 1
+                  description: Memories to delete. At least one.
                   items:
                     type: object
                     required: [memoryId]
                     properties:
-                      memoryId: { type: string }
+                      memoryId:
+                        type: string
+                        description: ID of the memory to delete.
+                        example: example-memory-001
+            example: { memories: [{ memoryId: example-memory-001 }] }
       responses:
         '200':
-          description: Tombstones accepted.
+          # The pipeline writes a tombstone asynchronously (retrieval.py).
+          description: The deletions were accepted.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MemoryWriteResponse' }
+              example:
+                statusCode: deleted
+                memories:
+                  - memoryId: example-memory-001
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/v1/agentic/memory/{memoryId}:
+    get:
+      operationId: getMemory
+      summary: Read one memory by its ID
+      tags: [memory]
+      x-agent-memory-auth: beacon
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants one memory whose ID is already known, for example from a
+          memory list. Returns its text and, on request, metadata; it does not list or search
+          memories.
+      # The reference defaults `category` to PROFILE_FACT, but on a test org omitting it returned 403
+      # and sys_PROFILE_FACT returned 200, so it is required here.
+      description: >-
+        Returns one memory by its ID, such as an ID from a memory list. Send the same profile and
+        category you used for that read; the category is required here even though the reference
+        lists a default.
+      parameters:
+        - $ref: '#/components/parameters/MemoryIdPath'
+        - $ref: '#/components/parameters/ProfileIdQuery'
+        - $ref: '#/components/parameters/ProfileTypeQuery'
+        - $ref: '#/components/parameters/CategoryQuery'
+        - $ref: '#/components/parameters/MemoryAgentIdHeader'
+        - name: include_metadata
+          in: query
+          description: Return the memory's metadata. Defaults to false.
+          schema: { type: boolean, default: false }
+          example: true
+      # The hand-written docs also list (not modelled here): 404: The memory doesn't exist.
+      responses:
+        '200':
+          # Not modelled by the CLI, which passes upstream JSON through unchanged.
+          description: The memory.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassThrough' }
+              example:
+                memoryId: example-memory-001
+                content: Prefers email for support updates.
         default: { $ref: '#/components/responses/Error' }
 
   /services/data/v{version}/ssot/agentic/agents:
@@ -476,30 +978,64 @@ paths:
       operationId: listAgents
       summary: List agent registrations
       tags: [agentConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the registered Agent Memory agents. Returns one page of
+          registrations; page with limit and offset until a page has fewer than limit items. Does
+          not show runtime readiness.
+      description: >-
+        Returns one page of the Agent Memory agent registrations the caller can see, with their API
+        names, data spaces and status. Page with `limit` and `offset`.
       security:
         - salesforceOAuth: []
       parameters:
         - $ref: '#/components/parameters/ApiVersionPath'
         - name: filters
           in: query
+          description: Comma-separated `field=value` filters.
           schema: { type: string }
         - name: limit
           in: query
+          description: Results per page, 1 to 200.
           schema: { type: integer, minimum: 1, maximum: 200 }
+          example: 50
         - name: offset
           in: query
-          description: Skip count. Omit on the first page.
+          description: Number of results to skip. Starts at 0; omit it on the first page.
           schema: { type: integer, minimum: 0 }
+          example: 0
         - name: orderBy
           in: query
-          description: Published, but observed to 400 (INVALID_BATCH_REQUEST) in at least one org.
+          description: >-
+            Sort direction, `ASC` or `DESC`. Some orgs reject it with 400 INVALID_BATCH_REQUEST.
           schema: { type: string, enum: [ASC, DESC] }
+          example: ASC
       responses:
         '200':
           description: One page of registrations.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AgentCollection' }
+              example:
+                agents:
+                  - id: example-agent-registration-001
+                    name: Employee_Case_Assistant
+                    label: Employee Case Assistant
+                    dataspaceName: default
+                    status: ACTIVE
+                    configuration:
+                      isMemoryGenerationEnabled: true
+                      profileDmos:
+                        - name: ssot__User__dlm
+                      contextDataSources:
+                        dataGraphs:
+                          - name: Employee_Case_Graph
+                    createdDate: '2026-10-08T15:00:00.000Z'
+                    lastModifiedDate: '2026-10-08T15:00:00.000Z'
+                offset: 0
+                limit: 50
+                totalSize: 1
         default: { $ref: '#/components/responses/Error' }
 
   /services/data/v{version}/ssot/agentic/agent:
@@ -512,9 +1048,19 @@ paths:
       operationId: createAgent
       summary: Register an agent
       tags: [agentConfiguration]
-      description: |
-        Not idempotent. Registration is asynchronous; poll getAgent until the
-        status leaves Processing. 409 = the name already exists.
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to register a new Agent Memory agent. Returns the
+          registration, usually still Processing; read the agent until it is Active before runtime
+          calls. Not idempotent: read state after an uncertain response instead of sending it again.
+      # Runtime delay: about 1-7 minutes in testing (CLI warnings.registration).
+      description: >-
+        Registers an agent in a Data 360 data space with its API name, profile objects and context
+        sources. Registration is asynchronous: read the agent until its status leaves Processing.
+        Runtime calls for a new agent can fail with 400 or 404 for several minutes after it reports
+        Active. The request is not idempotent; a 409 means the name already exists, so read state
+        before sending it again.
       security:
         - salesforceOAuth: []
       parameters:
@@ -524,12 +1070,40 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/AgentInput' }
+            example:
+              name: Employee_Case_Assistant
+              label: Employee Case Assistant
+              dataspaceName: default
+              configuration:
+                isMemoryGenerationEnabled: true
+                profileDmos:
+                  - name: ssot__User__dlm
+                contextDataSources:
+                  dataGraphs:
+                    - name: Employee_Case_Graph
+      # The hand-written docs also list (not modelled here): 409: An agent with this name already
+      # exists.
       responses:
         '200':
           description: The new registration.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Agent' }
+              example:
+                id: example-agent-registration-001
+                name: Employee_Case_Assistant
+                label: Employee Case Assistant
+                dataspaceName: default
+                status: PROCESSING
+                configuration:
+                  isMemoryGenerationEnabled: true
+                  profileDmos:
+                    - name: ssot__User__dlm
+                  contextDataSources:
+                    dataGraphs:
+                      - name: Employee_Case_Graph
+                createdDate: '2026-10-08T15:00:00.000Z'
+                lastModifiedDate: '2026-10-08T15:00:00.000Z'
         '201':
           description: The new registration.
           content:
@@ -545,8 +1119,17 @@ paths:
           instance: { default: example.my.salesforce.com }
     get:
       operationId: getAgent
-      summary: Get one agent registration
+      summary: Get an agent registration
       tags: [agentConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the configuration or status of one agent, by ID or API name.
+          Returns the registration; an Active status does not prove the runtime is ready.
+      description: >-
+        Returns one agent registration by ID or API name: its data space, profile and context
+        configuration, and status. Use it to follow a new registration until it is Active. An Active
+        status does not prove runtime calls already work; they can lag for several minutes.
       security:
         - salesforceOAuth: []
       parameters:
@@ -558,12 +1141,38 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Agent' }
+              example:
+                id: example-agent-registration-001
+                name: Employee_Case_Assistant
+                label: Employee Case Assistant
+                dataspaceName: default
+                status: ACTIVE
+                configuration:
+                  isMemoryGenerationEnabled: true
+                  profileDmos:
+                    - name: ssot__User__dlm
+                  contextDataSources:
+                    dataGraphs:
+                      - name: Employee_Case_Graph
+                createdDate: '2026-10-08T15:00:00.000Z'
+                lastModifiedDate: '2026-10-08T15:00:00.000Z'
         default: { $ref: '#/components/responses/Error' }
     delete:
       operationId: deleteAgent
       summary: Delete an agent registration
       tags: [agentConfiguration]
-      description: Permanent. Also removes the agent's conversations, sessions and extracted memory.
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to delete an agent registration. Permanent: it also
+          removes the agent's conversations, sessions and extracted memory. Never retry
+          automatically.
+      # Source of the cascade: Salesforce's registration guide (ace-docs agents/delete.mdx says the
+      # Connect spec itself says only that the agent is deleted).
+      description: >-
+        Permanently deletes an agent registration, together with the agent's conversations, sessions
+        and extracted memory. It can't be undone. After an uncertain outcome, read the agent before
+        sending the request again.
       security:
         - salesforceOAuth: []
       parameters:
@@ -575,138 +1184,575 @@ paths:
           description: Deleted.
         default: { $ref: '#/components/responses/Error' }
 
+  /services/data/v{version}/ssot/agentic/memory-category:
+    servers:
+      - url: https://{instance}
+        description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+        variables:
+          instance: { default: example.my.salesforce.com }
+    get:
+      operationId: listMemoryCategories
+      summary: List custom memory categories
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the custom memory categories configured in the org. Returns
+          one page; built-in sys_ categories are not listed. Does not show which agents use a
+          category.
+      # MemoryCategoryCollection: only the paging fields are documented; other fields may be present.
+      description: >-
+        Returns one page of the custom memory categories in the org. System categories, with the
+        `sys_` prefix, are not listed. Page with `limit` and `offset`.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - name: limit
+          in: query
+          description: Results per page, 1 to 200.
+          schema: { type: integer, minimum: 1, maximum: 200 }
+          example: 20
+        - name: offset
+          in: query
+          description: Number of results to skip. Omit it or send 0 on the first page.
+          schema: { type: integer, minimum: 0 }
+          example: 0
+      responses:
+        '200':
+          description: One page of custom categories.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryCategoryCollection' }
+              example:
+                categoriesList:
+                  - memoryCategoryName: ServiceCommitments
+                    label: Service commitments
+                    lifetime: DECAYING
+                    decayDurationSeconds: 2592000
+                offset: 0
+                limit: 20
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createMemoryCategory
+      summary: Create a custom memory category
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to add a custom memory category. Creates the
+          category only; extraction needs an associated, active prompt. Name, lifetime and decay are
+          permanent.
+      # Needs the cdp_api scope and the Data Cloud Architect permission set (ace-docs
+      # memory/categories.mdx).
+      description: >-
+        Creates a custom memory category. It becomes active after Data 360 provisions it. Its name,
+        lifetime and decay can't change later. Memory is extracted into it only after a prompt is
+        associated and activated and agents subscribe to it. Up to 10 custom categories per data
+        space.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoryCategoryInput' }
+            example:
+              memoryCategoryName: ServiceCommitments
+              label: Service commitments
+              description: Follow-up dates and other commitments the agent made to the employee.
+              lifetime: DECAYING
+              decayDurationSeconds: 2592000
+              dataspaceName: default
+      responses:
+        '2XX':
+          description: The new category.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryCategory' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}:
+    servers:
+      - url: https://{instance}
+        description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+        variables:
+          instance: { default: example.my.salesforce.com }
+    get:
+      operationId: getMemoryCategory
+      summary: Read a custom memory category
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants one custom memory category whose API name is known. Returns
+          its settings; it does not return the memories in it.
+      description: Returns one custom memory category by its API name.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - $ref: '#/components/parameters/MemoryCategoryNamePath'
+      responses:
+        '200':
+          description: The category.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryCategory' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateMemoryCategory
+      summary: Update a custom memory category's label or description
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user asks to change a custom memory category's label or description.
+          Read the category first: decayDurationSeconds must equal its current value. Cannot rename
+          it or change its lifetime or decay.
+      description: >-
+        Changes the label or description of a custom memory category. Send `label` and
+        `decayDurationSeconds` every time; `decayDurationSeconds` must equal the current value,
+        because the name, lifetime and decay can't change.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - $ref: '#/components/parameters/MemoryCategoryNamePath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoryCategoryUpdate' }
+            example:
+              label: Service commitments
+              description: Follow-up dates, callbacks and other commitments the agent made to the employee.
+              decayDurationSeconds: 2592000
+      responses:
+        '2XX':
+          description: The updated category.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryCategory' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteMemoryCategory
+      summary: Delete a custom memory category
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to delete a custom memory category. Delete its
+          prompt first. Permanent; never retry automatically.
+      description: Deletes a custom memory category. Delete the prompt that references it first.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - $ref: '#/components/parameters/MemoryCategoryNamePath'
+      responses:
+        '2XX':
+          description: Deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassThrough' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /services/data/v{version}/ssot/agentic/memory-category/prompts:
+    servers:
+      - url: https://{instance}
+        description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+        variables:
+          instance: { default: example.my.salesforce.com }
+    get:
+      operationId: listMemoryPrompts
+      summary: List memory category prompts
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants the memory curation prompts in the org, with their categories
+          and active flags. Does not run a prompt or extract memory.
+      description: Returns the curation prompts that extract memory into custom categories.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+      responses:
+        '200':
+          # Not modelled by the CLI, which passes upstream JSON through unchanged.
+          description: The prompts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassThrough' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createMemoryPrompt
+      summary: Create a memory category prompt
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to add a memory curation prompt. The prompt starts
+          inactive and unassociated; it does not extract anything until updated.
+      # The reference documents 200; a test org returned 201.
+      description: >-
+        Creates a curation prompt that tells extraction what to store in a custom category. New
+        prompts start inactive and not associated with a category; associate and activate one with
+        the prompt update operation.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoryPromptInput' }
+            example:
+              label: ServiceCommitmentsPrompt
+              dataspaceName: default
+              promptContent: >-
+                Extract commitments the agent made to the employee, such as promised follow-up
+                dates.
+      responses:
+        '200':
+          # Documented status.
+          description: The new prompt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryPrompt' }
+        '201':
+          # Observed status.
+          description: The new prompt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryPrompt' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}:
+    servers:
+      - url: https://{instance}
+        description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+        variables:
+          instance: { default: example.my.salesforce.com }
+    get:
+      operationId: getMemoryPrompt
+      summary: Read a memory category prompt
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user wants one memory curation prompt whose record ID is known. Returns
+          the prompt; it does not run it.
+      description: Returns one curation prompt by its record ID.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - $ref: '#/components/parameters/PromptIdPath'
+      responses:
+        '200':
+          description: The prompt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryPrompt' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: updateMemoryPrompt
+      summary: Change, associate or activate a memory category prompt
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user asks to change a memory curation prompt, link it to a category, or
+          turn extraction on or off. Send only the fields to change.
+      description: >-
+        Changes a curation prompt's content, its category or whether it is active. Send only the
+        fields to change, at least one. To start extraction into a category, set `memoryCategory`
+        and set `isActive` to true; to pause it, set `isActive` to false.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - $ref: '#/components/parameters/PromptIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MemoryPromptUpdate' }
+            example: { memoryCategory: { name: ServiceCommitments }, isActive: true }
+      responses:
+        '2XX':
+          description: The updated prompt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemoryPrompt' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteMemoryPrompt
+      summary: Delete a memory category prompt
+      tags: [memoryConfiguration]
+      x-agent-memory-auth: instance
+      x-agent-memory-mcp:
+        useWhen: >-
+          Use this when the user explicitly asks to delete a memory curation prompt. To pause
+          extraction instead, update the prompt with isActive false. Never retry automatically.
+      # The reference documents 200; a test org returned 204.
+      description: >-
+        Deletes a curation prompt. To pause extraction instead, set the prompt's `isActive` to
+        false.
+      security:
+        - salesforceOAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ApiVersionPath'
+        - $ref: '#/components/parameters/PromptIdPath'
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '204':
+          description: Deleted.
+        default: { $ref: '#/components/responses/Error' }
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
-      description: a360 JWT from the Salesforce token exchange (ContextAuth / UserContextAuth / ApiKeyAuth in the SDKs).
+      # a360 JWT; ContextAuth / UserContextAuth / ApiKeyAuth in the SDKs.
+      description: Runtime bearer token from the Salesforce token exchange.
     salesforceOAuth:
       type: http
       scheme: bearer
-      description: Salesforce core OAuth access token (leg 1 of the same exchange; `getCoreCreds()` in the SDKs).
+      # Leg 1 of the same exchange; getCoreCreds() in the SDKs.
+      description: Salesforce OAuth access token for the org's instance URL.
 
   parameters:
     ConversationIdPath:
       name: conversationId
       in: path
+      description: Conversation ID.
       required: true
       schema: { type: string }
+      example: employee-case-conversation-001
     SessionIdPath:
       name: sessionId
       in: path
+      description: Session ID.
       required: true
       schema: { type: string }
+      example: employee-case-session-001
     DataspaceHeader:
       name: dataspace
       in: header
+      x-agent-memory-binding: dataspace
       x-ace-extension: Sent by the SDKs on ingestion; not in the published reference.
+      description: Data space of the agent. Defaults to `default`.
       schema: { type: string, default: default }
+      example: default
     SfdcDataspaceHeader:
       name: x-sfdc-dataspace
       in: header
+      x-agent-memory-binding: dataspace
       x-ace-extension: The memory overview lists it for calls without agent_id; the SDKs always send it on reads.
+      description: Data space of the agent. Defaults to `default`.
       schema: { type: string, default: default }
+      example: default
     CtxDataspaceHeader:
       name: ctx-dataspace-ds_name
       in: header
+      x-agent-memory-binding: dataspace
       x-ace-extension: The fast-mode guide asks for it; the reference resolves the data space from the agent.
+      # Conflict kept: the hand-written docs say the public reference requires this header. Optional
+      # with a default here, matching the Python SDK, which always sends it with its configured data
+      # space (default `default`).
+      description: Context data space of the agent, for example `default`.
       schema: { type: string, default: default }
+      example: default
     ContextAgentIdHeader:
       name: agent_id
       in: header
+      x-agent-memory-binding: agentId
       required: true
-      description: Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.
+      # Sent on every context read, as on ingestion.
+      description: >-
+        API name of the registered agent; the same value as the agent ID the request carries
+        (`agent_id` or `agentApiName`).
       x-ace-extension: Beacon uses it for authz and telemetry on context reads; absent from the published page.
       schema: { type: string }
+      example: Employee_Case_Assistant
     OwnerIdHeader:
       name: owner_id
       in: header
+      x-agent-memory-binding: ownerId
       x-ace-extension: Sent by the SDKs on ingestion; not in the published reference.
+      description: >-
+        Individual or User ID of the authorized owner; the same owner as the request body.
       schema: { type: string }
+      example: 005000000000001AAA
     AgentIdHeader:
       name: agent_id
       in: header
+      x-agent-memory-binding: agentId
+      description: API name of the registered agent the call acts for.
       required: true
       schema: { type: string }
+      example: Employee_Case_Assistant
     MemoryAgentIdHeader:
       name: agent_id
       in: header
-      description: Optional on the memory APIs; the SDKs always send it.
+      x-agent-memory-binding: agentId
+      # Optional on the memory APIs; the SDKs always send it.
+      description: API name of the registered agent; selects the agent's data space. Optional.
       schema: { type: string }
+      example: Employee_Case_Assistant
     OwnerIdQuery:
       name: owner_id
       in: query
+      x-agent-memory-binding: ownerId
+      description: >-
+        Owner of the conversation: the end user's Individual ID, or the User ID of an employee
+        owner. Send `owner_type` with it.
       required: true
       schema: { type: string }
+      example: 005000000000001AAA
     OwnerTypeQuery:
       name: owner_type
       in: query
+      x-agent-memory-binding: ownerType
+      description: >-
+        `individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.
       schema: { $ref: '#/components/schemas/OwnerType' }
+      example: employee
     OwnerTypeRequiredQuery:
       name: owner_type
       in: query
+      x-agent-memory-binding: ownerType
+      description: >-
+        `individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.
       required: true
       schema: { $ref: '#/components/schemas/OwnerType' }
+      example: employee
     ProfileIdQuery:
       name: profile_id
       in: query
+      x-agent-memory-binding: profileId
+      description: Individual or User ID whose memory to use. Send `profile_type` with it.
+      # Conflict kept: the hand-written docs make profile_id and profile_type optional on the memory
+      # read (profile_type required with profile_id). Required here, as the Python SDK always sends
+      # both.
       required: true
       schema: { type: string }
+      example: 005000000000001AAA
     ProfileTypeQuery:
       name: profile_type
       in: query
+      x-agent-memory-binding: profileType
+      description: "`individual` for an Individual ID, `employee` for a User ID."
       required: true
       schema: { $ref: '#/components/schemas/OwnerType' }
+      example: employee
     CategoryQuery:
       name: category
       in: query
       required: true
-      description: Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+      # Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell
+      # them without the prefix. Schema default PROFILE_FACT.
+      description: >-
+        Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a
+        custom category's API name. Send it explicitly; a scoped caller that omits it can be
+        refused.
       schema: { type: string, default: PROFILE_FACT }
+      example: sys_PROFILE_FACT
     StatusQuery:
       name: status
       in: query
+      description: Return only conversations or sessions in this status.
       schema: { type: string }
     TimeRangeQuery:
       name: time_range
       in: query
-      description: Time filter; the grammar is not published.
+      description: Time filter. Its grammar is not published; use an expression your org supports.
       schema: { type: string }
     FieldsQuery:
       name: fields
       in: query
-      description: Projected fields, repeated per field (fields=id&fields=name).
+      description: "Fields to return. Repeat the parameter once per field: `fields=id&fields=name`."
       style: form
       explode: true
       schema:
         type: array
         items: { type: string }
+      example: [id, name, startTime]
     ParticipantIdQuery:
       name: participant_id
       in: query
+      description: Return only items that include this participant.
       schema: { type: string }
+      example: Employee_Case_Assistant
     PageTokenQuery:
       name: page_token
       in: query
-      description: The previous page's nextPageToken; keep the other filters unchanged.
+      description: "`nextPageToken` from the previous page. Keep every other parameter unchanged."
       schema: { type: string }
+      example: example-page-token
     ApiVersionPath:
       name: version
       in: path
+      x-agent-memory-binding: apiVersion
       required: true
-      description: Salesforce API version, 66.0 or later (e.g. 68.0).
+      description: Salesforce API version, 66.0 or later, such as 68.0.
       schema: { type: string, pattern: '^\d+\.0$', default: '68.0' }
+      example: "68.0"
     AgentIdOrApiNamePath:
       name: agentIdOrApiName
       in: path
       required: true
-      description: Registration id or API name, encoded as one path segment.
+      description: Registration ID or agent API name, encoded as one path segment.
       schema: { type: string }
+      example: Employee_Case_Assistant
+    CtxAgentIdHeader:
+      # Live on a test org: context reads got 403 without it and 200 with it
+      # (also with an org-exchanged token on runtime-context-packs).
+      name: ctx-agent-id
+      in: header
+      x-agent-memory-binding: agentId
+      required: true
+      # Open conflict: the hand-written docs call this header optional on POST, and the Python SDK does
+      # not send it (tests/test_retrieval.py asserts it is absent). Kept required on the live evidence
+      # above; decide before relaxing it.
+      description: >-
+        API name of the registered agent; the same value as `agent_id`. Context reads without it are
+        rejected with 403.
+      schema: { type: string }
+      example: Employee_Case_Assistant
+    MemoryIdPath:
+      name: memoryId
+      in: path
+      description: Memory ID.
+      required: true
+      schema: { type: string }
+      example: example-memory-001
+    MemoryCategoryNamePath:
+      name: memoryCategoryName
+      in: path
+      required: true
+      description: API name of the custom category.
+      schema: { $ref: '#/components/schemas/MemoryCategoryName' }
+      example: ServiceCommitments
+    PromptIdPath:
+      name: promptId
+      in: path
+      required: true
+      description: Record ID of the prompt.
+      schema: { type: string }
+      example: example-prompt-001
 
   responses:
     Lifecycle:
-      description: Created (201) or accepted (202). Acceptance does not mean extraction has finished.
+      description: >-
+        Created (201) or accepted (202). Acceptance does not mean memory extraction has finished.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/LifecycleResult' }
@@ -716,9 +1762,15 @@ components:
         application/json:
           schema: { type: object, additionalProperties: true }
     AlreadyExists:
-      description: Already exists. SDKs treat this as success (returning user / retried lifecycle call).
+      # SDKs treat 409 as success (returning user / retried lifecycle call).
+      description: >-
+        Already exists, for example when a request is sent again or a returning user starts the same
+        conversation. Treat it as success.
     Error:
-      description: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+      # The SDKs retry these statuses (shared retry budget).
+      description: >-
+        Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again;
+        read the current state before repeating a write.
       content:
         application/json:
           schema: { type: object, additionalProperties: true }
@@ -730,182 +1782,396 @@ components:
       type: string
       enum: [individual, employee]
       default: individual
+      description: >-
+        `individual` for an end user's Individual ID, `employee` for a Salesforce User ID.
 
     Channel:
       type: object
       required: [type, id]
       properties:
-        type: { type: string, example: web }
-        id: { type: string, example: agent-sdk }
+        type:
+          type: string
+          example: web
+          description: "Channel type: `web`, `chat`, `voice`, `sms`, `email` or `other`."
+        id:
+          type: string
+          example: agent-sdk
+          description: Your identifier for the channel.
 
     CreateConversationRequest:
       type: object
       required: [conversationId, conversationOwnerId, ownerType]
       properties:
-        conversationId: { type: string }
-        conversationOwnerId: { type: string }
-        ownerType: { $ref: '#/components/schemas/OwnerType' }
-        name: { type: string }
-        channel: { $ref: '#/components/schemas/Channel' }
+        conversationId:
+          type: string
+          description: ID for the new conversation, chosen by the caller.
+          example: employee-case-conversation-001
+        conversationOwnerId:
+          type: string
+          x-agent-memory-binding: ownerId
+          description: Individual or User ID of the authorized owner.
+          example: 005000000000001AAA
+        ownerType:
+          $ref: '#/components/schemas/OwnerType'
+          x-agent-memory-binding: ownerType
+          description: >-
+            `individual` when the owner is an Individual ID, `employee` when it is a User ID.
+          example: employee
+        name:
+          type: string
+          description: Display name of the conversation.
+          example: Case CS-1042 follow-up
+        channel:
+          $ref: '#/components/schemas/Channel'
+          description: Channel the conversation happens in.
         variable:
           type: object
+          description: Extra metadata for the conversation, as string keys and values.
           additionalProperties: { type: string }
+          example: { case_number: CS-1042 }
 
     Participant:
       type: object
       required: [id, type, role]
       properties:
-        id: { type: string }
-        type: { type: string, description: 'individual | employee | agent, or free-form' }
-        role: { type: string, enum: [owner, participant] }
+        id:
+          type: string
+          description: "Participant ID: the agent's API name, an Individual ID or a User ID."
+          example: Employee_Case_Assistant
+        type:
+          type: string
+          description: >-
+            Participant type: `individual`, `employee`, `agent`, or another value of your choice.
+          example: agent
+        role:
+          type: string
+          enum: [owner, participant]
+          description: "`owner` for the conversation owner, `participant` for anyone else."
+          example: participant
         startTime:
           $ref: '#/components/schemas/AceTimestamp'
           x-ace-extension: Accepted live on add-participants; published only for session create.
+          description: >-
+            When the participant joined. UTC timestamp with millisecond precision and a `Z` suffix,
+            such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.
+          example: '2026-10-08T16:00:00.000Z'
         orgId:
           type: string
           x-ace-extension: Accepted live on add-participants; published only for session create.
+          description: Salesforce org ID of the participant, for handoffs between orgs.
 
     SessionParticipant:
       type: object
       required: [id, type, role]
       properties:
-        id: { type: string }
-        type: { type: string, description: 'individual | employee | agent, or free-form' }
-        role: { type: string, enum: [owner, participant] }
-        startTime: { $ref: '#/components/schemas/AceTimestamp' }
+        id:
+          type: string
+          description: "Participant ID: the agent's API name, an Individual ID or a User ID."
+          example: 005000000000001AAA
+        type:
+          type: string
+          description: >-
+            Participant type: `individual`, `employee`, `agent`, or another value of your choice.
+          example: employee
+        role:
+          type: string
+          enum: [owner, participant]
+          description: "`owner` for the conversation owner, `participant` for anyone else."
+          example: owner
+        startTime:
+          $ref: '#/components/schemas/AceTimestamp'
+          description: >-
+            When the participant joined. UTC timestamp with millisecond precision and a `Z` suffix,
+            such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.
+          example: '2026-10-08T16:00:00.000Z'
         endTime:
           type: [string, 'null']
-          description: UTC timestamp, or null while the participant is active.
-        orgId: { type: string }
+          description: >-
+            When the participant left, or null while they are still active. UTC timestamp with
+            millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in
+            other ISO 8601 forms are dropped.
+        orgId:
+          type: string
+          description: Salesforce org ID of the participant, for handoffs between orgs.
 
     CreateSessionRequest:
       type: object
       required: [sessionId, conversationOwnerId, ownerType, participants]
       properties:
-        sessionId: { type: string }
-        conversationOwnerId: { type: string }
-        ownerType: { $ref: '#/components/schemas/OwnerType' }
+        sessionId:
+          type: string
+          description: ID for the new session, chosen by the caller.
+          example: employee-case-session-001
+        conversationOwnerId:
+          type: string
+          x-agent-memory-binding: ownerId
+          description: Owner of the parent conversation.
+          example: 005000000000001AAA
+        ownerType:
+          $ref: '#/components/schemas/OwnerType'
+          x-agent-memory-binding: ownerType
+          description: "`individual` or `employee`, matching the parent conversation."
+          example: employee
         participants:
           type: array
           minItems: 1
+          description: First participants of the session. At least one.
           items: { $ref: '#/components/schemas/SessionParticipant' }
-        variable: { type: object, additionalProperties: true }
+        variable:
+          type: object
+          description: Extra metadata for the session.
+          additionalProperties: true
 
     AddEntriesRequest:
       type: object
       required: [sessionId, entries]
       properties:
-        sessionId: { type: string }
+        sessionId:
+          type: string
+          description: Session the entries belong to.
+          example: employee-case-session-001
         conversationOwnerId:
           type: string
           x-ace-extension: Sent by the SDKs; not in the published entries table.
+          x-agent-memory-binding: ownerId
+          description: Owner of the conversation.
+          example: 005000000000001AAA
         entries:
           type: array
+          description: Entries to add, in order. At least one.
           items: { $ref: '#/components/schemas/Entry' }
 
     AceTimestamp:
       type: string
-      description: UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other ISO forms are dropped by the Data Cloud transform.
+      # Other ISO forms are dropped by the Data Cloud transform.
+      description: >-
+        UTC timestamp with millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z.
+        Timestamps in other ISO 8601 forms are dropped.
       pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+      example: '2026-10-08T16:00:00.000Z'
 
     EntryType:
       type: string
+      # Conflict kept: the hand-written docs and the CLI list five values, without context_lineage. The
+      # Python SDK sends context_lineage (ace_sdk_client.py).
       enum: [user_message, agent_response, agent_reasoning, tool_call, tool_result, context_lineage]
       x-ace-extension: context_lineage is what the Python SDK sends for `ingest_lineage` (upstream 0.11.0).
 
     TraceVariable:
       type: object
       properties:
-        Name: { type: string }
-        InputValueText: { type: string }
-        OutputValueText: { type: string }
+        Name:
+          type: string
+          description: Name of the traced activity, such as the tool called.
+          example: lookup_case
+        InputValueText:
+          type: string
+          description: Input of the traced activity, as text.
+          example: '{"case_id": "500000000000001AAA"}'
+        OutputValueText:
+          type: string
+          description: Output of the traced activity, as text.
+          example: '{"status": "Open", "priority": "Normal"}'
       additionalProperties: true
 
     Entry:
       type: object
       required: [participantId]
-      description: |
-        `content` is required for Message entries. The SDKs send `type`,
-        `role`, `timestamp` and `category`, and no `id`: Beacon assigns it, so
-        a re-sent entry is stored again.
+      # The SDKs send `type`, `role`, `timestamp` and `category`, and no `id`: Beacon assigns it, so a
+      # re-sent entry is stored again.
+      description: One message or trace. `content` is required for `Message` entries.
       properties:
-        id: { type: string, description: Entry id. Beacon dedupes on a client-sent id; the SDKs omit it. }
-        participantId: { type: string }
-        type: { $ref: '#/components/schemas/EntryType' }
-        role: { type: string }
-        timestamp: { $ref: '#/components/schemas/AceTimestamp' }
-        category: { type: string, enum: [Message, Trace, Entry], default: Message }
-        interactionId: { type: string }
-        content: { type: string }
+        id:
+          type: string
+          description: >-
+            Your ID for the entry. When omitted the service assigns one, and sending the same entry
+            again stores it twice; entries sent again with the same ID are not duplicated.
+        participantId:
+          type: string
+          description: Participant who wrote the entry.
+          example: 005000000000001AAA
+        type:
+          $ref: '#/components/schemas/EntryType'
+          description: >-
+            Entry type: `user_message`, `agent_response`, `agent_reasoning`, `tool_call`,
+            `tool_result` or `context_lineage`.
+          example: user_message
+        role: { type: string, description: Role of the author., example: user }
+        timestamp:
+          $ref: '#/components/schemas/AceTimestamp'
+          description: >-
+            When the entry happened; set by the service when omitted. UTC timestamp with millisecond
+            precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO
+            8601 forms are dropped.
+          example: '2026-10-08T16:00:05.000Z'
+        category:
+          type: string
+          enum: [Message, Trace, Entry]
+          default: Message
+          description: "`Message` (the default), `Trace` or `Entry`."
+          example: Message
+        interactionId:
+          type: string
+          description: Groups related entries, such as the entries of one turn.
+          example: turn-001
+        content:
+          type: string
+          description: Message text. Required for `Message` entries; not used for `Trace`.
+          example: Can you check the status of case CS-1042?
         attachments:
           type: array
+          description: Files attached to the entry.
           items:
             type: object
             required: [contentType, contentUrl]
             properties:
-              contentType: { type: string }
-              contentUrl: { type: string, format: uri }
-        variable: { $ref: '#/components/schemas/TraceVariable' }
+              contentType:
+                type: string
+                description: Media type of the attachment.
+                example: application/pdf
+              contentUrl:
+                type: string
+                format: uri
+                description: URL of the attachment.
+                example: https://example.com/files/cs-1042-summary.pdf
+        variable:
+          $ref: '#/components/schemas/TraceVariable'
+          description: Metadata for the entry. For a `Trace`, it carries the activity.
 
     ConversationGraph:
       type: object
       additionalProperties: true
       properties:
-        conversationId: { type: string }
-        name: { type: [string, 'null'] }
-        status: { type: string }
-        startTime: { type: string }
-        endTime: { type: [string, 'null'] }
-        conversationOwnerId: { type: string }
+        conversationId:
+          type: string
+          description: Conversation ID.
+          example: employee-case-conversation-001
+        name:
+          type: [string, 'null']
+          description: Display name, or null.
+          example: Case CS-1042 follow-up
+        status: { type: string, description: Conversation status. }
+        startTime:
+          type: string
+          description: When the conversation started.
+          example: '2026-10-08T16:00:00.000Z'
+        endTime:
+          type: [string, 'null']
+          description: When the conversation ended, or null if it hasn't.
+        conversationOwnerId:
+          type: string
+          description: Owner of the conversation.
+          example: 005000000000001AAA
         sessions:
           type: array
+          description: Sessions of the conversation.
           items:
             type: object
             additionalProperties: true
             properties:
-              sessionId: { type: string }
-              status: { type: string }
-              startTime: { type: string }
-              endTime: { type: [string, 'null'] }
+              sessionId:
+                type: string
+                description: Session ID. The session list returns the same value as `id`.
+                example: employee-case-session-001
+              status: { type: string, description: Session status. }
+              startTime:
+                type: string
+                description: When the session started.
+                example: '2026-10-08T16:00:00.000Z'
+              endTime:
+                type: [string, 'null']
+                description: When the session ended, or null if it hasn't.
               entries:
                 type: array
+                description: Entries recorded in the session.
                 items: { $ref: '#/components/schemas/ConversationEntry' }
-        metadata: { type: [object, 'null'], additionalProperties: true }
-        nextPageToken: { type: [string, 'null'] }
+        metadata:
+          type: [object, 'null']
+          description: Additional information about the conversation, or null.
+          additionalProperties: true
+        nextPageToken:
+          type: [string, 'null']
+          description: Token for the next page, or null on the last page.
 
     ConversationEntry:
       type: object
       additionalProperties: true
       properties:
-        id: { type: string }
-        interactionId: { type: string }
-        participantId: { type: string }
-        content: { type: [string, 'null'] }
-        type: { type: [string, 'null'] }
-        timestamp: { type: string }
-        category: { type: string }
-        variable: { type: object, additionalProperties: true }
+        id: { type: string, description: Entry ID. }
+        interactionId:
+          type: string
+          description: Groups related entries, such as the entries of one turn.
+          example: turn-001
+        participantId:
+          type: string
+          description: Participant who wrote the entry.
+          example: 005000000000001AAA
+        content:
+          type: [string, 'null']
+          description: Message or event text, or null.
+          example: Can you check the status of case CS-1042?
+        type:
+          type: [string, 'null']
+          description: Entry type, such as `user_message`, or null.
+          example: user_message
+        timestamp:
+          type: string
+          description: When the entry was recorded.
+          example: '2026-10-08T16:00:05.000Z'
+        category:
+          type: string
+          description: "`Message`, `Trace` or `Entry`."
+          example: Message
+        variable:
+          type: object
+          description: Free-form variables recorded with the entry.
+          additionalProperties: true
 
     LifecycleResult:
       type: object
       additionalProperties: true
       properties:
-        statusCode: { type: string, description: 'created, participantsAdded, entriesAdded or closed.' }
-        conversationId: { type: string }
-        sessionId: { type: string }
+        statusCode:
+          type: string
+          # Live values also include `renamed` (PATCH conversation) and, per ace-docs, `deleted` (DELETE
+          # conversation).
+          description: >-
+            Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or
+            `closed`.
+        conversationId:
+          type: string
+          description: Conversation ID.
+          example: employee-case-conversation-001
+        sessionId:
+          type: string
+          description: Session ID, when the request names a session.
+          example: employee-case-session-001
 
     ConversationSummary:
       type: object
       additionalProperties: true
       properties:
-        id: { type: string }
-        name: { type: string }
-        status: { type: string }
-        startTime: { type: string }
-        modifiedDate: { type: string }
+        id:
+          type: string
+          description: Conversation ID.
+          example: employee-case-conversation-001
+        name:
+          type: string
+          description: Display name.
+          example: Case CS-1042 follow-up
+        status: { type: string, description: Conversation status. }
+        startTime:
+          type: string
+          description: When the conversation started.
+          example: '2026-10-08T16:00:00.000Z'
+        modifiedDate:
+          type: string
+          description: When the conversation last changed.
+          example: '2026-10-08T16:00:09.000Z'
 
     ConversationList:
-      description: The published shape is a page; some orgs return a bare list. The SDKs normalize both.
+      # The SDKs normalize both.
+      description: One page of conversations. Some orgs return a bare list instead.
       oneOf:
         - $ref: '#/components/schemas/ConversationPage'
         - $ref: '#/components/schemas/ConversationArray'
@@ -920,61 +2186,162 @@ components:
       properties:
         conversations:
           type: array
+          description: Conversation summaries.
           items: { $ref: '#/components/schemas/ConversationSummary' }
         data:
           type: array
           x-ace-extension: Seen instead of `conversations` on some orgs.
+          description: The same summaries, in orgs that return them under `data`.
           items: { $ref: '#/components/schemas/ConversationSummary' }
-        nextPageToken: { type: string }
+        nextPageToken:
+          type: string
+          description: Token for the next page; absent on the last page.
+          example: example-page-token
 
     ContextPackSummary:
       type: object
       properties:
-        id: { type: string }
-        name: { type: string }
-        description: { type: string }
+        id:
+          type: string
+          description: Context Pack ID.
+          example: Employee_Case_Help
+        name:
+          type: string
+          description: Context Pack name.
+          example: Employee_Case_Help
+        description:
+          type: string
+          description: What the pack provides; use it to choose a pack.
+          example: Help a signed-in employee review a case assigned to them.
       additionalProperties: true
 
     ContextEntry:
       type: object
       additionalProperties: true
       properties:
-        entry: { type: string }
-        sourceType: { type: string, description: 'Profile, Conversation, or another data graph name.' }
+        entry:
+          type: string
+          description: >-
+            Context text. Absent for a failed data need or one trimmed by the latency budget.
+          example: Prefers email for support updates.
+        sourceType:
+          type: string
+          description: >-
+            Where the entry came from: `Profile`, `Conversation`, a data graph name, or the data
+            need's name for a Context Pack result.
+          example: Profile
+        status:
+          type: string
+          description: >-
+            For Context Pack data needs: `SUCCESS`, `TRIMMED` or `FAILED`. A failed need does not
+            fail the request.
+        reason:
+          type: string
+          description: >-
+            Why a need was trimmed: `ITEM_COUNT` when results were capped, `LATENCY_BUDGET` when the
+            need ran past `latency_budget` and returned no entry.
 
     ContextResponse:
       type: object
       additionalProperties: true
-      description: Empty object on a brand-new conversation.
+      description: Context for one turn. Empty on a brand-new conversation.
       properties:
-        contextId: { type: string }
-        sessionId: { type: string }
-        createdAt: { type: string, description: ISO 8601. }
+        contextId:
+          type: string
+          description: ID of this assembly, for tracing.
+          example: example-context-001
+        sessionId:
+          type: string
+          description: Session ID, when returned.
+          example: employee-case-session-001
+        createdAt:
+          type: string
+          description: When the context was assembled (ISO 8601), when returned.
+          example: '2026-10-08T16:00:06.000Z'
         userContext:
           type: array
+          description: Context entries; for a pack read, one per data need.
           items: { $ref: '#/components/schemas/ContextEntry' }
         contextPack:
           x-ace-extension: Preview; lists the packs getContextPack can fetch.
           type: array
+          description: Context Packs available for this turn (preview).
           items: { $ref: '#/components/schemas/ContextPackSummary' }
+        ontology:
+          type: object
+          additionalProperties: true
+          description: >-
+            Ontology snapshot, when the selected pack carries one. Read it separately from the text
+            entries.
 
     ContextPackRequest:
       type: object
-      required: [conversation_id, owner_id, agent_id, context_pack]
+      required: [conversation_id, owner_id, agent_id]
+      # Conflict kept: the hand-written docs make `owner_id` optional and let `agent_id` be omitted when
+      # the token carries `aid`. Required here, as the Python SDK always sends both (_context_body in
+      # retrieval.py).
+      description: |
+        Body of POST /context. The base read sends only the four identifiers
+        (`owner_type` defaults to individual); a named-pack read adds
+        `context_pack`, `params` and optionally `context_pack_version` and
+        `latency_budget`. The service rejects unknown properties.
+      additionalProperties: false
       properties:
-        conversation_id: { type: string }
-        owner_id: { type: string }
-        owner_type: { $ref: '#/components/schemas/OwnerType' }
-        agent_id: { type: string }
-        context_pack: { type: string }
-        params: { type: object, additionalProperties: true }
+        conversation_id:
+          type: string
+          description: Current conversation ID.
+          example: employee-case-conversation-001
+        owner_id:
+          type: string
+          x-agent-memory-binding: ownerId
+          description: Individual or User ID of the authorized owner. Send `owner_type` with it.
+          example: 005000000000001AAA
+        owner_type:
+          $ref: '#/components/schemas/OwnerType'
+          x-agent-memory-binding: ownerType
+          description: "`individual` or `employee`, matching `owner_id`."
+          example: employee
+        agent_id:
+          type: string
+          x-agent-memory-binding: agentId
+          description: API name of the registered agent.
+          example: Employee_Case_Assistant
+        context_pack:
+          type: string
+          description: >-
+            `contextPackId` of the pack to run, from the list of packs the agent may use. Omit it
+            for the base context read.
+          example: Employee_Case_Help
+        params:
+          type: object
+          description: >-
+            For a pack read: values for the pack's declared parameters, as strings, named without
+            their leading colon. Pass task selectors such as `case_id` when you know them; a missing
+            one can leave a data need incomplete.
+          additionalProperties: true
+          properties:
+            owner_id:
+              type: string
+              description: Owner the pack resolves for. Always the request's owner.
+              # The SDKs overwrite it with the trusted owner (typescript/src/client.ts,
+              # retrieval.py), and so must every surface.
+              x-agent-memory-binding: ownerId
+          example: { user_id: 005000000000001AAA, case_id: 500000000000001AAA }
         context_pack_version:
           type: integer
-          description: |
-            Pins the call to this pack revision. When it is not the pack's
-            current revision, the response is one `userContext` entry with
-            `sourceType` "contextPack" whose `entry` describes the latest
-            revision as TOON. Omit for an unpinned read.
+          description: >-
+            Pins the call to this pack revision. If it is not the pack's current revision, the
+            response is a single `userContext` entry with `sourceType` `contextPack` whose `entry`
+            describes the latest revision as TOON. Omit it to read the current revision.
+          example: 1
+        latency_budget:
+          type: string
+          enum: [QUICK, EXTENDED]
+          description: >-
+            Time budget for assembling the pack's data needs: `QUICK` is tighter, for a reply that
+            can do without some sources; `EXTENDED` allows longer assembly. No fixed duration is
+            promised.
+          example: QUICK
 
     ContextPackPage:
       type: object
@@ -982,30 +2349,64 @@ components:
       properties:
         contextPacks:
           type: array
+          description: >-
+            Active packs associated with the agent. Draft and disabled packs are left out. Pass a
+            `contextPackId` to the POST context operation.
           items: { type: object, additionalProperties: true }
-        hasMore: { type: boolean }
+        hasMore:
+          type: boolean
+          description: >-
+            Whether another page exists. Results can shift between pages if packs change while you
+            page.
+          example: false
     MemoryEntry:
       type: object
       required: [memoryId]
       properties:
-        memoryId: { type: string }
-        content: { type: string }
-        metadata: { type: object, additionalProperties: true }
+        memoryId:
+          type: string
+          description: Memory ID. After an update, a new ID that supersedes the replaced memory.
+          example: example-memory-001
+        content:
+          type: string
+          description: Memory text. Empty for a deleted memory.
+          example: Prefers email for support updates.
+        metadata:
+          type: object
+          description: Metadata stored with the memory. Empty for a deleted memory.
+          additionalProperties: true
 
     MemoryPage:
       type: object
       properties:
         memories:
           type: array
+          description: Memories of this profile and category.
           items: { $ref: '#/components/schemas/MemoryEntry' }
-        nextPageToken: { type: string }
+        nextPageToken:
+          type: string
+          description: Token for the next page; empty or absent on the last page.
 
     MemoryWrite:
       type: object
       required: [content]
       properties:
-        memoryId: { type: string, description: Present to update (replace) that memory; absent to create. }
-        content: { type: string, minLength: 1 }
+        memoryId:
+          type: string
+          description: ID of the memory to replace. Omit it to create a memory.
+          example: example-memory-001
+        content:
+          type: string
+          minLength: 1
+          description: Memory text.
+          example: Prefers phone for urgent updates.
+        metadata:
+          type: object
+          additionalProperties: true
+          description: >-
+            Metadata to store with the memory, as string keys and values. Reserved keys include
+            `confidence_score` and `valid_to_timestamp`.
+          example: { source: agent }
 
     MemoryWriteRequest:
       type: object
@@ -1014,15 +2415,20 @@ components:
         memories:
           type: array
           minItems: 1
+          description: Memories to write. At least one.
           items: { $ref: '#/components/schemas/MemoryWrite' }
 
     MemoryWriteResponse:
       type: object
       additionalProperties: true
       properties:
-        statusCode: { type: string }
+        statusCode:
+          type: string
+          description: "Result of the request: `created`, `updated` or `deleted`."
+          example: created
         memories:
           type: array
+          description: The memories written or deleted.
           items: { $ref: '#/components/schemas/MemoryEntry' }
 
     SessionSummary:
@@ -1030,19 +2436,32 @@ components:
       additionalProperties: true
       required: [id]
       properties:
-        id: { type: string }
-        startTime: { type: string }
-        status: { type: string }
+        id:
+          type: string
+          description: Session ID. The conversation read returns the same value as `sessionId`.
+          example: employee-case-session-001
+        startTime:
+          type: string
+          description: When the session started.
+          example: '2026-10-08T16:00:00.000Z'
+        status: { type: string, description: Session status. }
 
     SessionList:
       type: object
       additionalProperties: true
       properties:
-        conversationId: { type: string }
+        conversationId:
+          type: string
+          description: Conversation ID.
+          example: employee-case-conversation-001
         sessions:
           type: array
+          description: Session summaries.
           items: { $ref: '#/components/schemas/SessionSummary' }
-        nextPageToken: { type: string }
+        nextPageToken:
+          type: string
+          description: Token for the next page; absent on the last page.
+          example: example-page-token
 
     NamedRef:
       type: object
@@ -1050,7 +2469,7 @@ components:
       properties:
         name:
           type: string
-          description: Developer name.
+          description: Developer name of the referenced profile object or data graph.
           x-ace-extension: Not marked required in the v68.0 schema; a reference without a name names nothing.
 
     AgentConfiguration:
@@ -1060,61 +2479,90 @@ components:
         isMemoryGenerationEnabled:
           type: boolean
           x-ace-extension: Not in the v68.0 input schema; live creates accept it (201) and registrations report it.
+          description: >-
+            Whether to extract memory automatically from the agent's conversations. Set it
+            explicitly when you rely on extraction, and read it back.
+          example: true
         profileDmos:
           type: array
+          description: >-
+            Profile data model objects the agent reads: User for an employee agent, Individual or
+            Unified Individual for a customer agent.
           items: { $ref: '#/components/schemas/NamedRef' }
         contextDataSources:
           type: object
+          description: Additional sources of context.
           additionalProperties: true
           properties:
             dataGraphs:
               type: array
+              description: Data graphs the agent reads context from.
               items: { $ref: '#/components/schemas/NamedRef' }
 
     AgentInput:
       type: object
       required: [name, label]
-      description: |
-        The v68.0 input schema spells the data space `dataSpaceName`; the
-        published example and every response use `dataspaceName`, which live
-        creates accept. Send at most one; with neither, the default data space
-        applies.
+      # The v68.0 input schema spells it `dataSpaceName`; the published example and every response use
+      # `dataspaceName`, which live creates accept.
+      description: >-
+        A new agent registration. Name the data space with `dataSpaceName` or `dataspaceName`, not
+        both; with neither, the default data space is used.
       properties:
         name:
           type: string
-          description: API name.
+          description: API name of the agent. Use it as `agent_id` in runtime calls.
           x-ace-extension: The v68.0 input schema marks nothing required; registration needs a name, so the SDKs require it.
+          example: Employee_Case_Assistant
         label:
           type: string
           x-ace-extension: The v68.0 input schema marks nothing required; registration needs a label, so the SDKs require it.
-        description: { type: string }
-        dataSpaceName: { type: string }
+          description: Display label.
+          example: Employee Case Assistant
+        description:
+          type: string
+          description: What the agent does.
+          example: Helps employees review the cases assigned to them.
+        dataSpaceName:
+          type: string
+          description: >-
+            Data space, spelled as in the published v68.0 input schema. Send at most one of
+            `dataSpaceName` and `dataspaceName`; with neither, the default data space is used.
         dataspaceName:
           type: string
           x-ace-extension: Spelling of the published create example; the input schema says dataSpaceName.
-        configuration: { $ref: '#/components/schemas/AgentConfiguration' }
+          description: >-
+            Data space, spelled as in the published example and in responses. Send at most one of
+            `dataSpaceName` and `dataspaceName`; with neither, the default data space is used.
+          example: default
+        configuration:
+          $ref: '#/components/schemas/AgentConfiguration'
+          description: Profile, memory and context settings of the agent.
 
     UserRef:
       type: object
       additionalProperties: true
       properties:
-        id: { type: string }
-        name: { type: string }
-        profilePhotoUrl: { type: string }
+        id: { type: string, description: User ID. }
+        name: { type: string, description: User name. }
+        profilePhotoUrl: { type: string, description: URL of the user's profile photo. }
 
     AssetRef:
       type: object
       additionalProperties: true
       properties:
-        id: { type: string }
-        name: { type: string }
-        label: { type: string }
-        namespace: { type: string }
-        url: { type: string }
-        createdBy: { $ref: '#/components/schemas/UserRef' }
-        createdDate: { type: string }
-        lastModifiedBy: { $ref: '#/components/schemas/UserRef' }
-        lastModifiedDate: { type: string }
+        id: { type: string, description: Record ID. }
+        name: { type: string, description: Developer name. }
+        label: { type: string, description: Display label. }
+        namespace: { type: string, description: "Namespace prefix, when there is one." }
+        url: { type: string, description: URL of the resource. }
+        createdBy:
+          $ref: '#/components/schemas/UserRef'
+          description: User who created it.
+        createdDate: { type: string, description: When it was created. }
+        lastModifiedBy:
+          $ref: '#/components/schemas/UserRef'
+          description: User who last changed it.
+        lastModifiedDate: { type: string, description: When it last changed. }
 
     AgentConfigurationOutput:
       type: object
@@ -1123,36 +2571,73 @@ components:
         isMemoryGenerationEnabled:
           type: boolean
           x-ace-extension: Reported by live registrations; not in the v68.0 output schema.
+          description: Whether memory is extracted automatically from the agent's conversations.
+          example: true
         profileDmos:
           type: array
+          description: >-
+            Profile data model objects the agent reads, such as the User DMO for an employee agent.
           items: { $ref: '#/components/schemas/AssetRef' }
         contextDataSources:
           type: object
+          description: Additional sources of context for the agent.
           additionalProperties: true
           properties:
             dataGraphs:
               type: array
+              description: Data graphs the agent reads context from.
               items: { $ref: '#/components/schemas/NamedRef' }
 
     Agent:
       type: object
       additionalProperties: true
       properties:
-        id: { type: string }
-        name: { type: string }
-        label: { type: string }
-        namespace: { type: string }
-        url: { type: string }
-        createdBy: { $ref: '#/components/schemas/UserRef' }
-        createdDate: { type: string }
-        lastModifiedBy: { $ref: '#/components/schemas/UserRef' }
-        lastModifiedDate: { type: string }
-        dataspaceName: { type: string }
-        setupName: { $ref: '#/components/schemas/AssetRef' }
+        id:
+          type: string
+          description: Registration ID.
+          example: example-agent-registration-001
+        name:
+          type: string
+          description: Agent API name. Use it as `agent_id` in runtime calls.
+          example: Employee_Case_Assistant
+        label:
+          type: string
+          description: Display label.
+          example: Employee Case Assistant
+        namespace:
+          type: string
+          description: Namespace prefix, when the registration has one.
+        url: { type: string, description: URL of this registration resource. }
+        createdBy:
+          $ref: '#/components/schemas/UserRef'
+          description: "User who created the registration: `id`, `name` and `profilePhotoUrl`."
+        createdDate:
+          type: string
+          description: When the registration was created.
+          example: '2026-10-08T15:00:00.000Z'
+        lastModifiedBy:
+          $ref: '#/components/schemas/UserRef'
+          description: "User who last changed the registration: `id`, `name` and `profilePhotoUrl`."
+        lastModifiedDate:
+          type: string
+          description: When the registration last changed.
+          example: '2026-10-08T15:00:00.000Z'
+        dataspaceName:
+          type: string
+          description: Data space the agent is registered in.
+          example: default
+        setupName:
+          $ref: '#/components/schemas/AssetRef'
+          description: The agent setup this registration belongs to.
         status:
           type: string
-          description: Processing, Active or Error in the schema; live orgs and the published examples return upper case (ACTIVE).
-        configuration: { $ref: '#/components/schemas/AgentConfigurationOutput' }
+          description: >-
+            Registration status: Processing, Active or Error. Returned in upper case, such as
+            `ACTIVE`.
+          example: ACTIVE
+        configuration:
+          $ref: '#/components/schemas/AgentConfigurationOutput'
+          description: Profile, memory and context settings of the agent.
 
     AgentCollection:
       type: object
@@ -1160,9 +2645,201 @@ components:
       properties:
         agents:
           type: array
+          description: Agent registrations.
           items: { $ref: '#/components/schemas/Agent' }
-        offset: { type: integer }
-        limit: { type: integer }
-        totalSize: { type: integer, description: Observed to describe the page, not the whole collection. }
-        currentPageUrl: { type: string }
-        nextPageUrl: { type: string }
+        offset: { type: integer, description: Offset of this page., example: 0 }
+        limit: { type: integer, description: Page size used., example: 50 }
+        totalSize:
+          type: integer
+          description: Number of registrations on this page, not the total.
+          not the whole collection.: null
+          example: 1
+        currentPageUrl: { type: string, description: URL of this page. }
+        nextPageUrl: { type: string, description: "URL of the next page, when there is one." }
+
+    ConversationUpdateRequest:
+      type: object
+      required: [name]
+      # The Update Conversation reference leaves the body unspecified; {"name": ...} renamed a
+      # conversation live on a test org (2026-12-16, 202 `renamed`).
+      description: New name for the conversation.
+      properties:
+        name:
+          type: string
+          description: New display name.
+          example: Case CS-1042 follow-up
+
+    PassThrough:
+      type: object
+      additionalProperties: true
+      # Not modelled by the CLI, which passes upstream JSON through unchanged.
+      # Response shape not yet documented.
+      description: Returned as the service sends it.
+
+    MemoryCategoryName:
+      type: string
+      description: >-
+        API name of a custom category: starts with a letter; letters, digits and single underscores;
+        doesn't end with an underscore or start with `sys_`.
+      pattern: '^(?!sys_)[A-Za-z](?!.*__)[A-Za-z0-9_]*[A-Za-z0-9]$|^[A-Za-z]$'
+      example: ServiceCommitments
+
+    MemoryCategoryLifetime:
+      type: string
+      enum: [DECAYING, DURABLE]
+
+    MemoryCategoryInput:
+      type: object
+      required: [memoryCategoryName, label, decayDurationSeconds]
+      description: >-
+        A new custom category. `DURABLE` categories need `decayDurationSeconds` 0. Name, lifetime
+        and decay can't change after creation.
+      additionalProperties: false
+      properties:
+        memoryCategoryName:
+          $ref: '#/components/schemas/MemoryCategoryName'
+          description: >-
+            API name of a custom category: starts with a letter; letters, digits and single
+            underscores; doesn't end with an underscore or start with `sys_`. Can't be changed after
+            creation.
+          example: ServiceCommitments
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Display label, up to 80 characters.
+          example: Service commitments
+        decayDurationSeconds:
+          type: integer
+          minimum: 0
+          description: >-
+            How long memories in the category last, in seconds. Must be 0 for a `DURABLE` category.
+            Can't be changed after creation.
+          example: 2592000
+        lifetime:
+          $ref: '#/components/schemas/MemoryCategoryLifetime'
+          description: "`DECAYING` (the default) or `DURABLE`. Can't be changed after creation."
+          example: DECAYING
+        dataspaceName:
+          type: string
+          minLength: 1
+          description: Data space of the category.
+          example: default
+        description:
+          type: string
+          description: What the category holds.
+          example: Follow-up dates and other commitments the agent made to the employee.
+
+    MemoryCategoryUpdate:
+      type: object
+      required: [label, decayDurationSeconds]
+      description: New label or description. `decayDurationSeconds` must equal the current value.
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Display label, up to 80 characters.
+          example: Service commitments
+        decayDurationSeconds:
+          type: integer
+          minimum: 0
+          description: The category's current decay, in seconds. It can't be changed.
+          example: 2592000
+        description:
+          type: string
+          description: What the category holds.
+          example: Follow-up dates, callbacks and other commitments the agent made to the employee.
+        lifetime:
+          $ref: '#/components/schemas/MemoryCategoryLifetime'
+          description: The category's current lifetime, `DECAYING` or `DURABLE`. It can't be changed.
+          example: DECAYING
+        dataspaceName:
+          type: string
+          minLength: 1
+          description: Data space of the category.
+          example: default
+        memoryCategoryName:
+          $ref: '#/components/schemas/MemoryCategoryName'
+          description: The category's API name. It can't be changed.
+          example: ServiceCommitments
+
+    MemoryCategory:
+      type: object
+      additionalProperties: true
+      # Not modelled by the CLI, which passes upstream JSON through unchanged.
+      # Response shape not yet documented.
+      description: A custom memory category.
+
+    MemoryCategoryCollection:
+      type: object
+      additionalProperties: true
+      # Only the fields the CLI reads for offset paging are modelled.
+      # Only the paging fields are documented; other fields may be present.
+      description: One page of custom categories; system `sys_` categories are not listed.
+      properties:
+        categoriesList:
+          type: array
+          description: Custom categories on this page.
+          items: { $ref: '#/components/schemas/MemoryCategory' }
+        offset: { type: integer, description: Offset of this page., example: 0 }
+        limit: { type: integer, description: Page size used., example: 20 }
+
+    MemoryPromptInput:
+      type: object
+      required: [label, dataspaceName, promptContent]
+      description: A new curation prompt. It starts inactive and not associated with a category.
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          pattern: '^\S+$'
+          description: Label of the prompt, without spaces.
+          example: ServiceCommitmentsPrompt
+        dataspaceName:
+          type: string
+          minLength: 1
+          description: Data space of the prompt.
+          example: default
+        promptContent:
+          type: string
+          minLength: 1
+          description: "Instructions for extraction: what to store in the category."
+          example: >-
+            Extract commitments the agent made to the employee, such as promised follow-up dates.
+
+    MemoryPromptUpdate:
+      type: object
+      minProperties: 1
+      description: >-
+        Fields to change, at least one. To start curation, set `memoryCategory` and `isActive` true.
+      additionalProperties: false
+      properties:
+        promptContent:
+          type: string
+          minLength: 1
+          description: New instructions for extraction.
+          example: >-
+            Extract commitments the agent made to the employee, such as promised follow-up dates.
+        memoryCategory:
+          type: object
+          description: Category the prompt extracts into.
+          required: [name]
+          additionalProperties: false
+          properties:
+            name:
+              $ref: '#/components/schemas/MemoryCategoryName'
+              description: API name of the custom category.
+              example: ServiceCommitments
+        isActive:
+          type: boolean
+          description: Whether the prompt runs. True starts extraction; false pauses it.
+          example: true
+
+    MemoryPrompt:
+      type: object
+      additionalProperties: true
+      # Not modelled by the CLI, which passes upstream JSON through unchanged.
+      # Response shape not yet documented.
+      description: A memory category prompt.

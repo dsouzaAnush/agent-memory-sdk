@@ -13,7 +13,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_categories_create",
     title: "Create a custom memory category",
-    description: "New categories become active after Data 360 provisions them. Name,\nlifetime and decay cannot change later.\n\nPOST /services/data/v{version}/ssot/agentic/memory-category",
+    description: "Creates a custom memory category. It becomes active after Data 360 provisions it. Its name, lifetime and decay can't change later. Memory is extracted into it only after a prompt is associated and activated and agents subscribe to it. Up to 10 custom categories per data space.\n\nPOST /services/data/v{version}/ssot/agentic/memory-category",
     inputSchema: {
       type: "object",
       properties: {
@@ -25,7 +25,7 @@ export const tools: readonly Tool[] = [
           "properties": {
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -70,7 +70,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to add a custom memory category. Creates the category only; extraction needs an associated, active prompt. Name, lifetime and decay are permanent."
+        }
       },
       responses: {
         schemas: {
@@ -90,7 +93,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_categories_delete",
     title: "Delete a custom memory category",
-    description: "Delete the prompt that references the category first.\n\nDELETE /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
+    description: "Deletes a custom memory category. Delete the prompt that references it first.\n\nDELETE /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
     inputSchema: {
       type: "object",
       properties: {
@@ -98,12 +101,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "memoryCategoryName": {
-              "description": "Custom memory category API name.",
+              "description": "API name of the custom category.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -144,7 +147,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to delete a custom memory category. Delete its prompt first. Permanent; never retry automatically."
+        }
       },
       responses: {
         schemas: {
@@ -163,8 +169,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "memory_categories_get",
-    title: "Read a custom memory category by API name",
-    description: "Read a custom memory category by API name\n\nGET /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
+    title: "Read a custom memory category",
+    description: "Returns one custom memory category by its API name.\n\nGET /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
     inputSchema: {
       type: "object",
       properties: {
@@ -172,12 +178,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "memoryCategoryName": {
-              "description": "Custom memory category API name.",
+              "description": "API name of the custom category.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -204,7 +210,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Read a custom memory category by API name"
+      "title": "Read a custom memory category"
     },
     [OPERATION]: {
       method: "GET",
@@ -218,7 +224,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants one custom memory category whose API name is known. Returns its settings; it does not return the memories in it."
+        }
       },
       responses: {
         schemas: {
@@ -238,7 +247,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_categories_list",
     title: "List custom memory categories",
-    description: "System categories (sys_ prefix) are not listed.\n\nGET /services/data/v{version}/ssot/agentic/memory-category",
+    description: "Returns one page of the custom memory categories in the org. System categories, with the `sys_` prefix, are not listed. Page with `limit` and `offset`.\n\nGET /services/data/v{version}/ssot/agentic/memory-category",
     inputSchema: {
       type: "object",
       properties: {
@@ -247,7 +256,7 @@ export const tools: readonly Tool[] = [
           "properties": {
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -260,10 +269,11 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "limit": {
+              "description": "Results per page, 1 to 200.",
               "type": "integer"
             },
             "offset": {
-              "description": "Skip count. Omit or 0 on the first page.",
+              "description": "Number of results to skip. Omit it or send 0 on the first page.",
               "type": "integer"
             }
           },
@@ -305,7 +315,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the custom memory categories configured in the org. Returns one page; built-in sys_ categories are not listed. Does not show which agents use a category."
+        }
       },
       responses: {
         schemas: {
@@ -325,8 +338,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "memory_categories_update",
-    title: "Update a custom memory category label or description",
-    description: "decayDurationSeconds must equal the current value.\n\nPUT /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
+    title: "Update a custom memory category's label or description",
+    description: "Changes the label or description of a custom memory category. Send `label` and `decayDurationSeconds` every time; `decayDurationSeconds` must equal the current value, because the name, lifetime and decay can't change.\n\nPUT /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
     inputSchema: {
       type: "object",
       properties: {
@@ -337,12 +350,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "memoryCategoryName": {
-              "description": "Custom memory category API name.",
+              "description": "API name of the custom category.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -373,7 +386,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Update a custom memory category label or description"
+      "title": "Update a custom memory category's label or description"
     },
     [OPERATION]: {
       method: "PUT",
@@ -388,7 +401,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user asks to change a custom memory category's label or description. Read the category first: decayDurationSeconds must equal its current value. Cannot rename it or change its lifetime or decay."
+        }
       },
       responses: {
         schemas: {

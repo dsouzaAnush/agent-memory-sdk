@@ -1,6 +1,6 @@
 ---
 title: "Delete agent"
-description: "Delete an agent registration. Permanent."
+description: "Delete an agent registration. Permanently deletes an agent registration, together with the agent's conversations, sessions and extracted memory."
 mode: wide
 api: DELETE /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}
 authMethod: bearer
@@ -85,18 +85,18 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-Permanent. Also removes the agent's conversations, sessions and extracted memory.
+Permanently deletes an agent registration, together with the agent's conversations, sessions and extracted memory. It can't be undone. After an uncertain outcome, read the agent before sending the request again.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="agentIdOrApiName" type="string" required>
-Registration id or API name, encoded as one path segment.
+Registration ID or agent API name, encoded as one path segment.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -120,9 +120,13 @@ Deleted.
 
 A JSON object whose keys the spec leaves open.
 
+## Result
+
+The published operation requires no body.
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration">Salesforce documentation</a>.</div>
 

@@ -1,6 +1,6 @@
 ---
-title: "Create a custom memory category"
-description: "Create a custom memory category. New categories become active after Data 360 provisions them."
+title: "Create memory category"
+description: "Create a custom memory category. Creates a custom memory category."
 mode: wide
 api: POST /services/data/v{version}/ssot/agentic/memory-category
 authMethod: bearer
@@ -26,9 +26,12 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "memoryCategoryName": "example_memory_category_name",
-  "label": "example_label",
-  "decayDurationSeconds": 1
+  "memoryCategoryName": "ServiceCommitments",
+  "label": "Service commitments",
+  "description": "Follow-up dates and other commitments the agent made to the employee.",
+  "lifetime": "DECAYING",
+  "decayDurationSeconds": 2592000,
+  "dataspaceName": "default"
 }
 ```
 
@@ -47,9 +50,12 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "memoryCategoryName": "example_memory_category_name",
-    "label": "example_label",
-    "decayDurationSeconds": 1
+    "memoryCategoryName": "ServiceCommitments",
+    "label": "Service commitments",
+    "description": "Follow-up dates and other commitments the agent made to the employee.",
+    "lifetime": "DECAYING",
+    "decayDurationSeconds": 2592000,
+    "dataspaceName": "default"
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -73,9 +79,12 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "memoryCategoryName": "example_memory_category_name",
-        "label": "example_label",
-        "decayDurationSeconds": 1
+        "memoryCategoryName": "ServiceCommitments",
+        "label": "Service commitments",
+        "description": "Follow-up dates and other commitments the agent made to the employee.",
+        "lifetime": "DECAYING",
+        "decayDurationSeconds": 2592000,
+        "dataspaceName": "default"
     },
     timeout=30, allow_redirects=False,
 )
@@ -107,15 +116,14 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-New categories become active after Data 360 provisions them. Name,
-lifetime and decay cannot change later.
+Creates a custom memory category. It becomes active after Data 360 provisions it. Its name, lifetime and decay can't change later. Memory is extracted into it only after a prompt is associated and activated and agents subscribe to it. Up to 10 custom categories per data space.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -136,22 +144,27 @@ application/json.
 ## Body parameters
 
 <ParamField body="memoryCategoryName" type="string" required>
-Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.
+API name of a custom category: starts with a letter; letters, digits and single underscores; doesn't end with an underscore or start with `sys_`. Can't be changed after creation.
 </ParamField>
 
 <ParamField body="label" type="string" required>
+Display label, up to 80 characters.
 </ParamField>
 
 <ParamField body="decayDurationSeconds" type="integer" required>
+How long memories in the category last, in seconds. Must be 0 for a `DURABLE` category. Can't be changed after creation.
 </ParamField>
 
 <ParamField body="lifetime" type="string" values="DECAYING, DURABLE">
+`DECAYING` (the default) or `DURABLE`. Can't be changed after creation.
 </ParamField>
 
 <ParamField body="dataspaceName" type="string">
+Data space of the category.
 </ParamField>
 
 <ParamField body="description" type="string">
+What the category holds.
 </ParamField>
 
 ## Response fields
@@ -162,9 +175,16 @@ The new category.
 
 A JSON object whose keys the spec leaves open.
 
+## Configure extraction
+
+1. **Create the category** with `memoryCategoryName`, `label` and `decayDurationSeconds`. Categories decay by default. For a durable category, set `lifetime` to `DURABLE` and `decayDurationSeconds` to `0`.
+2. **Create a curation prompt** with `label`, `dataspaceName` and `promptContent`. The label can't contain spaces. New prompts start inactive.
+3. **Associate and activate the prompt** with the prompt update operation: set `memoryCategory.name` to the category name and `isActive` to `true`.
+4. **Subscribe each agent.** Update the agent's registration to add the category to its `memoryCategories` array. Creating a category doesn't change extraction: only subscribed agents extract and read memories in it.
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

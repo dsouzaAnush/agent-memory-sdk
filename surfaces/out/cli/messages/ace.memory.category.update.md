@@ -7,7 +7,13 @@ Update a custom memory category label or description.
 # description
 PUT /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}
 
+Writes default to disabled. Review --dry-run before enabling --allow-write. Interactive execution asks for confirmation; automation requires --no-prompt --confirm FINGERPRINT. Read affected state before retrying an uncertain outcome.
+
+Supply the published JSON body using --body-file. Identifiers in flags are placed in their published header, query, or path locations.
+
+Changes the label or description of a custom memory category. Send `label` and `decayDurationSeconds` every time; `decayDurationSeconds` must equal the current value, because the name, lifetime and decay can't change.
+
 decayDurationSeconds must equal the current value.
 
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --category-name EXAMPLE_ID --body-file request.json --dry-run --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --category-name ServiceCommitments --body-file category.json --dry-run --json

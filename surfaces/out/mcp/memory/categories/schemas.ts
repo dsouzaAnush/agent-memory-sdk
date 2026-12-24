@@ -7,21 +7,26 @@ import type { JSONObject } from "@modelcontextprotocol/server";
  * The schema of `MemoryCategoryInput`.
  */
 export const MemoryCategoryInput: JSONObject = {
-  "description": "DURABLE categories require decayDurationSeconds 0. Name, lifetime and decay cannot change after creation.",
+  "description": "A new custom category. `DURABLE` categories need `decayDurationSeconds` 0. Name, lifetime and decay can't change after creation.",
   "properties": {
     "dataspaceName": {
+      "description": "Data space of the category.",
       "type": "string"
     },
     "decayDurationSeconds": {
+      "description": "How long memories in the category last, in seconds. Must be 0 for a `DURABLE` category. Can't be changed after creation.",
       "type": "integer"
     },
     "description": {
+      "description": "What the category holds.",
       "type": "string"
     },
     "label": {
+      "description": "Display label, up to 80 characters.",
       "type": "string"
     },
     "lifetime": {
+      "description": "`DECAYING` (the default) or `DURABLE`. Can't be changed after creation.",
       "enum": [
         "DECAYING",
         "DURABLE"
@@ -29,7 +34,7 @@ export const MemoryCategoryInput: JSONObject = {
       "type": "string"
     },
     "memoryCategoryName": {
-      "description": "Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.",
+      "description": "API name of a custom category: starts with a letter; letters, digits and single underscores; doesn't end with an underscore or start with `sys_`. Can't be changed after creation.",
       "type": "string"
     }
   },
@@ -45,21 +50,26 @@ export const MemoryCategoryInput: JSONObject = {
  * The schema of `MemoryCategoryUpdate`.
  */
 export const MemoryCategoryUpdate: JSONObject = {
-  "description": "decayDurationSeconds must equal the current value.",
+  "description": "New label or description. `decayDurationSeconds` must equal the current value.",
   "properties": {
     "dataspaceName": {
+      "description": "Data space of the category.",
       "type": "string"
     },
     "decayDurationSeconds": {
+      "description": "The category's current decay, in seconds. It can't be changed.",
       "type": "integer"
     },
     "description": {
+      "description": "What the category holds.",
       "type": "string"
     },
     "label": {
+      "description": "Display label, up to 80 characters.",
       "type": "string"
     },
     "lifetime": {
+      "description": "The category's current lifetime, `DECAYING` or `DURABLE`. It can't be changed.",
       "enum": [
         "DECAYING",
         "DURABLE"
@@ -67,7 +77,7 @@ export const MemoryCategoryUpdate: JSONObject = {
       "type": "string"
     },
     "memoryCategoryName": {
-      "description": "Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.",
+      "description": "The category's API name. It can't be changed.",
       "type": "string"
     }
   },

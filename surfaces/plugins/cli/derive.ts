@@ -4,8 +4,8 @@
 
 // Derives the sf ace operation table from the Forge model plus x-agent-memory-cli hints.
 // Pure: no Forge runtime import, so the shapes are testable outside the sandbox.
-import type { Field, Forge, Method, Type } from '@cloudflare/forge/plugin';
-import { auth, BINDING, BOUNDS, hint, READ_ONLY, type Bounds } from '../shared/facts.js';
+import type { Field, Forge, Json, Method, Type } from '@cloudflare/forge/plugin';
+import { auth, BINDING, BOUNDS, EXAMPLE, hint, READ_ONLY, type Bounds } from '../shared/facts.js';
 import { enumValues, objectOf, resolve } from '../shared/types.js';
 
 export const HINT = 'x-agent-memory-cli';
@@ -36,8 +36,30 @@ export type Operation = {
   requires?: Array<[string, string]>;
   warning?: string;
 };
+/** One example line: the flags it adds to the derived ones, and values for any flag. */
+export type Example = {
+  summary?: string;
+  with?: string[];
+  values?: { [flag: string]: string | number | boolean };
+  /** Flags the plugin's hand-written command adds outside the operation table (such as --source), appended as given. */
+  extra?: { [flag: string]: string | number | boolean };
+};
+/** What the messages file says, beyond the operation table. Rendered by help.ts. */
+export type Help = {
+  /** The route as the CLI names it: surface base + table path (placeholders renamed by `wire`). */
+  route: string;
+  summary?: string;
+  description?: string;
+  tips: string[];
+  bodyFile: string;
+  examples: Example[];
+  /** Flags that go together (both sides appear in every example). */
+  together: Array<[string, string]>;
+  /** Per flag: the example value from its hint, binding or spec example, before help.ts's fallbacks. */
+  values: { [flag: string]: string };
+};
 /** One generated command, with the Forge method it comes from (for docs text). */
-export type Command = { operation: Operation; method: Method };
+export type Command = { operation: Operation; method: Method; help: Help };
 
 type OperationHint = {
   command?: string;
@@ -50,6 +72,15 @@ type OperationHint = {
   warning?: string;
   order?: string[];
   skip?: boolean;
+  /** Help text: replaces the spec summary / description in the messages file ('' drops the description). */
+  summary?: string;
+  description?: string;
+  /** Help paragraphs after the derived ones. */
+  tips?: string[];
+  /** The file name the example passes to --body-file (default request.json). */
+  bodyFile?: string;
+  /** Example lines; default one line of the required and paired flags. */
+  examples?: Example[];
 };
 type ParameterHint = {
   hide?: boolean;
@@ -63,11 +94,30 @@ type ParameterHint = {
   min?: number;
   max?: number;
   also?: Parameter['also'];
+  /** The flag's value in examples, over the binding placeholder and the spec example. */
+  example?: string | number;
 };
 export type RootHint = { package: string; topic: string; bases: { runtime: string; configuration: string } };
 
-const OPERATION_KEYS = ['command', 'body', 'pageStyle', 'together', 'requires', 'warning', 'order', 'skip'];
-const PARAMETER_KEYS = ['hide', 'alias', 'flag', 'wire', 'required', 'options', 'kind', 'min', 'max', 'also'];
+const OPERATION_KEYS = [
+  'command',
+  'body',
+  'pageStyle',
+  'together',
+  'requires',
+  'warning',
+  'order',
+  'skip',
+  'summary',
+  'description',
+  'tips',
+  'bodyFile',
+  'examples',
+];
+const PARAMETER_KEYS = ['hide', 'alias', 'flag', 'wire', 'required', 'options', 'kind', 'min', 'max', 'also', 'example'];
+const EXAMPLE_KEYS = ['summary', 'with', 'values', 'extra'];
+/** Example values for bound identity: the identity's kind, not one org's value. */
+const BINDING_PLACEHOLDER: { [binding: string]: string } = { agentId: 'AGENT_API_NAME' };
 const SURFACE = { beacon: 'runtime', instance: 'configuration' } as const;
 
 export function rootHint(forge: Forge): RootHint {
@@ -93,7 +143,18 @@ function kindOf(type: Type): Parameter['kind'] {
   return undefined;
 }
 
-type Located = { parameter: Parameter; binding?: string; alias: boolean };
+type Located = { parameter: Parameter; binding?: string; alias: boolean; example?: string };
+
+/** A spec example as one flag value: scalars as text, an array's first item, a map's first `key=value`. */
+function flagValue(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return flagValue(value[0]);
+  if (value && typeof value === 'object') {
+    const [entry] = Object.entries(value);
+    return entry && (typeof entry[1] === 'string' || typeof entry[1] === 'number') ? `${entry[0]}=${entry[1]}` : undefined;
+  }
+  return undefined;
+}
 
 function parameterFor(field: Field, location: Location, where: string): Located | undefined {
   const h = hint<ParameterHint>(field.extension(HINT), PARAMETER_KEYS, `${where} ${field.wireName} ${HINT}`) ?? {};
@@ -112,8 +173,10 @@ function parameterFor(field: Field, location: Location, where: string): Located 
     also: h.also,
   };
   for (const key of Object.keys(parameter) as (keyof Parameter)[]) if (parameter[key] === undefined) delete parameter[key];
-  const binding = field.extension(BINDING);
-  return { parameter, binding: typeof binding === 'string' ? binding : undefined, alias: h.alias === true };
+  const bound = field.extension(BINDING);
+  const binding = typeof bound === 'string' ? bound : undefined;
+  const example = h.example !== undefined ? String(h.example) : ((binding && BINDING_PLACEHOLDER[binding]) ?? flagValue(field.extension(EXAMPLE)));
+  return { parameter, binding, alias: h.alias === true, example };
 }
 
 /** Required headers, path, query, body properties, optional headers; page size just before the page token. */
@@ -128,6 +191,12 @@ function defaultOrder(parameters: Parameter[]): Parameter[] {
 }
 
 const singular = (word: string) => (word.endsWith('ies') ? word.slice(0, -3) + 'y' : word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word);
+
+function strings(value: unknown, where: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) throw new Error(`${where} must be a list of strings`);
+  return value;
+}
 
 export function commandsFor(forge: Forge): Command[] {
   const root = rootHint(forge);
@@ -211,7 +280,26 @@ export function commandsFor(forge: Forge): Command[] {
         ];
         if (requires.length) operation.requires = requires;
         if (h.warning) operation.warning = h.warning;
-        commands.push({ operation, method });
+        const flags = new Set(parameters.map((p) => p.name));
+        const examples = (h.examples ?? [{}]).map((item, index) => {
+          const e = hint<Example>(item as unknown as Json, EXAMPLE_KEYS, `${where} ${HINT}.examples[${index}]`) ?? {};
+          for (const flag of [...(e.with ?? []), ...Object.keys(e.values ?? {})])
+            if (!flags.has(flag)) throw new Error(`${where}: ${HINT}.examples[${index}] names --${flag}, which ${command} does not take`);
+          return e;
+        });
+        const values: Help['values'] = {};
+        for (const p of all) if (!p.alias && p.example !== undefined) values[p.parameter.name] = p.example;
+        const help: Help = {
+          route: base + path,
+          summary: h.summary,
+          description: h.description,
+          tips: strings(h.tips, `${where} ${HINT}.tips`),
+          bodyFile: h.bodyFile ?? 'request.json',
+          examples,
+          together: h.together ?? [],
+          values,
+        };
+        commands.push({ operation, method, help });
       }
     }
   }

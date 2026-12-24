@@ -1,6 +1,6 @@
 ---
 title: "Get conversation graph"
-description: "Get conversation history."
+description: "Get a conversation data graph. Returns one conversation with its sessions and their entries, messages and traces, one page at a time."
 mode: wide
 api: GET /api/v1/agentic/conversations/{conversationId}
 authMethod: bearer
@@ -78,38 +78,35 @@ print(response.text)
 
 ```json JSON
 {
-  "conversationId": "example_conversation_id",
-  "name": "example_name",
-  "status": "example_status",
-  "startTime": "example_start_time",
-  "endTime": "example_end_time",
-  "conversationOwnerId": "example_conversation_owner_id",
+  "conversationId": "employee-case-conversation-001",
+  "name": "Case CS-1042 follow-up",
+  "startTime": "2026-10-08T16:00:00.000Z",
+  "conversationOwnerId": "005000000000001AAA",
   "sessions": [
     {
-      "sessionId": "example_session_id",
-      "status": "example_status",
-      "startTime": "example_start_time",
-      "endTime": "example_end_time",
+      "sessionId": "employee-case-session-001",
+      "startTime": "2026-10-08T16:00:00.000Z",
       "entries": [
         {
-          "id": "example_id",
-          "interactionId": "example_interaction_id",
-          "participantId": "example_participant_id",
-          "content": "example_content",
-          "type": "example_type",
-          "timestamp": "example_timestamp",
-          "category": "example_category",
-          "variable": {
-            "key": "value"
-          }
+          "interactionId": "turn-001",
+          "participantId": "005000000000001AAA",
+          "type": "user_message",
+          "category": "Message",
+          "content": "Can you check the status of case CS-1042?",
+          "timestamp": "2026-10-08T16:00:05.000Z"
+        },
+        {
+          "interactionId": "turn-001",
+          "participantId": "Employee_Case_Assistant",
+          "type": "agent_response",
+          "category": "Message",
+          "content": "Case CS-1042 is open at normal priority.",
+          "timestamp": "2026-10-08T16:00:09.000Z"
         }
       ]
     }
   ],
-  "metadata": {
-    "key": "value"
-  },
-  "nextPageToken": "example_next_page_token"
+  "nextPageToken": null
 }
 ```
 
@@ -118,36 +115,46 @@ print(response.text)
 </aside>
 <div className="ace-reference-fields">
 
+<div className="ace-operation-note">
+
+Returns one conversation with its sessions and their entries, messages and traces, one page at a time. Filter by session, participant, entry type or scope. Sessions here carry `sessionId`; the session list calls the same value `id`.
+
+</div>
+
 ## Path parameters
 
 <ParamField path="conversationId" type="string" required>
+Conversation ID.
 </ParamField>
 
 ## Query parameters
 
 <ParamField query="owner_id" type="string" required>
+Owner of the conversation: the end user's Individual ID, or the User ID of an employee owner. Send `owner_type` with it.
 </ParamField>
 
 <ParamField query="owner_type" type="string" values="individual, employee" default="individual">
+`individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.
 </ParamField>
 
 <ParamField query="scope" type="string" values="all, messages, traces, TRACES" default="all">
-Docs list messages | traces | all; the Python SDK sends TRACES.
+What to return: `messages`, `traces` or `all`. Defaults to `all`.
 </ParamField>
 
 <ParamField query="session_id" type="string">
-Restrict to one session.
+Return only this session.
 </ParamField>
 
 <ParamField query="participant_id" type="string">
+Return only items that include this participant.
 </ParamField>
 
 <ParamField query="page_token" type="string">
-The previous page's nextPageToken; keep the other filters unchanged.
+`nextPageToken` from the previous page. Keep every other parameter unchanged.
 </ParamField>
 
 <ParamField query="type" type="string">
-Entry type filter, such as user_message.
+Return only entries of this type, such as `user_message`.
 </ParamField>
 
 <ParamField query="page_size" type="integer">
@@ -163,10 +170,13 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="x-sfdc-dataspace" type="string" default="default">
+Data space of the agent. Defaults to `default`.
+
 SDK extension: The memory overview lists it for calls without agent_id; the SDKs always send it on reads.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
+API name of the registered agent the call acts for.
 </ParamField>
 
 </Expandable>
@@ -176,66 +186,86 @@ SDK extension: The memory overview lists it for calls without agent_id; the SDKs
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-Full message + trace history for one conversation.
+The conversation's messages and traces, grouped by session.
 
 <ResponseField name="conversationId" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="name" type="string">
+Display name, or null.
 </ResponseField>
 
 <ResponseField name="status" type="string">
+Conversation status.
 </ResponseField>
 
 <ResponseField name="startTime" type="string">
+When the conversation started.
 </ResponseField>
 
 <ResponseField name="endTime" type="string">
+When the conversation ended, or null if it hasn't.
 </ResponseField>
 
 <ResponseField name="conversationOwnerId" type="string">
+Owner of the conversation.
 </ResponseField>
 
 <ResponseField name="sessions" type="array">
+Sessions of the conversation.
 
 <Expandable title="sessions item fields">
 <ResponseField name="sessions[].sessionId" type="string">
+Session ID. The session list returns the same value as `id`.
 </ResponseField>
 
 <ResponseField name="sessions[].status" type="string">
+Session status.
 </ResponseField>
 
 <ResponseField name="sessions[].startTime" type="string">
+When the session started.
 </ResponseField>
 
 <ResponseField name="sessions[].endTime" type="string">
+When the session ended, or null if it hasn't.
 </ResponseField>
 
 <ResponseField name="sessions[].entries" type="array">
+Entries recorded in the session.
 
 <Expandable title="entries item fields">
 <ResponseField name="sessions[].entries[].id" type="string">
+Entry ID.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].interactionId" type="string">
+Groups related entries, such as the entries of one turn.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].participantId" type="string">
+Participant who wrote the entry.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].content" type="string">
+Message or event text, or null.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].type" type="string">
+Entry type, such as `user_message`, or null.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].timestamp" type="string">
+When the entry was recorded.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].category" type="string">
+`Message`, `Trace` or `Entry`.
 </ResponseField>
 
 <ResponseField name="sessions[].entries[].variable" type="map">
+Free-form variables recorded with the entry.
 </ResponseField>
 </Expandable>
 </ResponseField>
@@ -243,14 +273,24 @@ Full message + trace history for one conversation.
 </ResponseField>
 
 <ResponseField name="metadata" type="map">
+Additional information about the conversation, or null.
 </ResponseField>
 
 <ResponseField name="nextPageToken" type="string">
+Token for the next page, or null on the last page.
 </ResponseField>
+
+## Result
+
+Session objects use `sessionId`; List Sessions summaries use `id`. Nullable response fields can contain `null`.
+
+## Pagination
+
+Pass the returned `nextPageToken` as `page_token` and keep the same filters.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-conversation-data-graph.html">Salesforce documentation</a>.</div>
 

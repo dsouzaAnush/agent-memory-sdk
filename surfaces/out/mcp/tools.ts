@@ -9,8 +9,8 @@ import { OPERATION, type Tool, encodePath } from "./_/tool.js";
 export const tools: readonly Tool[] = [
   {
     name: "getSystemPrompt",
-    title: "Get a server-published system prompt",
-    description: "The plain-text system prompt the server publishes for `promptType`\n(e.g. `context_pack_instruction`). Tenant-neutral: the call carries\nonly `Authorization`. 404 (not published) and 410 (endpoint gone) are\ndefinitive misses; clients fall back to their bundled copy.\n\nGET /api/v1/agentic/prompts/system/{promptType}",
+    title: "Get a published system prompt",
+    description: "Returns the plain-text system prompt the service publishes for a prompt type, such as `context_pack_instruction`. The prompt is the same for every tenant, so the request carries only the bearer token. A 404 means no prompt is published for that type and a 410 means the endpoint is gone; use your own copy of the prompt in either case.\n\nGET /api/v1/agentic/prompts/system/{promptType}",
     inputSchema: {
       type: "object",
       properties: {
@@ -18,6 +18,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "promptType": {
+              "description": "Prompt type, such as `context_pack_instruction`.",
               "type": "string"
             }
           },
@@ -37,7 +38,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Get a server-published system prompt"
+      "title": "Get a published system prompt"
     },
     [OPERATION]: {
       method: "GET",
@@ -45,7 +46,10 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/api/v1/agentic/prompts/system/${"promptType"}`,
       extensions: {
         "x-ace-extension": "Used by get_system_prompt; not in the published runtime reference. Hand-written in the TypeScript client (Forge skips text/plain responses).",
-        "x-agent-memory-auth": "beacon"
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when an agent framework needs the service's current system prompt for a prompt type, such as context_pack_instruction. Returns plain text; on 404 or 410 keep using the bundled prompt. Does not read tenant data."
+        }
       },
       responses: {
         schemas: {

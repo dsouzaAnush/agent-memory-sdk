@@ -1,6 +1,6 @@
 ---
-title: "Change, associate or activate a memory category prompt"
-description: "Change, associate or activate a memory category prompt. Send only the fields to change."
+title: "Update memory category prompt"
+description: "Change, associate or activate a memory category prompt. Changes a curation prompt's content, its category or whether it is active."
 mode: wide
 api: PATCH /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}
 authMethod: bearer
@@ -26,9 +26,8 @@ curl --fail-with-body -X PATCH \
 
 ```json request.json
 {
-  "promptContent": "example_prompt_content",
   "memoryCategory": {
-    "name": "example_name"
+    "name": "ServiceCommitments"
   },
   "isActive": true
 }
@@ -49,9 +48,8 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "promptContent": "example_prompt_content",
     "memoryCategory": {
-      "name": "example_name"
+      "name": "ServiceCommitments"
     },
     "isActive": true
   })
@@ -77,9 +75,8 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "promptContent": "example_prompt_content",
         "memoryCategory": {
-            "name": "example_name"
+            "name": "ServiceCommitments"
         },
         "isActive": True
     },
@@ -113,18 +110,18 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-Send only the fields to change. To start curation, set memoryCategory and isActive true.
+Changes a curation prompt's content, its category or whether it is active. Send only the fields to change, at least one. To start extraction into a category, set `memoryCategory` and set `isActive` to true; to pause it, set `isActive` to false.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="promptId" type="string" required>
-Memory category prompt record ID.
+Record ID of the prompt.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -145,18 +142,21 @@ application/json.
 ## Body parameters
 
 <ParamField body="promptContent" type="string">
+New instructions for extraction.
 </ParamField>
 
 <ParamField body="memoryCategory" type="object">
+Category the prompt extracts into.
 
 <Expandable title="memoryCategory fields">
 <ParamField body="memoryCategory.name" type="string" required>
-Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.
+API name of the custom category.
 </ParamField>
 </Expandable>
 </ParamField>
 
 <ParamField body="isActive" type="boolean">
+Whether the prompt runs. True starts extraction; false pauses it.
 </ParamField>
 
 ## Response fields
@@ -167,9 +167,13 @@ The updated prompt.
 
 A JSON object whose keys the spec leaves open.
 
+## Result
+
+To pause extraction for a category, set `isActive` to `false` on its prompt.
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

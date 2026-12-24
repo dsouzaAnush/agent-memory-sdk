@@ -217,7 +217,8 @@ public final class ContextClient {
             request.agentId(),
             request.contextPack(),
             params,
-            request.contextPackVersion());
+            request.contextPackVersion(),
+            request.latencyBudget());
     Map<String, Object> data =
         read(
             () ->

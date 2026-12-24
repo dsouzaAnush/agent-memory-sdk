@@ -1,0 +1,55 @@
+# A one-operation spec for test/examples.test.ts: OpenAPI `example`/`examples`
+# in every place generate.ts stamps them, and the hints the plugins read.
+openapi: 3.1.0
+info:
+  title: Examples fixture
+  version: 1.0.0
+  x-agent-memory-cli:
+    package: '@example/plugin'
+    topic: ace
+    bases: { runtime: /api/v1/agentic, configuration: '/services/data/v{version}/ssot/agentic' }
+servers:
+  - url: https://beacon.example.com
+paths:
+  /api/v1/agentic/things:
+    post:
+      operationId: createThing
+      summary: Create a thing.
+      x-agent-memory-auth: beacon
+      parameters:
+        - name: page_size
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+          examples:
+            typical: { value: 25 }
+        - name: label
+          in: query
+          required: true
+          schema: { type: string, example: first-label }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, example]
+              properties:
+                name: { type: string, example: Order 2041 follow-up }
+                # A property named `example` is a schema, not the keyword.
+                example: { type: string, examples: [from-examples-array] }
+                kind: { type: string, enum: [alpha, beta] }
+      responses:
+        '200':
+          description: The thing.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Thing' }
+components:
+  schemas:
+    Thing:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+      example: { id: thing-1, name: Order 2041 follow-up }

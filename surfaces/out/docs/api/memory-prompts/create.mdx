@@ -1,6 +1,6 @@
 ---
-title: "Create a memory category prompt"
-description: "Create a memory category prompt. New prompts start inactive and unassociated."
+title: "Create memory category prompt"
+description: "Create a memory category prompt. Creates a curation prompt that tells extraction what to store in a custom category."
 mode: wide
 api: POST /services/data/v{version}/ssot/agentic/memory-category/prompts
 authMethod: bearer
@@ -26,9 +26,9 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "label": "example_label",
-  "dataspaceName": "example_dataspace_name",
-  "promptContent": "example_prompt_content"
+  "label": "ServiceCommitmentsPrompt",
+  "dataspaceName": "default",
+  "promptContent": "Extract commitments the agent made to the employee, such as promised follow-up dates."
 }
 ```
 
@@ -47,9 +47,9 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "label": "example_label",
-    "dataspaceName": "example_dataspace_name",
-    "promptContent": "example_prompt_content"
+    "label": "ServiceCommitmentsPrompt",
+    "dataspaceName": "default",
+    "promptContent": "Extract commitments the agent made to the employee, such as promised follow-up dates."
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -73,9 +73,9 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "label": "example_label",
-        "dataspaceName": "example_dataspace_name",
-        "promptContent": "example_prompt_content"
+        "label": "ServiceCommitmentsPrompt",
+        "dataspaceName": "default",
+        "promptContent": "Extract commitments the agent made to the employee, such as promised follow-up dates."
     },
     timeout=30, allow_redirects=False,
 )
@@ -107,14 +107,14 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-New prompts start inactive and unassociated. The reference documents 200; CP returned 201.
+Creates a curation prompt that tells extraction what to store in a custom category. New prompts start inactive and not associated with a category; associate and activate one with the prompt update operation.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -135,28 +135,28 @@ application/json.
 ## Body parameters
 
 <ParamField body="label" type="string" required>
-Prompt labels cannot contain spaces.
+Label of the prompt, without spaces.
 </ParamField>
 
 <ParamField body="dataspaceName" type="string" required>
+Data space of the prompt.
 </ParamField>
 
 <ParamField body="promptContent" type="string" required>
+Instructions for extraction: what to store in the category.
 </ParamField>
 
 ## Response fields
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge> <Badge variant="success">201 Created</Badge></div>
 
-The new prompt (documented status).
-
-The new prompt (observed status).
+The new prompt.
 
 A JSON object whose keys the spec leaves open.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

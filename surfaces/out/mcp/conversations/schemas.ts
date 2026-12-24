@@ -9,15 +9,18 @@ import type { JSONObject } from "@modelcontextprotocol/server";
 export const AddEntriesRequest: JSONObject = {
   "properties": {
     "conversationOwnerId": {
+      "description": "Owner of the conversation.",
       "type": "string"
     },
     "entries": {
+      "description": "Entries to add, in order. At least one.",
       "items": {
         "$ref": "#/$defs/Entry"
       },
       "type": "array"
     },
     "sessionId": {
+      "description": "Session the entries belong to.",
       "type": "string"
     }
   },
@@ -34,9 +37,11 @@ export const AddEntriesRequest: JSONObject = {
 export const Channel: JSONObject = {
   "properties": {
     "id": {
+      "description": "Your identifier for the channel.",
       "type": "string"
     },
     "type": {
+      "description": "Channel type: `web`, `chat`, `voice`, `sms`, `email` or `other`.",
       "type": "string"
     }
   },
@@ -51,10 +56,10 @@ export const Channel: JSONObject = {
  * The schema of `ConversationUpdateRequest`.
  */
 export const ConversationUpdateRequest: JSONObject = {
-  "description": "The Update Conversation reference leaves the body unspecified; {\"name\": ...}\nrenamed a conversation live on CP (2026-12-16, 202 `renamed`).",
+  "description": "New name for the conversation.",
   "properties": {
     "name": {
-      "description": "New conversation name.",
+      "description": "New display name.",
       "type": "string"
     }
   },
@@ -70,19 +75,24 @@ export const ConversationUpdateRequest: JSONObject = {
 export const CreateConversationRequest: JSONObject = {
   "properties": {
     "channel": {
-      "$ref": "#/$defs/Channel"
+      "$ref": "#/$defs/Channel",
+      "description": "Channel the conversation happens in."
     },
     "conversationId": {
+      "description": "ID for the new conversation, chosen by the caller.",
       "type": "string"
     },
     "conversationOwnerId": {
+      "description": "Individual or User ID of the authorized owner.",
       "type": "string"
     },
     "name": {
+      "description": "Display name of the conversation.",
       "type": "string"
     },
     "ownerType": {
       "default": "individual",
+      "description": "`individual` when the owner is an Individual ID, `employee` when it is a User ID.",
       "enum": [
         "individual",
         "employee"
@@ -93,6 +103,7 @@ export const CreateConversationRequest: JSONObject = {
       "additionalProperties": {
         "type": "string"
       },
+      "description": "Extra metadata for the conversation, as string keys and values.",
       "type": "object"
     }
   },
@@ -108,15 +119,18 @@ export const CreateConversationRequest: JSONObject = {
  * The schema of `Entry`.
  */
 export const Entry: JSONObject = {
-  "description": "`content` is required for Message entries. The SDKs send `type`,\n`role`, `timestamp` and `category`, and no `id`: Beacon assigns it, so\na re-sent entry is stored again.",
+  "description": "One message or trace. `content` is required for `Message` entries.",
   "properties": {
     "attachments": {
+      "description": "Files attached to the entry.",
       "items": {
         "properties": {
           "contentType": {
+            "description": "Media type of the attachment.",
             "type": "string"
           },
           "contentUrl": {
+            "description": "URL of the attachment.",
             "type": "string"
           }
         },
@@ -130,6 +144,7 @@ export const Entry: JSONObject = {
     },
     "category": {
       "default": "Message",
+      "description": "`Message` (the default), `Trace` or `Entry`.",
       "enum": [
         "Message",
         "Trace",
@@ -138,26 +153,31 @@ export const Entry: JSONObject = {
       "type": "string"
     },
     "content": {
+      "description": "Message text. Required for `Message` entries; not used for `Trace`.",
       "type": "string"
     },
     "id": {
-      "description": "Entry id. Beacon dedupes on a client-sent id; the SDKs omit it.",
+      "description": "Your ID for the entry. When omitted the service assigns one, and sending the same entry again stores it twice; entries sent again with the same ID are not duplicated.",
       "type": "string"
     },
     "interactionId": {
+      "description": "Groups related entries, such as the entries of one turn.",
       "type": "string"
     },
     "participantId": {
+      "description": "Participant who wrote the entry.",
       "type": "string"
     },
     "role": {
+      "description": "Role of the author.",
       "type": "string"
     },
     "timestamp": {
-      "description": "UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other ISO forms are dropped by the Data Cloud transform.",
+      "description": "When the entry happened; set by the service when omitted. UTC timestamp with millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.",
       "type": "string"
     },
     "type": {
+      "description": "Entry type: `user_message`, `agent_response`, `agent_reasoning`, `tool_call`, `tool_result` or `context_lineage`.",
       "enum": [
         "user_message",
         "agent_response",
@@ -169,7 +189,8 @@ export const Entry: JSONObject = {
       "type": "string"
     },
     "variable": {
-      "$ref": "#/$defs/TraceVariable"
+      "$ref": "#/$defs/TraceVariable",
+      "description": "Metadata for the entry. For a `Trace`, it carries the activity."
     }
   },
   "required": [
@@ -184,12 +205,15 @@ export const Entry: JSONObject = {
 export const TraceVariable: JSONObject = {
   "properties": {
     "InputValueText": {
+      "description": "Input of the traced activity, as text.",
       "type": "string"
     },
     "Name": {
+      "description": "Name of the traced activity, such as the tool called.",
       "type": "string"
     },
     "OutputValueText": {
+      "description": "Output of the traced activity, as text.",
       "type": "string"
     }
   },

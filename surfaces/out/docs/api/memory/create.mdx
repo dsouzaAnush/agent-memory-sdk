@@ -1,6 +1,6 @@
 ---
 title: "Create or update memories"
-description: "Create or update memories. One operation, two shapes."
+description: "Create or update memories. Adds memories to a profile in one category, or replaces existing ones."
 mode: wide
 api: POST /api/v1/agentic/memory
 authMethod: bearer
@@ -21,7 +21,7 @@ curl --fail-with-body -X POST \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/memory" \
   --url-query "profile_id=$PROFILE_ID" \
   --url-query "profile_type=$PROFILE_TYPE" \
-  --url-query "category=$CATEGORY" \
+  --url-query "category=sys_PROFILE_FACT" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN" \
   -H "Content-Type: application/json" \
   --data @request.json
@@ -31,7 +31,7 @@ curl --fail-with-body -X POST \
 {
   "memories": [
     {
-      "content": "example_content"
+      "content": "Prefers email for support updates."
     }
   ]
 }
@@ -45,7 +45,7 @@ const url = new URL(
 );
 url.searchParams.append("profile_id", process.env.PROFILE_ID);
 url.searchParams.append("profile_type", process.env.PROFILE_TYPE);
-url.searchParams.append("category", process.env.CATEGORY);
+url.searchParams.append("category", "sys_PROFILE_FACT");
 
 const response = await fetch(url, {
   method: "POST",
@@ -57,7 +57,7 @@ const response = await fetch(url, {
   body: JSON.stringify({
     "memories": [
       {
-        "content": "example_content"
+        "content": "Prefers email for support updates."
       }
     ]
   })
@@ -85,12 +85,12 @@ response = requests.request(
     params=[
         ("profile_id", os.environ["PROFILE_ID"]),
         ("profile_type", os.environ["PROFILE_TYPE"]),
-        ("category", os.environ["CATEGORY"])
+        ("category", "sys_PROFILE_FACT")
     ],
     json={
         "memories": [
             {
-                "content": "example_content"
+                "content": "Prefers email for support updates."
             }
         ]
     },
@@ -109,14 +109,11 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example_status_code",
+  "statusCode": "created",
   "memories": [
     {
-      "memoryId": "example_memory_id",
-      "content": "example_content",
-      "metadata": {
-        "key": "value"
-      }
+      "memoryId": "example-memory-001",
+      "content": "Prefers email for support updates."
     }
   ]
 }
@@ -129,23 +126,22 @@ print(response.text)
 
 <div className="ace-operation-note">
 
-One operation, two shapes. Entries without `memoryId` are created;
-entries with one replace that memory, and the response carries a NEW
-memoryId that supersedes the old one. Not idempotent: a replayed create
-adds a duplicate, a replayed update targets an id that no longer exists.
+Adds memories to a profile in one category, or replaces existing ones. An entry without `memoryId` creates a memory. An entry with a `memoryId` replaces that memory, and the response gives it a new ID that supersedes the old one: keep the returned IDs. The request is not idempotent: sending a create again adds a duplicate, and sending an update again targets an ID that no longer exists.
 
 </div>
 
 ## Query parameters
 
 <ParamField query="profile_id" type="string" required>
+<Badge variant="warning">Required for profile-scoped categories</Badge> Individual or User ID whose memory to use. Send `profile_type` with it.
 </ParamField>
 
 <ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
+<Badge variant="warning">Required for profile-scoped categories</Badge> `individual` for an Individual ID, `employee` for a User ID.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>
-Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -157,7 +153,7 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="agent_id" type="string">
-Optional on the memory APIs; the SDKs always send it.
+API name of the registered agent; selects the agent's data space. Optional.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>
@@ -170,17 +166,19 @@ application/json.
 ## Body parameters
 
 <ParamField body="memories" type="array" required>
+Memories to write. At least one.
 
 <Expandable title="memories item fields">
 <ParamField body="memories[].memoryId" type="string">
-Present to update (replace) that memory; absent to create.
+ID of the memory to replace. Omit it to create a memory.
 </ParamField>
 
 <ParamField body="memories[].content" type="string" required>
+Memory text.
 </ParamField>
 
 <ParamField body="memories[].metadata" type="map">
-Free-form metadata stored with the memory.
+Metadata to store with the memory, as string keys and values. Reserved keys include `confidence_score` and `valid_to_timestamp`.
 </ParamField>
 </Expandable>
 </ParamField>
@@ -189,28 +187,37 @@ Free-form metadata stored with the memory.
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-Written memories with their (new) ids.
+The written memories with their new IDs.
 
 <ResponseField name="statusCode" type="string">
+Result of the request: `created`, `updated` or `deleted`.
 </ResponseField>
 
 <ResponseField name="memories" type="array">
+The memories written or deleted.
 
 <Expandable title="memories item fields">
 <ResponseField name="memories[].memoryId" type="string">
+Memory ID. After an update, a new ID that supersedes the replaced memory.
 </ResponseField>
 
 <ResponseField name="memories[].content" type="string">
+Memory text. Empty for a deleted memory.
 </ResponseField>
 
 <ResponseField name="memories[].metadata" type="map">
+Metadata stored with the memory. Empty for a deleted memory.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
+## Result
+
+Send content without a memory ID. To update an existing entry, use the update body shape.
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-create-memories.html">Salesforce documentation</a>.</div>
 

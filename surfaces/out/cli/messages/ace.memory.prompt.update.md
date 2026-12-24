@@ -7,7 +7,13 @@ Change, associate or activate a memory category prompt.
 # description
 PATCH /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}
 
+Writes default to disabled. Review --dry-run before enabling --allow-write. Interactive execution asks for confirmation; automation requires --no-prompt --confirm FINGERPRINT. Read affected state before retrying an uncertain outcome.
+
+Supply the published JSON body using --body-file. Identifiers in flags are placed in their published header, query, or path locations.
+
+Changes a curation prompt's content, its category or whether it is active. Send only the fields to change, at least one. To start extraction into a category, set `memoryCategory` and set `isActive` to true; to pause it, set `isActive` to false.
+
 Send only the fields to change. To start curation, set memoryCategory and isActive true.
 
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --prompt-id EXAMPLE_ID --body-file request.json --dry-run --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --prompt-id EXAMPLE_ID --body-file prompt.json --dry-run --json

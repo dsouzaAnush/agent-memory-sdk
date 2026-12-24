@@ -1,6 +1,6 @@
 ---
 title: "Get system prompt"
-description: "Get a server-published system prompt. The plain-text system prompt the server publishes for `promptType` (e.g."
+description: "Get a published system prompt. Returns the plain-text system prompt the service publishes for a prompt type, such as `context_pack_instruction`."
 mode: wide
 api: GET /api/v1/agentic/prompts/system/{promptType}
 authMethod: bearer
@@ -79,10 +79,7 @@ example text
 
 <div className="ace-operation-note">
 
-The plain-text system prompt the server publishes for `promptType`
-(e.g. `context_pack_instruction`). Tenant-neutral: the call carries
-only `Authorization`. 404 (not published) and 410 (endpoint gone) are
-definitive misses; clients fall back to their bundled copy.
+Returns the plain-text system prompt the service publishes for a prompt type, such as `context_pack_instruction`. The prompt is the same for every tenant, so the request carries only the bearer token. A 404 means no prompt is published for that type and a 410 means the endpoint is gone; use your own copy of the prompt in either case.
 
 </div>
 
@@ -91,6 +88,7 @@ SDK extension: Used by get_system_prompt; not in the published runtime reference
 ## Path parameters
 
 <ParamField path="promptType" type="string" required>
+Prompt type, such as `context_pack_instruction`.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -114,7 +112,7 @@ The body is `text/plain`.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

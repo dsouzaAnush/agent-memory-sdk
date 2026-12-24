@@ -2,10 +2,13 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
-// Example requests and responses. Forge ignores OpenAPI `example`/`examples`,
-// so values are synthesized from the type: defaults and enum values first,
-// then a fixed placeholder per scalar kind. Output is deterministic.
+// Example requests and responses. Forge drops OpenAPI `example`/`examples`;
+// generate.ts copies them to x-agent-memory-example, which wins here: a
+// field's, then a model's. Otherwise values are synthesized from the type:
+// defaults and enum values first, then a fixed placeholder per scalar kind.
+// Output is deterministic.
 import type { Field, Model, Type } from '@cloudflare/forge/plugin';
+import { EXAMPLE } from '../shared/facts.js';
 import { objectsOf, resolve, unwrap } from '../shared/types.js';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -13,6 +16,7 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 /** An example value of `type`; `request` keeps only required fields when any are required. `hint` names string placeholders. */
 export function example(type: Type, request: boolean, hint = 'value', seen: ReadonlySet<Model> = new Set(), depth = 0): Json {
   const raw = unwrap(type);
+  if (raw.kind === 'model' && raw.model.extension(EXAMPLE) !== undefined) return raw.model.extension(EXAMPLE) as Json;
   const nextSeen = raw.kind === 'model' ? new Set([...seen, raw.model]) : seen;
   if (raw.kind === 'model' && seen.has(raw.model)) return {};
   const t = resolve(type, seen);
@@ -53,6 +57,8 @@ export function example(type: Type, request: boolean, hint = 'value', seen: Read
 }
 
 function fieldValue(f: Field, request: boolean, seen: ReadonlySet<Model>, depth: number): Json {
+  const given = f.extension(EXAMPLE);
+  if (given !== undefined) return given as Json;
   if (f.default !== undefined) return f.default as Json;
   return example(f.type, request, f.name.kebab(), seen, depth + 1);
 }
@@ -73,7 +79,8 @@ export interface Wire {
   origin: string;
   /** Path template segments: literal text or an environment variable. */
   path: ({ text: string } | { env: string })[];
-  query: { name: string; env: string }[];
+  /** A query value: an environment variable, or the spec's example as a literal. */
+  query: ({ name: string; env: string } | { name: string; value: string })[];
   headers: { name: string; value: string; env?: string; prefix?: string }[];
   body: Json | undefined;
 }
@@ -90,6 +97,8 @@ export function parsePath(template: string, env: (placeholder: string) => string
 }
 
 const q = JSON.stringify;
+/** Text inside a double-quoted shell word. */
+const shell = (text: string) => text.replace(/["\\$`]/g, '\\$&');
 
 /**
  * The URL path as one expression: `encode` reads a variable that fills a whole
@@ -109,7 +118,7 @@ export function curl(w: Wire): string {
   const get = w.method === 'GET';
   const url = `$${w.origin}` + w.path.map((p) => ('text' in p ? p.text : `$${p.env}`)).join('');
   const lines = [get ? (w.query.length ? 'curl --fail-with-body --get' : 'curl --fail-with-body') : `curl --fail-with-body -X ${w.method}`, `  "${url}"`];
-  for (const p of w.query) lines.push(`  ${get ? '--data-urlencode' : '--url-query'} "${p.name}=$${p.env}"`);
+  for (const p of w.query) lines.push(`  ${get ? '--data-urlencode' : '--url-query'} "${p.name}=${'env' in p ? `$${p.env}` : shell(p.value)}"`);
   for (const h of w.headers) lines.push(`  -H "${h.name}: ${h.env ? `${h.prefix ?? ''}$${h.env}` : h.value}"`);
   if (w.body !== undefined) lines.push('  --data @request.json');
   return lines.join(' \\\n');
@@ -132,7 +141,7 @@ export function javascript(w: Wire, write: boolean): string {
       ),
     ');',
   ];
-  for (const p of w.query) out.push(`url.searchParams.append(${q(p.name)}, process.env.${p.env});`);
+  for (const p of w.query) out.push(`url.searchParams.append(${q(p.name)}, ${'env' in p ? `process.env.${p.env}` : q(p.value)});`);
   out.push('', 'const response = await fetch(url, {', `  method: ${q(w.method)},`, '  redirect: "error",', '  headers: {');
   out.push(w.headers.map((h) => `    ${q(h.name)}: ${h.env ? (h.prefix ? `${q(h.prefix)} + ` : '') + `process.env.${h.env}` : q(h.value)}`).join(',\n'));
   out.push(w.body === undefined ? '  }' : '  },');
@@ -176,7 +185,7 @@ export function python(w: Wire, write: boolean): string {
     '    },',
   ];
   if (w.query.length) {
-    out.push('    params=[', w.query.map((p) => `        (${q(p.name)}, os.environ[${q(p.env)}])`).join(',\n'), '    ],');
+    out.push('    params=[', w.query.map((p) => `        (${q(p.name)}, ${'env' in p ? `os.environ[${q(p.env)}]` : q(p.value)})`).join(',\n'), '    ],');
   }
   if (w.body !== undefined) out.push(`    json=${indent(py(w.body), '    ')},`);
   out.push(

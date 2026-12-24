@@ -1,6 +1,6 @@
 ---
 title: "List conversations"
-description: "List conversations for an owner."
+description: "List conversations for an authorized owner. Returns one page of the owner's conversations that the caller can access, with a token for the next page."
 mode: wide
 api: GET /api/v1/agentic/conversations
 authMethod: bearer
@@ -83,23 +83,13 @@ print(response.text)
 {
   "conversations": [
     {
-      "id": "example_id",
-      "name": "example_name",
-      "status": "example_status",
-      "startTime": "example_start_time",
-      "modifiedDate": "example_modified_date"
+      "id": "employee-case-conversation-001",
+      "name": "Case CS-1042 follow-up",
+      "startTime": "2026-10-08T16:00:00.000Z",
+      "modifiedDate": "2026-10-08T16:00:09.000Z"
     }
   ],
-  "data": [
-    {
-      "id": "example_id",
-      "name": "example_name",
-      "status": "example_status",
-      "startTime": "example_start_time",
-      "modifiedDate": "example_modified_date"
-    }
-  ],
-  "nextPageToken": "example_next_page_token"
+  "nextPageToken": "example-page-token"
 }
 ```
 
@@ -108,34 +98,44 @@ print(response.text)
 </aside>
 <div className="ace-reference-fields">
 
+<div className="ace-operation-note">
+
+Returns one page of the owner's conversations that the caller can access, with a token for the next page. Filter by status, time range or participant, and choose the fields to return.
+
+</div>
+
 ## Query parameters
 
 <ParamField query="owner_id" type="string" required>
+Owner of the conversation: the end user's Individual ID, or the User ID of an employee owner. Send `owner_type` with it.
 </ParamField>
 
 <ParamField query="owner_type" type="string" values="individual, employee" default="individual" required>
+`individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.
 </ParamField>
 
 <ParamField query="status" type="string">
+Return only conversations or sessions in this status.
 </ParamField>
 
 <ParamField query="time_range" type="string">
-Time filter; the grammar is not published.
+Time filter. Its grammar is not published; use an expression your org supports.
 </ParamField>
 
 <ParamField query="fields" type="array">
-Projected fields, repeated per field (fields=id&fields=name).
+Fields to return. Repeat the parameter once per field: `fields=id&fields=name`.
 </ParamField>
 
 <ParamField query="participant_id" type="string">
+Return only items that include this participant.
 </ParamField>
 
 <ParamField query="page_token" type="string">
-The previous page's nextPageToken; keep the other filters unchanged.
+`nextPageToken` from the previous page. Keep every other parameter unchanged.
 </ParamField>
 
 <ParamField query="page_size" type="integer">
-Results per page.
+Results per page, 1 to 200. Defaults to 50.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -147,10 +147,13 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="x-sfdc-dataspace" type="string" default="default">
+Data space of the agent. Defaults to `default`.
+
 SDK extension: The memory overview lists it for calls without agent_id; the SDKs always send it on reads.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
+API name of the registered agent the call acts for.
 </ParamField>
 
 </Expandable>
@@ -160,55 +163,73 @@ SDK extension: The memory overview lists it for calls without agent_id; the SDKs
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-Conversations for the owner. The server has been seen to return a bare list, `{conversations}` or `{data}`; clients normalize.
+One page of the owner's conversations. Some orgs return the list without the page wrapper.
 
 <ResponseField name="conversations" type="array">
+Conversation summaries.
 
 <Expandable title="conversations item fields">
 <ResponseField name="conversations[].id" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="conversations[].name" type="string">
+Display name.
 </ResponseField>
 
 <ResponseField name="conversations[].status" type="string">
+Conversation status.
 </ResponseField>
 
 <ResponseField name="conversations[].startTime" type="string">
+When the conversation started.
 </ResponseField>
 
 <ResponseField name="conversations[].modifiedDate" type="string">
+When the conversation last changed.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="data" type="array">
+The same summaries, in orgs that return them under `data`.
+
 SDK extension: Seen instead of `conversations` on some orgs.
 
 <Expandable title="data item fields">
 <ResponseField name="data[].id" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="data[].name" type="string">
+Display name.
 </ResponseField>
 
 <ResponseField name="data[].status" type="string">
+Conversation status.
 </ResponseField>
 
 <ResponseField name="data[].startTime" type="string">
+When the conversation started.
 </ResponseField>
 
 <ResponseField name="data[].modifiedDate" type="string">
+When the conversation last changed.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="nextPageToken" type="string">
+Token for the next page; absent on the last page.
 </ResponseField>
+
+## Pagination
+
+Pass the returned `nextPageToken` as `page_token` and keep the same filters. When selecting fields, repeat the query parameter: `fields=id&fields=name`.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-list-conversations.html">Salesforce documentation</a>.</div>
 

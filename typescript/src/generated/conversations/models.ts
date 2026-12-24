@@ -5,104 +5,257 @@ import { array, object } from "../_/index.js";
 import type { AceTimestamp, OwnerType } from "../models.js";
 
 export interface AddEntriesRequest {
+  /**
+   * Owner of the conversation.
+   */
   conversationOwnerId?: string;
+  /**
+   * Entries to add, in order. At least one.
+   */
   entries: Entry[];
+  /**
+   * Session the entries belong to.
+   */
   sessionId: string;
 }
 
 export interface Channel {
+  /**
+   * Your identifier for the channel.
+   */
   id: string;
+  /**
+   * Channel type: `web`, `chat`, `voice`, `sms`, `email` or `other`.
+   */
   type: string;
 }
 
 export type ConversationArray = ConversationSummary[];
 
 export interface ConversationEntry {
+  /**
+   * `Message`, `Trace` or `Entry`.
+   */
   category?: string;
+  /**
+   * Message or event text, or null.
+   */
   content?: string | null;
+  /**
+   * Entry ID.
+   */
   id?: string;
+  /**
+   * Groups related entries, such as the entries of one turn.
+   */
   interactionId?: string;
+  /**
+   * Participant who wrote the entry.
+   */
   participantId?: string;
+  /**
+   * When the entry was recorded.
+   */
   timestamp?: string;
+  /**
+   * Entry type, such as `user_message`, or null.
+   */
   type?: string | null;
+  /**
+   * Free-form variables recorded with the entry.
+   */
   variable?: { [key: string]: unknown };
   [key: string]: unknown;
 }
 
 export interface ConversationGraph {
+  /**
+   * Conversation ID.
+   */
   conversationId?: string;
+  /**
+   * Owner of the conversation.
+   */
   conversationOwnerId?: string;
+  /**
+   * When the conversation ended, or null if it hasn't.
+   */
   endTime?: string | null;
+  /**
+   * Additional information about the conversation, or null.
+   */
   metadata?: { [key: string]: unknown } | null;
+  /**
+   * Display name, or null.
+   */
   name?: string | null;
+  /**
+   * Token for the next page, or null on the last page.
+   */
   nextPageToken?: string | null;
+  /**
+   * Sessions of the conversation.
+   */
   sessions?: { endTime?: string | null; entries?: ConversationEntry[]; sessionId?: string; startTime?: string; status?: string; [key: string]: unknown }[];
+  /**
+   * When the conversation started.
+   */
   startTime?: string;
+  /**
+   * Conversation status.
+   */
   status?: string;
   [key: string]: unknown;
 }
 
 /**
- * The published shape is a page; some orgs return a bare list. The SDKs
- * normalize both.
+ * One page of conversations. Some orgs return a bare list instead.
  */
 export type ConversationList = ConversationPage | ConversationArray;
 
 export interface ConversationPage {
+  /**
+   * Conversation summaries.
+   */
   conversations?: ConversationSummary[];
+  /**
+   * The same summaries, in orgs that return them under `data`.
+   */
   data?: ConversationSummary[];
+  /**
+   * Token for the next page; absent on the last page.
+   */
   nextPageToken?: string;
   [key: string]: unknown;
 }
 
 export interface ConversationSummary {
+  /**
+   * Conversation ID.
+   */
   id?: string;
+  /**
+   * When the conversation last changed.
+   */
   modifiedDate?: string;
+  /**
+   * Display name.
+   */
   name?: string;
+  /**
+   * When the conversation started.
+   */
   startTime?: string;
+  /**
+   * Conversation status.
+   */
   status?: string;
   [key: string]: unknown;
 }
 
+/**
+ * New name for the conversation.
+ */
+export interface ConversationUpdateRequest {
+  /**
+   * New display name.
+   */
+  name: string;
+}
+
 export interface CreateConversationRequest {
+  /**
+   * Channel the conversation happens in.
+   */
   channel?: Channel;
+  /**
+   * ID for the new conversation, chosen by the caller.
+   */
   conversationId: string;
+  /**
+   * Individual or User ID of the authorized owner.
+   */
   conversationOwnerId: string;
+  /**
+   * Display name of the conversation.
+   */
   name?: string;
+  /**
+   * `individual` when the owner is an Individual ID, `employee` when it is a
+   * User ID.
+   */
   ownerType: OwnerType;
+  /**
+   * Extra metadata for the conversation, as string keys and values.
+   */
   variable?: { [key: string]: string };
 }
 
 /**
- * `content` is required for Message entries. The SDKs send `type`,
- * `role`, `timestamp` and `category`, and no `id`: Beacon assigns it, so
- * a re-sent entry is stored again.
+ * One message or trace. `content` is required for `Message` entries.
  */
 export interface Entry {
+  /**
+   * Files attached to the entry.
+   */
   attachments?: { contentType: string; contentUrl: string }[];
+  /**
+   * `Message` (the default), `Trace` or `Entry`.
+   */
   category?: "Message" | "Trace" | "Entry";
+  /**
+   * Message text. Required for `Message` entries; not used for `Trace`.
+   */
   content?: string;
   /**
-   * Entry id. Beacon dedupes on a client-sent id; the SDKs omit it.
+   * Your ID for the entry. When omitted the service assigns one, and sending
+   * the same entry again stores it twice; entries sent again with the same ID
+   * are not duplicated.
    */
   id?: string;
+  /**
+   * Groups related entries, such as the entries of one turn.
+   */
   interactionId?: string;
+  /**
+   * Participant who wrote the entry.
+   */
   participantId: string;
+  /**
+   * Role of the author.
+   */
   role?: string;
   /**
-   * UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z).
-   * Other ISO forms are dropped by the Data Cloud transform.
+   * When the entry happened; set by the service when omitted. UTC timestamp
+   * with millisecond precision and a `Z` suffix, such as
+   * 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.
    */
   timestamp?: AceTimestamp;
+  /**
+   * Entry type: `user_message`, `agent_response`, `agent_reasoning`,
+   * `tool_call`, `tool_result` or `context_lineage`.
+   */
   type?: EntryType;
+  /**
+   * Metadata for the entry. For a `Trace`, it carries the activity.
+   */
   variable?: TraceVariable;
 }
 
 export type EntryType = "user_message" | "agent_response" | "agent_reasoning" | "tool_call" | "tool_result" | "context_lineage";
 
 export interface TraceVariable {
+  /**
+   * Input of the traced activity, as text.
+   */
   inputValueText?: string;
+  /**
+   * Name of the traced activity, such as the tool called.
+   */
   name?: string;
+  /**
+   * Output of the traced activity, as text.
+   */
   outputValueText?: string;
   [key: string]: unknown;
 }

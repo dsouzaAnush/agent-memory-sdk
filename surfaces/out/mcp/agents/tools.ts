@@ -23,7 +23,7 @@ export const tools: readonly Tool[] = [
   {
     name: "agents_create",
     title: "Register an agent",
-    description: "Not idempotent. Registration is asynchronous; poll getAgent until the\nstatus leaves Processing. 409 = the name already exists.\n\nPOST /services/data/v{version}/ssot/agentic/agent",
+    description: "Registers an agent in a Data 360 data space with its API name, profile objects and context sources. Registration is asynchronous: read the agent until its status leaves Processing. Runtime calls for a new agent can fail with 400 or 404 for several minutes after it reports Active. The request is not idempotent; a 409 means the name already exists, so read state before sending it again.\n\nPOST /services/data/v{version}/ssot/agentic/agent",
     inputSchema: {
       type: "object",
       properties: {
@@ -35,7 +35,7 @@ export const tools: readonly Tool[] = [
           "properties": {
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -86,7 +86,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to register a new Agent Memory agent. Returns the registration, usually still Processing; read the agent until it is Active before runtime calls. Not idempotent: read state after an uncertain response instead of sending it again."
+        }
       },
       responses: {
         schemas: {
@@ -113,7 +116,7 @@ export const tools: readonly Tool[] = [
   {
     name: "agents_delete",
     title: "Delete an agent registration",
-    description: "Permanent. Also removes the agent's conversations, sessions and extracted memory.\n\nDELETE /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
+    description: "Permanently deletes an agent registration, together with the agent's conversations, sessions and extracted memory. It can't be undone. After an uncertain outcome, read the agent before sending the request again.\n\nDELETE /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
     inputSchema: {
       type: "object",
       properties: {
@@ -121,12 +124,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agentIdOrApiName": {
-              "description": "Registration id or API name, encoded as one path segment.",
+              "description": "Registration ID or agent API name, encoded as one path segment.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -161,7 +164,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to delete an agent registration. Permanent: it also removes the agent's conversations, sessions and extracted memory. Never retry automatically."
+        }
       },
       responses: {
         schemas: {
@@ -178,8 +184,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "agents_get",
-    title: "Get one agent registration",
-    description: "Get one agent registration\n\nGET /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
+    title: "Get an agent registration",
+    description: "Returns one agent registration by ID or API name: its data space, profile and context configuration, and status. Use it to follow a new registration until it is Active. An Active status does not prove runtime calls already work; they can lag for several minutes.\n\nGET /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
     inputSchema: {
       type: "object",
       properties: {
@@ -187,12 +193,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agentIdOrApiName": {
-              "description": "Registration id or API name, encoded as one path segment.",
+              "description": "Registration ID or agent API name, encoded as one path segment.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -223,7 +229,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Get one agent registration"
+      "title": "Get an agent registration"
     },
     [OPERATION]: {
       method: "GET",
@@ -237,7 +243,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the configuration or status of one agent, by ID or API name. Returns the registration; an Active status does not prove the runtime is ready."
+        }
       },
       responses: {
         schemas: {
@@ -261,7 +270,7 @@ export const tools: readonly Tool[] = [
   {
     name: "agents_list",
     title: "List agent registrations",
-    description: "List agent registrations\n\nGET /services/data/v{version}/ssot/agentic/agents",
+    description: "Returns one page of the Agent Memory agent registrations the caller can see, with their API names, data spaces and status. Page with `limit` and `offset`.\n\nGET /services/data/v{version}/ssot/agentic/agents",
     inputSchema: {
       type: "object",
       properties: {
@@ -270,7 +279,7 @@ export const tools: readonly Tool[] = [
           "properties": {
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -283,17 +292,19 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "filters": {
+              "description": "Comma-separated `field=value` filters.",
               "type": "string"
             },
             "limit": {
+              "description": "Results per page, 1 to 200.",
               "type": "integer"
             },
             "offset": {
-              "description": "Skip count. Omit on the first page.",
+              "description": "Number of results to skip. Starts at 0; omit it on the first page.",
               "type": "integer"
             },
             "orderBy": {
-              "description": "Published, but observed to 400 (INVALID_BATCH_REQUEST) in at least one org.",
+              "description": "Sort direction, `ASC` or `DESC`. Some orgs reject it with 400 INVALID_BATCH_REQUEST.",
               "enum": [
                 "ASC",
                 "DESC"
@@ -345,7 +356,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the registered Agent Memory agents. Returns one page of registrations; page with limit and offset until a page has fewer than limit items. Does not show runtime readiness."
+        }
       },
       responses: {
         schemas: {

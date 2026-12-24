@@ -7,5 +7,7 @@ List memory category prompts.
 # description
 GET /services/data/v{version}/ssot/agentic/memory-category/prompts
 
+Returns the curation prompts that extract memory into custom categories.
+
 # examples
 - <%= config.bin %> <%= command.id %> --target-org my-org --json

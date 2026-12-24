@@ -1,6 +1,6 @@
 ---
 title: "Read memories"
-description: "List stored memories for a profile."
+description: "Read the memories of a profile. Returns one page of the memories stored for a profile in one category, with their IDs."
 mode: wide
 api: GET /api/v1/agentic/memory
 authMethod: bearer
@@ -21,7 +21,7 @@ curl --fail-with-body --get \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/memory" \
   --data-urlencode "profile_id=$PROFILE_ID" \
   --data-urlencode "profile_type=$PROFILE_TYPE" \
-  --data-urlencode "category=$CATEGORY" \
+  --data-urlencode "category=sys_PROFILE_FACT" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN"
 ```
 
@@ -33,7 +33,7 @@ const url = new URL(
 );
 url.searchParams.append("profile_id", process.env.PROFILE_ID);
 url.searchParams.append("profile_type", process.env.PROFILE_TYPE);
-url.searchParams.append("category", process.env.CATEGORY);
+url.searchParams.append("category", "sys_PROFILE_FACT");
 
 const response = await fetch(url, {
   method: "GET",
@@ -64,7 +64,7 @@ response = requests.request(
     params=[
         ("profile_id", os.environ["PROFILE_ID"]),
         ("profile_type", os.environ["PROFILE_TYPE"]),
-        ("category", os.environ["CATEGORY"])
+        ("category", "sys_PROFILE_FACT")
     ],
     timeout=30, allow_redirects=False,
 )
@@ -83,14 +83,13 @@ print(response.text)
 {
   "memories": [
     {
-      "memoryId": "example_memory_id",
-      "content": "example_content",
+      "memoryId": "example-memory-001",
+      "content": "Prefers email for support updates.",
       "metadata": {
-        "key": "value"
+        "source": "conversation"
       }
     }
-  ],
-  "nextPageToken": "example_next_page_token"
+  ]
 }
 ```
 
@@ -99,31 +98,51 @@ print(response.text)
 </aside>
 <div className="ace-reference-fields">
 
+<div className="ace-operation-note">
+
+Returns one page of the memories stored for a profile in one category, with their IDs. Read each category separately. Pass `nextPageToken` as `page_token` for the next page.
+
+</div>
+
+## Example values
+
+For example, set `PROFILE_ID=005000000000001AAA`, `PROFILE_TYPE=employee`, and `CATEGORY=sys_PROFILE_FACT` to read facts for the authenticated employee. For a customer, use that customer's authorized profile ID and `individual`. Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from the runtime token exchange and keep `ACE_RUNTIME_TOKEN` in your secret store. See [Category names](/api/memory#category-names).
+
 ## Query parameters
 
 <ParamField query="profile_id" type="string" required>
+Individual or User ID whose memory to use. Send `profile_type` with it.
 </ParamField>
 
 <ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
+<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>
-Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.
 </ParamField>
 
 <ParamField query="page_size" type="integer" default="200">
+Memories per page.
+
 SDK extension: Unified-read paging; not in the published CRUD table.
 </ParamField>
 
 <ParamField query="page_token" type="string">
+`nextPageToken` from the previous page.
+
 SDK extension: Unified-read paging; not in the published CRUD table.
 </ParamField>
 
 <ParamField query="is_unified" type="boolean" default="false">
+Not described in the published reference. Defaults to false.
+
 SDK extension: Unified-read flag; not in the published CRUD table.
 </ParamField>
 
 <ParamField query="include_metadata" type="boolean" default="false">
+Return each memory's metadata. Defaults to false.
+
 SDK extension: Unified-read flag; not in the published CRUD table.
 </ParamField>
 
@@ -136,11 +155,13 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="x-sfdc-dataspace" type="string" default="default">
+Data space of the agent. Defaults to `default`.
+
 SDK extension: The memory overview lists it for calls without agent_id; the SDKs always send it on reads.
 </ParamField>
 
 <ParamField header="agent_id" type="string">
-Optional on the memory APIs; the SDKs always send it.
+API name of the registered agent; selects the agent's data space. Optional.
 </ParamField>
 
 </Expandable>
@@ -150,28 +171,37 @@ Optional on the memory APIs; the SDKs always send it.
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-One page of memory entries.
+One page of memories.
 
 <ResponseField name="memories" type="array">
+Memories of this profile and category.
 
 <Expandable title="memories item fields">
 <ResponseField name="memories[].memoryId" type="string">
+Memory ID. After an update, a new ID that supersedes the replaced memory.
 </ResponseField>
 
 <ResponseField name="memories[].content" type="string">
+Memory text. Empty for a deleted memory.
 </ResponseField>
 
 <ResponseField name="memories[].metadata" type="map">
+Metadata stored with the memory. Empty for a deleted memory.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="nextPageToken" type="string">
+Token for the next page; empty or absent on the last page.
 </ResponseField>
+
+## Pagination
+
+Pass the returned `nextPageToken` as `page_token` and keep the same filters.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-read-memories.html">Salesforce documentation</a>.</div>
 
