@@ -3,3 +3,4 @@
 // For full license text, see the LICENSE.txt file
 
 export * from './adapter.ts';
+export * from './instrumentation.ts';
