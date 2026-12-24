@@ -65,13 +65,13 @@ final class TracingTransport implements Transport {
     Span span;
     try {
       plan = plan(request);
-      if (plan == null) return delegate.send(request);
-      span = settings.tracer().spanBuilder(plan.operation()).setSpanKind(plan.kind()).setAllAttributes(attributes(request, plan, settings)).startSpan();
+      span = plan == null ? null : settings.tracer().spanBuilder(plan.operation()).setSpanKind(plan.kind()).setAllAttributes(attributes(request, plan, settings)).startSpan();
     } catch (RuntimeException e) {
-      // An unreadable request or a broken tracer runs the call untraced.
-      return delegate.send(request);
+      span = null; // an unreadable request or a broken tracer runs the call untraced
+      plan = null;
     }
-    return traced(span, plan, settings, request);
+    // Sent once, outside the catch above: a transport failure must not replay a write.
+    return span == null ? delegate.send(request) : traced(span, plan, settings, request);
   }
 
   private HttpResponse<String> traced(Span span, Plan plan, AgentMemoryInstrumentor.Settings settings, HttpRequest request)

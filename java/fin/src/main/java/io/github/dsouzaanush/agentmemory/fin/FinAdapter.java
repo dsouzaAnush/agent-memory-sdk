@@ -182,9 +182,10 @@ public final class FinAdapter extends RuntimeAdapter {
     long last = (earliest != null ? earliest : ChronoUnit.MICROS.between(Instant.EPOCH, Instant.now())) - 1;
     List<Map<String, Object>> items = new ArrayList<>();
     for (Map<String, Object> part : parts) {
-      if (!MESSAGE_PARTS.contains(part.get("part_type"))) continue;
+      // Set.of(...).contains(null) throws; a part without a type or author is skipped, as in Python.
+      if (!(part.get("part_type") instanceof String type) || !MESSAGE_PARTS.contains(type)) continue;
       String text = plainText(part.get("body") instanceof String s ? s : null);
-      Object author = map(part.get("author")).get("type");
+      if (!(map(part.get("author")).get("type") instanceof String author)) continue;
       boolean customer = CUSTOMER_AUTHORS.contains(author);
       boolean agent = FIN_AUTHORS.contains(author) || (includeTeammates && TEAMMATE_AUTHORS.contains(author));
       if (text.isEmpty() || !(customer || agent)) continue;

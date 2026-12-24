@@ -77,6 +77,21 @@ class AgentMemoryInstrumentorTest {
   }
 
   @Test
+  void anUntracedRequestThatFailsIsSentOnce() {
+    instrument(false, false);
+    java.util.concurrent.atomic.AtomicInteger sends = new java.util.concurrent.atomic.AtomicInteger();
+    io.github.dsouzaanush.agentmemory.Transport failing = request -> {
+      sends.incrementAndGet();
+      throw new IllegalStateException("transport down");
+    };
+    java.net.http.HttpRequest write = java.net.http.HttpRequest.newBuilder(java.net.URI.create(FakeContextService.BASE_URL + "/not-traced"))
+        .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build();
+    assertThrows(IllegalStateException.class, () -> AgentMemoryInstrumentor.transport(failing).send(write));
+    assertEquals(1, sends.get(), "a failed write is not replayed");
+    assertEquals(List.of(), exporter.getFinishedSpanItems());
+  }
+
+  @Test
   void parity() {
     assertEquals(List.of(), ParityTest.check("agentic_context_otel"));
   }

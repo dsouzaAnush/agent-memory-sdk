@@ -108,6 +108,18 @@ class FinAdapterTest {
   }
 
   @Test
+  void partsWithoutAnAuthorOrTypeAreSkipped() {
+    Map<String, Object> conversation = Map.of(
+        "source", Map.of("body", "<p>no author</p>"),
+        "conversation_parts", Map.of("conversation_parts", List.of(
+            Map.of("id", "1", "body", "<p>no type</p>", "author", Map.of("type", "user")),
+            Map.of("id", "2", "part_type", "comment", "body", "<p>no author type</p>", "author", Map.of()),
+            Map.of("id", "3", "part_type", "comment", "body", "<p>Hi</p>", "author", Map.of("type", "user"), "created_at", 1700000000))));
+    List<Map<String, Object>> items = FinAdapter.itemsFromConversation(conversation);
+    assertEquals(List.of("3"), items.stream().map(i -> i.get("id")).toList());
+  }
+
+  @Test
   void plainTextMatchesPython() {
     for (Map<String, Object> c : Fixtures.cases(PY, "plain_text")) {
       assertEquals(c.get("text"), FinAdapter.plainText((String) c.get("body")), (String) c.get("body"));
