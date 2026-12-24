@@ -422,7 +422,10 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
         To continue after ``turn.return_control``, pass ``input_text=None``,
         your ``return_control_results`` (``functionResult`` / ``apiResult``
         entries) and ``invocation_id`` (``turn.return_control["invocationId"]``);
-        recall results from the same round are added for you.
+        recall results from the same round are added for you. If
+        ``max_round_trips`` runs out while Bedrock waits on recall or pack
+        answers, ``turn.return_control`` is set too; resume with
+        ``input_text=None`` and that ``invocation_id`` alone.
         ``invoke_kwargs`` pass through (``memoryId=``, ``endSession=``, ...).
         """
         if self.client is None:
@@ -441,7 +444,9 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
 
         results = list(return_control_results or [])
         held = self._held.pop((session_id, id(user)), None)
-        if results and held and (invocation_id is None or invocation_id == held[0]):
+        # Held results go with the caller's own, or alone when the caller
+        # resumes a round that ran out of round trips (its invocation_id).
+        if held and (invocation_id is None or invocation_id == held[0]) and (results or invocation_id):
             invocation_id = held[0]
             results = [*held[1], *results]
 
@@ -486,6 +491,13 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
                     pending = control
                     break
                 results = our_results
+            else:
+                if results:
+                    # Out of round trips with our answers unsent: Bedrock is still
+                    # waiting, so hold them and hand the round back (resume with
+                    # invoke(None, invocation_id=turn.return_control["invocationId"])).
+                    self._held[(session_id, id(user))] = (invocation_id or "", results)
+                    pending = control
         finally:
             if invocations:
                 try:

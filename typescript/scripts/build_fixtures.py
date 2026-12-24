@@ -21,7 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -587,6 +587,58 @@ def fin_adapter() -> dict[str, Any]:
     }
 
 
+BEDROCK_TURNS = FIXTURES / "frameworks" / "bedrock_agents_turns.json"
+
+
+def _bedrock_decode(value: Any) -> Any:
+    """``{"$bytes": text}`` -> UTF-8 bytes, ``{"$datetime": iso}`` -> an aware datetime."""
+    if isinstance(value, dict):
+        if set(value) == {"$bytes"}:
+            return value["$bytes"].encode()
+        if set(value) == {"$datetime"}:
+            return datetime.fromisoformat(value["$datetime"].replace("Z", "+00:00"))
+        return {k: _bedrock_decode(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_bedrock_decode(v) for v in value]
+    return value
+
+
+def bedrock_agents_turns() -> dict[str, Any]:
+    """Expected records for the InvokeAgent calls kept in the fixture itself
+    (its name, session_id, include_collaborator_traces and invocations are
+    the input; turn_key and records are regenerated)."""
+    from agentic_context_bedrock_agents import BedrockAgentsAdapter, turn_key
+
+    current = json.loads(BEDROCK_TURNS.read_text())
+    cases = []
+    for case in current["cases"]:
+        invocations = _bedrock_decode(case["invocations"])
+        adapter = BedrockAgentsAdapter("support-bot", include_collaborator_traces=case["include_collaborator_traces"])
+        records = adapter.snapshot(case["session_id"], invocations, owner_id="alice")
+        cases.append({
+            "name": case["name"],
+            "session_id": case["session_id"],
+            "include_collaborator_traces": case["include_collaborator_traces"],
+            "invocations": case["invocations"],
+            "turn_key": turn_key(case["session_id"], invocations),
+            "records": [
+                r.model_dump(mode="json", exclude={"metadata", "attachments", "content_type", "timestamp"},
+                             exclude_none=True)
+                for r in records
+            ],
+        })
+    return {
+        "description": (
+            "Golden Bedrock Agents InvokeAgent calls -> records, from agentic_context_bedrock_agents "
+            "(agent support-bot, owner alice) by typescript/scripts/build_fixtures.py. Each case's "
+            "invocations are the input, kept here; turn_key and records are generated. "
+            "{\"$bytes\"} is UTF-8 bytes, {\"$datetime\"} a UTC datetime. Timestamps are left out: "
+            "records without an eventTime are stamped now."
+        ),
+        "cases": cases,
+    }
+
+
 BUILDERS = {
     "record_to_entry.json": record_to_entry,
     "retry_policy.json": retry_policy,
@@ -596,6 +648,7 @@ BUILDERS = {
     "openai_transformer.json": openai_transformer,
     "claude_transformer.json": claude_transformer,
     "fin_adapter.json": fin_adapter,
+    "frameworks/bedrock_agents_turns.json": bedrock_agents_turns,
 }
 
 
