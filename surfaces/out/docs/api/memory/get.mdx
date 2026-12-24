@@ -1,6 +1,6 @@
 ---
 title: "Get memory by ID"
-description: "Read one memory by its identifier. The reference defaults `category` to PROFILE_FACT, but on CP omitting it returned 403 and sys_PROFILE_FACT returned 200, so it is required here."
+description: "Read one memory by its ID. Returns one memory by its ID, such as an ID from a memory list."
 mode: wide
 api: GET /api/v1/agentic/memory/{memoryId}
 authMethod: bearer
@@ -21,7 +21,7 @@ curl --fail-with-body --get \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/memory/$MEMORY_ID" \
   --data-urlencode "profile_id=$PROFILE_ID" \
   --data-urlencode "profile_type=$PROFILE_TYPE" \
-  --data-urlencode "category=$CATEGORY" \
+  --data-urlencode "category=sys_PROFILE_FACT" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN"
 ```
 
@@ -33,7 +33,7 @@ const url = new URL(
 );
 url.searchParams.append("profile_id", process.env.PROFILE_ID);
 url.searchParams.append("profile_type", process.env.PROFILE_TYPE);
-url.searchParams.append("category", process.env.CATEGORY);
+url.searchParams.append("category", "sys_PROFILE_FACT");
 
 const response = await fetch(url, {
   method: "GET",
@@ -64,7 +64,7 @@ response = requests.request(
     params=[
         ("profile_id", os.environ["PROFILE_ID"]),
         ("profile_type", os.environ["PROFILE_TYPE"]),
-        ("category", os.environ["CATEGORY"])
+        ("category", "sys_PROFILE_FACT")
     ],
     timeout=30, allow_redirects=False,
 )
@@ -81,7 +81,8 @@ print(response.text)
 
 ```json JSON
 {
-  "key": "value"
+  "memoryId": "example-memory-001",
+  "content": "Prefers email for support updates."
 }
 ```
 
@@ -92,30 +93,36 @@ print(response.text)
 
 <div className="ace-operation-note">
 
-The reference defaults `category` to PROFILE_FACT, but on CP omitting it
-returned 403 and sys_PROFILE_FACT returned 200, so it is required here.
+Returns one memory by its ID, such as an ID from a memory list. Send the same profile and category you used for that read; the category is required here even though the reference lists a default.
 
 </div>
+
+## Example values
+
+Set `MEMORY_ID` to a `memoryId` from [Read memories](/api/memory/read). See [Category names](/api/memory#category-names).
 
 ## Path parameters
 
 <ParamField path="memoryId" type="string" required>
+Memory ID.
 </ParamField>
 
 ## Query parameters
 
 <ParamField query="profile_id" type="string" required>
+Individual or User ID whose memory to use. Send `profile_type` with it.
 </ParamField>
 
 <ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
+<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>
-Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.
 </ParamField>
 
 <ParamField query="include_metadata" type="boolean" default="false">
-Return the memory's metadata.
+Return the memory's metadata. Defaults to false.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -127,7 +134,7 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="agent_id" type="string">
-Optional on the memory APIs; the SDKs always send it.
+API name of the registered agent; selects the agent's data space. Optional.
 </ParamField>
 
 </Expandable>
@@ -137,13 +144,13 @@ Optional on the memory APIs; the SDKs always send it.
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-The memory. Response shape not yet documented.
+The memory.
 
 A JSON object whose keys the spec leaves open.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-memory.html">Salesforce documentation</a>.</div>
 

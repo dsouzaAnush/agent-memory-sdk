@@ -5,6 +5,7 @@
 // Regenerate src/generated from spec/openapi.yaml with Cloudflare Forge.
 //
 //   spec/openapi.yaml + spec/forge-overlay.yaml   forge openapi overlay
+//     + spec/ts-overlay.yaml                      (TypeScript-only codegen hints)
 //     -> JSON                                     forge generate reads JSON only
 //     -> src/generated                            forge generate --target ts
 //
@@ -21,10 +22,11 @@ import { parse } from 'yaml';
 const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SPEC = resolve(PKG, 'spec/openapi.yaml');
 const OVERLAY = resolve(PKG, 'spec/forge-overlay.yaml');
+const TS_OVERLAY = resolve(PKG, 'spec/ts-overlay.yaml');
 const OUT = resolve(PKG, 'src/generated');
 const FORGE = resolve(PKG, 'node_modules/.bin/forge');
 
-const overlaid = execFileSync(FORGE, ['openapi', 'overlay', SPEC, OVERLAY], { encoding: 'utf8' });
+const overlaid = execFileSync(FORGE, ['openapi', 'overlay', SPEC, OVERLAY, TS_OVERLAY], { encoding: 'utf8' });
 const work = mkdtempSync(join(tmpdir(), 'forge-'));
 try {
   const json = join(work, 'openapi.json');

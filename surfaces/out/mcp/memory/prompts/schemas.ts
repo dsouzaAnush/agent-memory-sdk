@@ -7,16 +7,18 @@ import type { JSONObject } from "@modelcontextprotocol/server";
  * The schema of `MemoryPromptInput`.
  */
 export const MemoryPromptInput: JSONObject = {
-  "description": "New prompts are inactive and unassociated.",
+  "description": "A new curation prompt. It starts inactive and not associated with a category.",
   "properties": {
     "dataspaceName": {
+      "description": "Data space of the prompt.",
       "type": "string"
     },
     "label": {
-      "description": "Prompt labels cannot contain spaces.",
+      "description": "Label of the prompt, without spaces.",
       "type": "string"
     },
     "promptContent": {
+      "description": "Instructions for extraction: what to store in the category.",
       "type": "string"
     }
   },
@@ -32,15 +34,17 @@ export const MemoryPromptInput: JSONObject = {
  * The schema of `MemoryPromptUpdate`.
  */
 export const MemoryPromptUpdate: JSONObject = {
-  "description": "Send only the fields to change. To start curation, set memoryCategory and isActive true.",
+  "description": "Fields to change, at least one. To start curation, set `memoryCategory` and `isActive` true.",
   "properties": {
     "isActive": {
+      "description": "Whether the prompt runs. True starts extraction; false pauses it.",
       "type": "boolean"
     },
     "memoryCategory": {
+      "description": "Category the prompt extracts into.",
       "properties": {
         "name": {
-          "description": "Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.",
+          "description": "API name of the custom category.",
           "type": "string"
         }
       },
@@ -50,6 +54,7 @@ export const MemoryPromptUpdate: JSONObject = {
       "type": "object"
     },
     "promptContent": {
+      "description": "New instructions for extraction.",
       "type": "string"
     }
   },

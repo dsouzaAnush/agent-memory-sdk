@@ -541,8 +541,10 @@ type Call<T> = (api: Client, options: RequestOptions, transport: Transport) => P
 
 /**
  * `POST /context` without a `context_pack`: the context read the Python SDK
- * sends. The spec models POST as the pack read (`context_pack` required), so
- * the operation is declared here; the body is already in wire names.
+ * sends. The spec's `context.getPack` is this same operation, but it requires
+ * `owner_id` as Python's `get_context` does, while `ContextQuery` leaves the
+ * owner optional (for the GET form), so the base read is declared here; the
+ * body is already in wire names.
  */
 const CONTEXT_POST: Operation = {
   method: 'POST',

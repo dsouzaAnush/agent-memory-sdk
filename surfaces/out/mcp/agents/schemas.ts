@@ -9,8 +9,10 @@ import type { JSONObject } from "@modelcontextprotocol/server";
 export const AgentConfiguration: JSONObject = {
   "properties": {
     "contextDataSources": {
+      "description": "Additional sources of context.",
       "properties": {
         "dataGraphs": {
+          "description": "Data graphs the agent reads context from.",
           "items": {
             "$ref": "#/$defs/NamedRef"
           },
@@ -20,9 +22,11 @@ export const AgentConfiguration: JSONObject = {
       "type": "object"
     },
     "isMemoryGenerationEnabled": {
+      "description": "Whether to extract memory automatically from the agent's conversations. Set it explicitly when you rely on extraction, and read it back.",
       "type": "boolean"
     },
     "profileDmos": {
+      "description": "Profile data model objects the agent reads: User for an employee agent, Individual or Unified Individual for a customer agent.",
       "items": {
         "$ref": "#/$defs/NamedRef"
       },
@@ -36,25 +40,30 @@ export const AgentConfiguration: JSONObject = {
  * The schema of `AgentInput`.
  */
 export const AgentInput: JSONObject = {
-  "description": "The v68.0 input schema spells the data space `dataSpaceName`; the\npublished example and every response use `dataspaceName`, which live\ncreates accept. Send at most one; with neither, the default data space\napplies.",
+  "description": "A new agent registration. Name the data space with `dataSpaceName` or `dataspaceName`, not both; with neither, the default data space is used.",
   "properties": {
     "configuration": {
-      "$ref": "#/$defs/AgentConfiguration"
+      "$ref": "#/$defs/AgentConfiguration",
+      "description": "Profile, memory and context settings of the agent."
     },
     "dataSpaceName": {
+      "description": "Data space, spelled as in the published v68.0 input schema. Send at most one of `dataSpaceName` and `dataspaceName`; with neither, the default data space is used.",
       "type": "string"
     },
     "dataspaceName": {
+      "description": "Data space, spelled as in the published example and in responses. Send at most one of `dataSpaceName` and `dataspaceName`; with neither, the default data space is used.",
       "type": "string"
     },
     "description": {
+      "description": "What the agent does.",
       "type": "string"
     },
     "label": {
+      "description": "Display label.",
       "type": "string"
     },
     "name": {
-      "description": "API name.",
+      "description": "API name of the agent. Use it as `agent_id` in runtime calls.",
       "type": "string"
     }
   },
@@ -71,7 +80,7 @@ export const AgentInput: JSONObject = {
 export const NamedRef: JSONObject = {
   "properties": {
     "name": {
-      "description": "Developer name.",
+      "description": "Developer name of the referenced profile object or data graph.",
       "type": "string"
     }
   },

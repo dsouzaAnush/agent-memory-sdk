@@ -1,6 +1,6 @@
 ---
 title: "Get agent"
-description: "Get one agent registration."
+description: "Get an Agent Memory agent registration by ID or API name. Returns one agent registration by ID or API name: its data space, profile and context configuration, and status."
 mode: wide
 api: GET /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}
 authMethod: bearer
@@ -70,75 +70,28 @@ print(response.text)
 
 ```json JSON
 {
-  "id": "example_id",
-  "name": "example_name",
-  "label": "example_label",
-  "namespace": "example_namespace",
-  "url": "example_url",
-  "createdBy": {
-    "id": "example_id",
-    "name": "example_name",
-    "profilePhotoUrl": "example_profile_photo_url"
-  },
-  "createdDate": "example_created_date",
-  "lastModifiedBy": {
-    "id": "example_id",
-    "name": "example_name",
-    "profilePhotoUrl": "example_profile_photo_url"
-  },
-  "lastModifiedDate": "example_last_modified_date",
-  "dataspaceName": "example_dataspace_name",
-  "setupName": {
-    "id": "example_id",
-    "name": "example_name",
-    "label": "example_label",
-    "namespace": "example_namespace",
-    "url": "example_url",
-    "createdBy": {
-      "id": "example_id",
-      "name": "example_name",
-      "profilePhotoUrl": "example_profile_photo_url"
-    },
-    "createdDate": "example_created_date",
-    "lastModifiedBy": {
-      "id": "example_id",
-      "name": "example_name",
-      "profilePhotoUrl": "example_profile_photo_url"
-    },
-    "lastModifiedDate": "example_last_modified_date"
-  },
-  "status": "example_status",
+  "id": "example-agent-registration-001",
+  "name": "Employee_Case_Assistant",
+  "label": "Employee Case Assistant",
+  "dataspaceName": "default",
+  "status": "ACTIVE",
   "configuration": {
     "isMemoryGenerationEnabled": true,
     "profileDmos": [
       {
-        "id": "example_id",
-        "name": "example_name",
-        "label": "example_label",
-        "namespace": "example_namespace",
-        "url": "example_url",
-        "createdBy": {
-          "id": "example_id",
-          "name": "example_name",
-          "profilePhotoUrl": "example_profile_photo_url"
-        },
-        "createdDate": "example_created_date",
-        "lastModifiedBy": {
-          "id": "example_id",
-          "name": "example_name",
-          "profilePhotoUrl": "example_profile_photo_url"
-        },
-        "lastModifiedDate": "example_last_modified_date"
+        "name": "ssot__User__dlm"
       }
     ],
     "contextDataSources": {
       "dataGraphs": [
         {
-          "name": "example_name"
+          "name": "Employee_Case_Graph"
         }
       ]
     }
-  }
+  },
+  "createdDate": "2026-10-08T15:00:00.000Z",
+  "lastModifiedDate": "2026-10-08T15:00:00.000Z"
 }
 ```
 
@@ -151,14 +104,20 @@ print(response.text)
 Use your Salesforce instance URL and OAuth token, not the runtime origin and token.
 :::
 
+<div className="ace-operation-note">
+
+Returns one agent registration by ID or API name: its data space, profile and context configuration, and status. Use it to follow a new registration until it is Active. An Active status does not prove runtime calls already work; they can lag for several minutes.
+
+</div>
+
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="agentIdOrApiName" type="string" required>
-Registration id or API name, encoded as one path segment.
+Registration ID or agent API name, encoded as one path segment.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -179,184 +138,237 @@ Bearer Salesforce OAuth access token.
 The registration.
 
 <ResponseField name="id" type="string">
+Registration ID.
 </ResponseField>
 
 <ResponseField name="name" type="string">
+Agent API name. Use it as `agent_id` in runtime calls.
 </ResponseField>
 
 <ResponseField name="label" type="string">
+Display label.
 </ResponseField>
 
 <ResponseField name="namespace" type="string">
+Namespace prefix, when the registration has one.
 </ResponseField>
 
 <ResponseField name="url" type="string">
+URL of this registration resource.
 </ResponseField>
 
 <ResponseField name="createdBy" type="object">
+User who created the registration: `id`, `name` and `profilePhotoUrl`.
 
 <Expandable title="createdBy fields">
 <ResponseField name="createdBy.id" type="string">
+User ID.
 </ResponseField>
 
 <ResponseField name="createdBy.name" type="string">
+User name.
 </ResponseField>
 
 <ResponseField name="createdBy.profilePhotoUrl" type="string">
+URL of the user's profile photo.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="createdDate" type="string">
+When the registration was created.
 </ResponseField>
 
 <ResponseField name="lastModifiedBy" type="object">
+User who last changed the registration: `id`, `name` and `profilePhotoUrl`.
 
 <Expandable title="lastModifiedBy fields">
 <ResponseField name="lastModifiedBy.id" type="string">
+User ID.
 </ResponseField>
 
 <ResponseField name="lastModifiedBy.name" type="string">
+User name.
 </ResponseField>
 
 <ResponseField name="lastModifiedBy.profilePhotoUrl" type="string">
+URL of the user's profile photo.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="lastModifiedDate" type="string">
+When the registration last changed.
 </ResponseField>
 
 <ResponseField name="dataspaceName" type="string">
+Data space the agent is registered in.
 </ResponseField>
 
 <ResponseField name="setupName" type="object">
+The agent setup this registration belongs to.
 
 <Expandable title="setupName fields">
 <ResponseField name="setupName.id" type="string">
+Record ID.
 </ResponseField>
 
 <ResponseField name="setupName.name" type="string">
+Developer name.
 </ResponseField>
 
 <ResponseField name="setupName.label" type="string">
+Display label.
 </ResponseField>
 
 <ResponseField name="setupName.namespace" type="string">
+Namespace prefix, when there is one.
 </ResponseField>
 
 <ResponseField name="setupName.url" type="string">
+URL of the resource.
 </ResponseField>
 
 <ResponseField name="setupName.createdBy" type="object">
+User who created it.
 
 <Expandable title="createdBy fields">
 <ResponseField name="setupName.createdBy.id" type="string">
+User ID.
 </ResponseField>
 
 <ResponseField name="setupName.createdBy.name" type="string">
+User name.
 </ResponseField>
 
 <ResponseField name="setupName.createdBy.profilePhotoUrl" type="string">
+URL of the user's profile photo.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="setupName.createdDate" type="string">
+When it was created.
 </ResponseField>
 
 <ResponseField name="setupName.lastModifiedBy" type="object">
+User who last changed it.
 
 <Expandable title="lastModifiedBy fields">
 <ResponseField name="setupName.lastModifiedBy.id" type="string">
+User ID.
 </ResponseField>
 
 <ResponseField name="setupName.lastModifiedBy.name" type="string">
+User name.
 </ResponseField>
 
 <ResponseField name="setupName.lastModifiedBy.profilePhotoUrl" type="string">
+URL of the user's profile photo.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="setupName.lastModifiedDate" type="string">
+When it last changed.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="status" type="string">
-Processing, Active or Error in the schema; live orgs and the published examples return upper case (ACTIVE).
+Registration status: Processing, Active or Error. Returned in upper case, such as `ACTIVE`.
 </ResponseField>
 
 <ResponseField name="configuration" type="object">
+Profile, memory and context settings of the agent.
 
 <Expandable title="configuration fields">
 <ResponseField name="configuration.isMemoryGenerationEnabled" type="boolean">
+Whether memory is extracted automatically from the agent's conversations.
+
 SDK extension: Reported by live registrations; not in the v68.0 output schema.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos" type="array">
+Profile data model objects the agent reads, such as the User DMO for an employee agent.
 
 <Expandable title="profileDmos item fields">
 <ResponseField name="configuration.profileDmos[].id" type="string">
+Record ID.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].name" type="string">
+Developer name.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].label" type="string">
+Display label.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].namespace" type="string">
+Namespace prefix, when there is one.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].url" type="string">
+URL of the resource.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].createdBy" type="object">
+User who created it.
 
 <Expandable title="createdBy fields">
 <ResponseField name="configuration.profileDmos[].createdBy.id" type="string">
+User ID.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].createdBy.name" type="string">
+User name.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].createdBy.profilePhotoUrl" type="string">
+URL of the user's profile photo.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].createdDate" type="string">
+When it was created.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].lastModifiedBy" type="object">
+User who last changed it.
 
 <Expandable title="lastModifiedBy fields">
 <ResponseField name="configuration.profileDmos[].lastModifiedBy.id" type="string">
+User ID.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].lastModifiedBy.name" type="string">
+User name.
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].lastModifiedBy.profilePhotoUrl" type="string">
+URL of the user's profile photo.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="configuration.profileDmos[].lastModifiedDate" type="string">
+When it last changed.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="configuration.contextDataSources" type="object">
+Additional sources of context for the agent.
 
 <Expandable title="contextDataSources fields">
 <ResponseField name="configuration.contextDataSources.dataGraphs" type="array">
+Data graphs the agent reads context from.
 
 <Expandable title="dataGraphs item fields">
 <ResponseField name="configuration.contextDataSources.dataGraphs[].name" type="string">
-Developer name.
+Developer name of the referenced profile object or data graph.
 
 SDK extension: Not marked required in the v68.0 schema; a reference without a name names nothing.
 </ResponseField>
@@ -369,9 +381,13 @@ SDK extension: Not marked required in the v68.0 schema; a reference without a na
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration">Salesforce documentation</a>.</div>
 
 </div>
 </div>
+
+## Verify the stored configuration
+
+Use Salesforce’s [Get Agent Configuration operation](https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration/paths/~1ssot~1agentic~1agent~1{agentIdOrApiName}/get) for the response schema. Registration status and the returned `configuration` answer different questions. Compare the returned profile, context data space, and memory settings with the ones the recipe relies on before running a turn. Runtime reads separately establish whether the registration has propagated.

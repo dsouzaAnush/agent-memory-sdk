@@ -1,6 +1,6 @@
 ---
-title: "Read a custom memory category by API name"
-description: "Read a custom memory category by API name."
+title: "Get memory category"
+description: "Read a custom memory category by API name. Returns one custom memory category by its API name."
 mode: wide
 api: GET /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}
 authMethod: bearer
@@ -83,14 +83,20 @@ print(response.text)
 Use your Salesforce instance URL and OAuth token, not the runtime origin and token.
 :::
 
+<div className="ace-operation-note">
+
+Returns one custom memory category by its API name.
+
+</div>
+
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="memoryCategoryName" type="string" required>
-Custom memory category API name.
+API name of the custom category.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -114,7 +120,7 @@ A JSON object whose keys the spec leaves open.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

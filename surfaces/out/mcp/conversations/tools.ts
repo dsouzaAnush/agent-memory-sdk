@@ -26,8 +26,8 @@ import {
 export const tools: readonly Tool[] = [
   {
     name: "conversations_addEntries",
-    title: "Append entries (messages and traces)",
-    description: "Append entries (messages and traces)\n\nPOST /api/v1/agentic/conversations/{conversationId}/entries",
+    title: "Add messages, traces, or entries to a conversation",
+    description: "Adds messages and traces to a session of a conversation, in order, so later turns and memory extraction can use them. Message entries need non-empty `content`; trace details go in `variable`. Acceptance does not mean memory extraction has finished.\n\nPOST /api/v1/agentic/conversations/{conversationId}/entries",
     inputSchema: {
       type: "object",
       properties: {
@@ -38,13 +38,16 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             },
             "dataspace": {
               "default": "default",
+              "description": "Data space of the agent. Defaults to `default`.",
               "type": "string"
             },
             "owner_id": {
+              "description": "Individual or User ID of the authorized owner; the same owner as the request body.",
               "type": "string"
             }
           },
@@ -57,6 +60,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "conversationId": {
+              "description": "Conversation ID.",
               "type": "string"
             }
           },
@@ -89,7 +93,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Append entries (messages and traces)"
+      "title": "Add messages, traces, or entries to a conversation"
     },
     [OPERATION]: {
       method: "POST",
@@ -120,7 +124,10 @@ export const tools: readonly Tool[] = [
             "location": "body",
             "wire": "conversationOwnerId"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when recording user messages, agent replies or tool traces in an open session. Returns once the entries are accepted; it does not wait for memory extraction. Without entry IDs, sending the same entries again stores them twice."
+        }
       },
       responses: {
         schemas: {
@@ -142,8 +149,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "conversations_close",
-    title: "Close a conversation",
-    description: "Close a conversation\n\nPOST /api/v1/agentic/conversations/{conversationId}/close",
+    title: "Submit a request to close a conversation",
+    description: "Closes a conversation once its work is finished, together with any sessions still open. No more entries can be added afterwards. The request is accepted asynchronously; acceptance does not mean memory extraction has finished.\n\nPOST /api/v1/agentic/conversations/{conversationId}/close",
     inputSchema: {
       type: "object",
       properties: {
@@ -151,13 +158,16 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             },
             "dataspace": {
               "default": "default",
+              "description": "Data space of the agent. Defaults to `default`.",
               "type": "string"
             },
             "owner_id": {
+              "description": "Individual or User ID of the authorized owner; the same owner as the request body.",
               "type": "string"
             }
           },
@@ -170,6 +180,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "conversationId": {
+              "description": "Conversation ID.",
               "type": "string"
             }
           },
@@ -196,7 +207,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Close a conversation"
+      "title": "Submit a request to close a conversation"
     },
     [OPERATION]: {
       method: "POST",
@@ -221,7 +232,10 @@ export const tools: readonly Tool[] = [
             "location": "header",
             "wire": "agent_id"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user asks to close a conversation. Closes its open sessions too and stops new entries; it does not delete the conversation or its memory."
+        }
       },
       responses: {
         schemas: {
@@ -243,8 +257,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "conversations_create",
-    title: "Create a conversation",
-    description: "Create a conversation\n\nPOST /api/v1/agentic/conversations",
+    title: "Create a conversation for an authorized owner",
+    description: "Creates a conversation owned by one end user or employee. Create a session next: reads of the conversation return 404 until it has one.\n\nPOST /api/v1/agentic/conversations",
     inputSchema: {
       type: "object",
       properties: {
@@ -255,13 +269,16 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             },
             "dataspace": {
               "default": "default",
+              "description": "Data space of the agent. Defaults to `default`.",
               "type": "string"
             },
             "owner_id": {
+              "description": "Individual or User ID of the authorized owner; the same owner as the request body.",
               "type": "string"
             }
           },
@@ -292,7 +309,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Create a conversation"
+      "title": "Create a conversation for an authorized owner"
     },
     [OPERATION]: {
       method: "POST",
@@ -328,7 +345,10 @@ export const tools: readonly Tool[] = [
             "location": "body",
             "wire": "ownerType"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when starting to record a new conversation for a known owner and registered agent. Returns the conversation ID; it does not create a session or add messages."
+        }
       },
       responses: {
         schemas: {
@@ -352,7 +372,7 @@ export const tools: readonly Tool[] = [
   {
     name: "conversations_delete",
     title: "Soft-delete a conversation",
-    description: "The success status is not yet documented.\n\nDELETE /api/v1/agentic/conversations/{conversationId}",
+    description: "Soft-deletes a conversation by its ID. It is not documented whether memory already extracted from the conversation is removed; delete that memory separately.\n\nDELETE /api/v1/agentic/conversations/{conversationId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -360,6 +380,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             }
           },
@@ -372,6 +393,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "conversationId": {
+              "description": "Conversation ID.",
               "type": "string"
             }
           },
@@ -413,7 +435,10 @@ export const tools: readonly Tool[] = [
             "location": "header",
             "wire": "agent_id"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to delete a conversation. Soft-deletes it; it does not delete memory already extracted from it."
+        }
       },
       responses: {
         schemas: {
@@ -432,8 +457,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "conversations_get",
-    title: "Get conversation history",
-    description: "Get conversation history\n\nGET /api/v1/agentic/conversations/{conversationId}",
+    title: "Get a conversation data graph",
+    description: "Returns one conversation with its sessions and their entries, messages and traces, one page at a time. Filter by session, participant, entry type or scope. Sessions here carry `sessionId`; the session list calls the same value `id`.\n\nGET /api/v1/agentic/conversations/{conversationId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -441,10 +466,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             },
             "x-sfdc-dataspace": {
               "default": "default",
+              "description": "Data space of the agent. Defaults to `default`.",
               "type": "string"
             }
           },
@@ -457,6 +484,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "conversationId": {
+              "description": "Conversation ID.",
               "type": "string"
             }
           },
@@ -469,10 +497,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "owner_id": {
+              "description": "Owner of the conversation: the end user's Individual ID, or the User ID of an employee owner. Send `owner_type` with it.",
               "type": "string"
             },
             "owner_type": {
               "default": "individual",
+              "description": "`individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -484,15 +514,16 @@ export const tools: readonly Tool[] = [
               "type": "integer"
             },
             "page_token": {
-              "description": "The previous page's nextPageToken; keep the other filters unchanged.",
+              "description": "`nextPageToken` from the previous page. Keep every other parameter unchanged.",
               "type": "string"
             },
             "participant_id": {
+              "description": "Return only items that include this participant.",
               "type": "string"
             },
             "scope": {
               "default": "all",
-              "description": "Docs list messages | traces | all; the Python SDK sends TRACES.",
+              "description": "What to return: `messages`, `traces` or `all`. Defaults to `all`.",
               "enum": [
                 "all",
                 "messages",
@@ -502,11 +533,11 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "session_id": {
-              "description": "Restrict to one session.",
+              "description": "Return only this session.",
               "type": "string"
             },
             "type": {
-              "description": "Entry type filter, such as user_message.",
+              "description": "Return only entries of this type, such as `user_message`.",
               "type": "string"
             }
           },
@@ -535,7 +566,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Get conversation history"
+      "title": "Get a conversation data graph"
     },
     [OPERATION]: {
       method: "GET",
@@ -575,7 +606,10 @@ export const tools: readonly Tool[] = [
             "location": "query",
             "wire": "owner_type"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the messages or traces of a known conversation for a known owner and agent. Returns sessions with their entries, one page at a time; replay the same filters with nextPageToken. Does not return extracted memory."
+        }
       },
       responses: {
         schemas: {
@@ -595,8 +629,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "conversations_list",
-    title: "List conversations for an owner",
-    description: "List conversations for an owner\n\nGET /api/v1/agentic/conversations",
+    title: "List conversations for an authorized owner",
+    description: "Returns one page of the owner's conversations that the caller can access, with a token for the next page. Filter by status, time range or participant, and choose the fields to return.\n\nGET /api/v1/agentic/conversations",
     inputSchema: {
       type: "object",
       properties: {
@@ -604,10 +638,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             },
             "x-sfdc-dataspace": {
               "default": "default",
+              "description": "Data space of the agent. Defaults to `default`.",
               "type": "string"
             }
           },
@@ -620,17 +656,19 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "fields": {
-              "description": "Projected fields, repeated per field (fields=id&fields=name).",
+              "description": "Fields to return. Repeat the parameter once per field: `fields=id&fields=name`.",
               "items": {
                 "type": "string"
               },
               "type": "array"
             },
             "owner_id": {
+              "description": "Owner of the conversation: the end user's Individual ID, or the User ID of an employee owner. Send `owner_type` with it.",
               "type": "string"
             },
             "owner_type": {
               "default": "individual",
+              "description": "`individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -638,21 +676,23 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "page_size": {
-              "description": "Results per page.",
+              "description": "Results per page, 1 to 200. Defaults to 50.",
               "type": "integer"
             },
             "page_token": {
-              "description": "The previous page's nextPageToken; keep the other filters unchanged.",
+              "description": "`nextPageToken` from the previous page. Keep every other parameter unchanged.",
               "type": "string"
             },
             "participant_id": {
+              "description": "Return only items that include this participant.",
               "type": "string"
             },
             "status": {
+              "description": "Return only conversations or sessions in this status.",
               "type": "string"
             },
             "time_range": {
-              "description": "Time filter; the grammar is not published.",
+              "description": "Time filter. Its grammar is not published; use an expression your org supports.",
               "type": "string"
             }
           },
@@ -683,7 +723,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "List conversations for an owner"
+      "title": "List conversations for an authorized owner"
     },
     [OPERATION]: {
       method: "GET",
@@ -723,7 +763,10 @@ export const tools: readonly Tool[] = [
             "location": "query",
             "wire": "owner_type"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the conversations of a known owner for a registered agent. Returns one page of conversation summaries; pass nextPageToken with the same filters for the next page. Does not return messages."
+        }
       },
       responses: {
         schemas: {
@@ -746,7 +789,7 @@ export const tools: readonly Tool[] = [
   {
     name: "conversations_update",
     title: "Rename a conversation",
-    description: "Rename a conversation\n\nPATCH /api/v1/agentic/conversations/{conversationId}",
+    description: "Changes the display name of an existing conversation. Read the conversation afterwards to confirm the new name.\n\nPATCH /api/v1/agentic/conversations/{conversationId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -757,6 +800,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent the call acts for.",
               "type": "string"
             }
           },
@@ -769,6 +813,7 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "conversationId": {
+              "description": "Conversation ID.",
               "type": "string"
             }
           },
@@ -815,7 +860,10 @@ export const tools: readonly Tool[] = [
             "location": "header",
             "wire": "agent_id"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user asks to rename an existing conversation. Changes only the display name; it does not move, close or delete the conversation."
+        }
       },
       responses: {
         schemas: {

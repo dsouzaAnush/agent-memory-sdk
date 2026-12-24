@@ -24,28 +24,37 @@ export interface ClientOptions extends BaseClientOptions {
 
 export interface Client {
   /**
-   * Get live context for a turn
+   * Get context for a turn
    *
-   * In-session summary + cross-conversation user facts. Call before every
-   * LLM turn and inject into the system prompt. `mode=deep` runs the
-   * preview hydration pass.
+   * Returns the context assembled for the next turn of a conversation: the
+   * in-session summary and facts about the owner from other conversations, each
+   * labeled with its source. Call it before each model turn and add the entries
+   * to the system prompt. Send `owner_id` and `owner_type` together; some
+   * runtimes reject the request without them.
    */
   get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
   /**
-   * Get a named context pack
+   * Retrieve context with a JSON request, optionally from a named Context Pack
    *
-   * PREVIEW. Retrieve one named context pack advertised in the GET
-   * response's `contextPack[]`. May 404/405 where not deployed. Deep fetch;
-   * clients use a 60 s timeout for this call.
+   * Returns source-labeled context for the next turn of a conversation, like
+   * the GET request, and can also run one named Context Pack. Without
+   * `context_pack` it returns the in-session summary and facts about the owner
+   * from other conversations (an empty object on a brand-new conversation).
+   * With `context_pack`, a `contextPackId` from the list of packs the agent may
+   * use, it returns one entry per data need of that pack, filled from `params`.
+   * A 200 response can hold partial results: check each entry's `status` before
+   * using it. This call only reads; nothing is stored. Named-pack reads are a
+   * preview and can return 404 or 405 where they are not deployed.
    */
   getPack(request: GetPackRequest, options?: RequestOptions): Promise<GetPackResponse>;
   /**
-   * List the context packs an agent may use
+   * List the active Context Packs an agent can use
    *
-   * PREVIEW. One page of the context packs authorized for an agent. Each
-   * pack has `contextPackId` and `description` (used to choose a pack), plus
-   * version, status, dates and `dataNeeds`. An unknown agent, or one with no
-   * packs, gets an empty page. Clients follow `hasMore` page by page.
+   * Returns one page of the active Context Packs associated with an agent. Each
+   * pack has a `contextPackId` and a `description` to choose it by, plus its
+   * version, status, dates and data needs. Pages start at 1; read the next page
+   * while `hasMore` is true. An unknown agent, or one with no packs, gets an
+   * empty page. This preview operation needs Context Packs enabled in the org.
    */
   listPacks(request: ListPacksRequest, options?: RequestOptions): Promise<ListPacksResponse>;
 }
@@ -63,26 +72,40 @@ export function bind(transport: Transport): Client {
 }
 
 export interface GetRequest {
+  /**
+   * Current conversation ID.
+   */
   conversationId: string;
   /**
-   * Individual or User id; `owner_type` is required when it is set.
+   * Individual or User ID of the authorized owner. Send `owner_type` with it;
+   * some runtimes reject the request without it.
    */
   ownerId?: string;
+  /**
+   * API name of the registered agent.
+   */
   agentId: string;
+  /**
+   * `individual` when `owner_id` is an Individual ID, `employee` when it is a
+   * User ID.
+   */
   ownerType?: OwnerType;
   /**
-   * `fast` is the published mode; `deep` is the preview hydration pass the SDKs
-   * call.
+   * Retrieval mode. `fast` is the published mode; `deep` is a preview that also
+   * reads `query`.
    */
   mode?: "fast" | "deep";
   /**
-   * What the caller is trying to answer; read by the deep pass.
+   * What the caller is trying to answer. Used only in `deep` mode.
    */
   query?: string;
   /**
-   * Published; no effect in fast mode.
+   * Published, but has no effect in `fast` mode.
    */
   latencySensitivity?: "low" | "medium" | "high";
+  /**
+   * Token limit for the context. Published, but has no effect in `fast` mode.
+   */
   tokenBudget?: number;
 }
 
@@ -90,16 +113,20 @@ export type GetResponse = ContextResponse;
 
 export type GetPackRequest = ContextPackRequest;
 
-export type GetPackResponse = { [key: string]: unknown };
+export type GetPackResponse = ContextResponse;
 
 export interface ListPacksRequest {
   /**
-   * The agent's API name.
+   * API name of the registered agent.
    */
   agentApiName: string;
+  /**
+   * Results per page, 1 to 100. Defaults to 10. Keep the same size while
+   * paging.
+   */
   pageSize?: number;
   /**
-   * 1-based page number.
+   * Page number, starting at 1.
    */
   page?: number;
 }

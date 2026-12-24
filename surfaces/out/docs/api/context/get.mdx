@@ -1,6 +1,6 @@
 ---
 title: "Get context"
-description: "Get live context for a turn. In-session summary + cross-conversation user facts."
+description: "Get context for a turn. Returns the context assembled for the next turn of a conversation: the in-session summary and facts about the owner from other conversations, each labeled with its source."
 mode: wide
 api: GET /api/v1/agentic/context
 authMethod: bearer
@@ -19,7 +19,7 @@ playground: none
 ```bash cURL
 curl --fail-with-body --get \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/context" \
-  --data-urlencode "conversation_id=$CONVERSATION_ID" \
+  --data-urlencode "conversation_id=employee-case-conversation-001" \
   --data-urlencode "owner_id=$OWNER_ID" \
   --data-urlencode "agent_id=$AGENT_API_NAME" \
   --data-urlencode "owner_type=$OWNER_TYPE" \
@@ -34,7 +34,7 @@ const url = new URL(
   process.env.ACE_RUNTIME_ORIGIN +
   "/api/v1/agentic/context"
 );
-url.searchParams.append("conversation_id", process.env.CONVERSATION_ID);
+url.searchParams.append("conversation_id", "employee-case-conversation-001");
 url.searchParams.append("owner_id", process.env.OWNER_ID);
 url.searchParams.append("agent_id", process.env.AGENT_API_NAME);
 url.searchParams.append("owner_type", process.env.OWNER_TYPE);
@@ -70,7 +70,7 @@ response = requests.request(
         "ctx-agent-id": os.environ["AGENT_API_NAME"]
     },
     params=[
-        ("conversation_id", os.environ["CONVERSATION_ID"]),
+        ("conversation_id", "employee-case-conversation-001"),
         ("owner_id", os.environ["OWNER_ID"]),
         ("agent_id", os.environ["AGENT_API_NAME"]),
         ("owner_type", os.environ["OWNER_TYPE"])
@@ -90,20 +90,17 @@ print(response.text)
 
 ```json JSON
 {
-  "contextId": "example_context_id",
-  "sessionId": "example_session_id",
-  "createdAt": "example_created_at",
+  "contextId": "example-context-001",
+  "sessionId": "employee-case-session-001",
+  "createdAt": "2026-10-08T16:00:06.000Z",
   "userContext": [
     {
-      "entry": "example_entry",
-      "sourceType": "example_source_type"
-    }
-  ],
-  "contextPack": [
+      "sourceType": "Profile",
+      "entry": "Prefers email for support updates."
+    },
     {
-      "id": "example_id",
-      "name": "example_name",
-      "description": "example_description"
+      "sourceType": "Conversation",
+      "entry": "Asked for an update on case CS-1042."
     }
   ]
 }
@@ -116,42 +113,52 @@ print(response.text)
 
 <div className="ace-operation-note">
 
-In-session summary + cross-conversation user facts. Call before every
-LLM turn and inject into the system prompt. `mode=deep` runs the
-preview hydration pass.
+Returns the context assembled for the next turn of a conversation: the in-session summary and facts about the owner from other conversations, each labeled with its source. Call it before each model turn and add the entries to the system prompt. Send `owner_id` and `owner_type` together; some runtimes reject the request without them.
 
 </div>
+
+## GET and Context Packs
+
+This is the [Salesforce-documented GET request](https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-context.html). Its supported retrieval mode is `fast`. Use [POST context](/api/context/post#choose-starter-or-named-retrieval) to invoke a named pack with parameters or use the configured starter in an org with POST support. See the [request comparison](/api/v2).
+
+## Owner fields
+
+The examples take both owner fields from the authenticated caller. The public reference marks `owner_id` optional, but some runtimes reject a request without it (HTTP 400). The owner fields don't replace bearer authorization.
 
 ## Query parameters
 
 <ParamField query="conversation_id" type="string" required>
+Current conversation ID.
 </ParamField>
 
 <ParamField query="owner_id" type="string">
-Individual or User id; `owner_type` is required when it is set.
+Individual or User ID of the authorized owner. Send `owner_type` with it; some runtimes reject the request without it.
 </ParamField>
 
 <ParamField query="agent_id" type="string" required>
+API name of the registered agent.
 </ParamField>
 
 <ParamField query="owner_type" type="string" values="individual, employee" default="individual">
+<Badge variant="warning">Required with owner_id</Badge> `individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.
 </ParamField>
 
 <ParamField query="mode" type="string" values="fast, deep">
-`fast` is the published mode; `deep` is the preview hydration pass the SDKs call.
+Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads `query`.
 </ParamField>
 
 <ParamField query="query" type="string">
-What the caller is trying to answer; read by the deep pass.
+What the caller is trying to answer. Used only in `deep` mode.
 
 SDK extension: Deep-mode preview input; the published page says query does not apply to fast mode.
 </ParamField>
 
 <ParamField query="latency_sensitivity" type="string" values="low, medium, high">
-Published; no effect in fast mode.
+Published, but has no effect in `fast` mode.
 </ParamField>
 
 <ParamField query="token_budget" type="integer">
+Token limit for the context. Published, but has no effect in `fast` mode.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -163,17 +170,19 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="ctx-dataspace-ds_name" type="string" default="default">
+Context data space of the agent, for example `default`.
+
 SDK extension: The fast-mode guide asks for it; the reference resolves the data space from the agent.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
-Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.
+API name of the registered agent; the same value as the agent ID the request carries (`agent_id` or `agentApiName`).
 
 SDK extension: Beacon uses it for authz and telemetry on context reads; absent from the published page.
 </ParamField>
 
 <ParamField header="ctx-agent-id" type="string" required>
-The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.
+API name of the registered agent; the same value as `agent_id`. Context reads without it are rejected with 403.
 </ParamField>
 
 </Expandable>
@@ -183,48 +192,77 @@ The agent's API name, the same value as `agent_id`. Context reads are rejected (
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-Context payload (empty object on a brand-new conversation).
+The assembled context. Empty on a new conversation.
 
 <ResponseField name="contextId" type="string">
+ID of this assembly, for tracing.
 </ResponseField>
 
 <ResponseField name="sessionId" type="string">
+Session ID, when returned.
 </ResponseField>
 
 <ResponseField name="createdAt" type="string">
-ISO 8601.
+When the context was assembled (ISO 8601), when returned.
 </ResponseField>
 
 <ResponseField name="userContext" type="array">
+Context entries; for a pack read, one per data need.
 
 <Expandable title="userContext item fields">
-<ResponseField name="userContext[].entry" type="string">
+<ResponseField name="userContext[].entry" type="string | map">
+Context text, or a structured object for some Context Pack data needs. Absent for a failed data need or one trimmed by the latency budget.
 </ResponseField>
 
 <ResponseField name="userContext[].sourceType" type="string">
-Profile, Conversation, or another data graph name.
+Where the entry came from: `Profile`, `Conversation`, a data graph name, or the data need's name for a Context Pack result.
+</ResponseField>
+
+<ResponseField name="userContext[].status" type="string">
+For Context Pack data needs: `SUCCESS`, `TRIMMED` or `FAILED`. A failed need does not fail the request.
+</ResponseField>
+
+<ResponseField name="userContext[].reason" type="string">
+Why a need was trimmed: `ITEM_COUNT` when results were capped, `LATENCY_BUDGET` when the need ran past `latency_budget` and returned no entry.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
 <ResponseField name="contextPack" type="array">
+Context Packs available for this turn (preview).
+
 SDK extension: Preview; lists the packs getContextPack can fetch.
 
 <Expandable title="contextPack item fields">
 <ResponseField name="contextPack[].id" type="string">
+Context Pack ID.
 </ResponseField>
 
 <ResponseField name="contextPack[].name" type="string">
+Context Pack name.
 </ResponseField>
 
 <ResponseField name="contextPack[].description" type="string">
+What the pack provides; use it to choose a pack.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
+<ResponseField name="ontology" type="map">
+Ontology snapshot, when the selected pack carries one. Read it separately from the text entries.
+</ResponseField>
+
+## Result
+
+`agent_id` is a query parameter. When supplying `owner_id`, also supply `owner_type`. Only `fast` is supported; latency and token budget parameters do not apply.
+
+## Routing headers
+
+The public reference now requires both routing headers. Set `ACE_DATASPACE` to the agent’s data space and keep `ctx-agent-id` equal to `agent_id`. Headers do not replace bearer authorization. Supply the authenticated owner and matching owner type. See [API notes](/resources/contract-notes).
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-get-context.html">Salesforce documentation</a>.</div>
 

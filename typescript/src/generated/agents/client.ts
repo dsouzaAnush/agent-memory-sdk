@@ -20,23 +20,37 @@ export interface Client {
   /**
    * Register an agent
    *
-   * Not idempotent. Registration is asynchronous; poll getAgent until the
-   * status leaves Processing. 409 = the name already exists.
+   * Registers an agent in a Data 360 data space with its API name, profile
+   * objects and context sources. Registration is asynchronous: read the agent
+   * until its status leaves Processing. Runtime calls for a new agent can fail
+   * with 400 or 404 for several minutes after it reports Active. The request is
+   * not idempotent; a 409 means the name already exists, so read state before
+   * sending it again.
    */
   create(request: CreateRequest, options?: RequestOptions): Promise<CreateResponse>;
   /**
-   * Delete an agent registration
+   * Irreversibly delete an Agent Memory agent and its associated data
    *
-   * Permanent. Also removes the agent's conversations, sessions and extracted
-   * memory.
+   * Permanently deletes an agent registration, together with the agent's
+   * conversations, sessions and extracted memory. It can't be undone. After an
+   * uncertain outcome, read the agent before sending the request again.
    */
   delete(request: DeleteRequest, options?: RequestOptions): Promise<DeleteResponse>;
   /**
-   * Get one agent registration
+   * Get an Agent Memory agent registration by ID or API name
+   *
+   * Returns one agent registration by ID or API name: its data space, profile
+   * and context configuration, and status. Use it to follow a new registration
+   * until it is Active. An Active status does not prove runtime calls already
+   * work; they can lag for several minutes.
    */
   get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
   /**
-   * List agent registrations
+   * List Agent Memory agent registrations
+   *
+   * Returns one page of the Agent Memory agent registrations the caller can
+   * see, with their API names, data spaces and status. Page with `limit` and
+   * `offset`.
    */
   list(request: ListRequest, options?: RequestOptions): Promise<ListResponse>;
 }
@@ -56,7 +70,7 @@ export function bind(transport: Transport): Client {
 
 export type CreateRequest = {
   /**
-   * Salesforce API version, 66.0 or later (e.g. 68.0).
+   * Salesforce API version, 66.0 or later, such as 68.0.
    */
   version: string;
 } & AgentInput;
@@ -65,11 +79,11 @@ export type CreateResponse = Agent;
 
 export interface DeleteRequest {
   /**
-   * Salesforce API version, 66.0 or later (e.g. 68.0).
+   * Salesforce API version, 66.0 or later, such as 68.0.
    */
   version: string;
   /**
-   * Registration id or API name, encoded as one path segment.
+   * Registration ID or agent API name, encoded as one path segment.
    */
   agentIdOrApiName: string;
 }
@@ -78,11 +92,11 @@ export type DeleteResponse = { [key: string]: unknown } | undefined;
 
 export interface GetRequest {
   /**
-   * Salesforce API version, 66.0 or later (e.g. 68.0).
+   * Salesforce API version, 66.0 or later, such as 68.0.
    */
   version: string;
   /**
-   * Registration id or API name, encoded as one path segment.
+   * Registration ID or agent API name, encoded as one path segment.
    */
   agentIdOrApiName: string;
 }
@@ -91,17 +105,24 @@ export type GetResponse = Agent;
 
 export interface ListRequest {
   /**
-   * Salesforce API version, 66.0 or later (e.g. 68.0).
+   * Salesforce API version, 66.0 or later, such as 68.0.
    */
   version: string;
+  /**
+   * Comma-separated `field=value` filters.
+   */
   filters?: string;
+  /**
+   * Results per page, 1 to 200.
+   */
   limit?: number;
   /**
-   * Skip count. Omit on the first page.
+   * Number of results to skip. Starts at 0; omit it on the first page.
    */
   offset?: number;
   /**
-   * Published, but observed to 400 (INVALID_BATCH_REQUEST) in at least one org.
+   * Sort direction, `ASC` or `DESC`. Some orgs reject it with 400
+   * INVALID_BATCH_REQUEST.
    */
   orderBy?: "ASC" | "DESC";
 }

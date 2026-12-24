@@ -18,11 +18,12 @@ public record ContextResponse(
     String createdAt,
     List<ContextEntry> userContext,
     List<Map<String, Object>> contextPack,
+    Map<String, Object> ontology,
     @JsonAnySetter @JsonAnyGetter Map<String, Object> additionalProperties) {
 
   /** An empty context: what a new conversation, or a failed best-effort read, answers. */
   public static ContextResponse empty() {
-    return new ContextResponse(null, null, null, List.of(), null, null);
+    return new ContextResponse(null, null, null, List.of(), null, null, null);
   }
 
   /** {@code userContext}, never null. */

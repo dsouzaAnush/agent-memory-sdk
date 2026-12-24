@@ -9,10 +9,12 @@ import type { JSONObject } from "@modelcontextprotocol/server";
 export const CreateSessionRequest: JSONObject = {
   "properties": {
     "conversationOwnerId": {
+      "description": "Owner of the parent conversation.",
       "type": "string"
     },
     "ownerType": {
       "default": "individual",
+      "description": "`individual` or `employee`, matching the parent conversation.",
       "enum": [
         "individual",
         "employee"
@@ -20,6 +22,7 @@ export const CreateSessionRequest: JSONObject = {
       "type": "string"
     },
     "participants": {
+      "description": "First participants of the session. At least one.",
       "items": {
         "$ref": "#/$defs/SessionParticipant"
       },
@@ -27,9 +30,11 @@ export const CreateSessionRequest: JSONObject = {
       "type": "array"
     },
     "sessionId": {
+      "description": "ID for the new session, chosen by the caller.",
       "type": "string"
     },
     "variable": {
+      "description": "Extra metadata for the session.",
       "type": "object"
     }
   },
@@ -48,12 +53,15 @@ export const CreateSessionRequest: JSONObject = {
 export const Participant: JSONObject = {
   "properties": {
     "id": {
+      "description": "Participant ID: the agent's API name, an Individual ID or a User ID.",
       "type": "string"
     },
     "orgId": {
+      "description": "Salesforce org ID of the participant, for handoffs between orgs.",
       "type": "string"
     },
     "role": {
+      "description": "`owner` for the conversation owner, `participant` for anyone else.",
       "enum": [
         "owner",
         "participant"
@@ -61,11 +69,11 @@ export const Participant: JSONObject = {
       "type": "string"
     },
     "startTime": {
-      "description": "UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other ISO forms are dropped by the Data Cloud transform.",
+      "description": "When the participant joined. UTC timestamp with millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.",
       "type": "string"
     },
     "type": {
-      "description": "individual | employee | agent, or free-form",
+      "description": "Participant type: `individual`, `employee`, `agent`, or another value of your choice.",
       "type": "string"
     }
   },
@@ -83,7 +91,7 @@ export const Participant: JSONObject = {
 export const SessionParticipant: JSONObject = {
   "properties": {
     "endTime": {
-      "description": "UTC timestamp, or null while the participant is active.",
+      "description": "When the participant left, or null while they are still active. UTC timestamp with millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.",
       "oneOf": [
         {
           "type": "string"
@@ -94,12 +102,15 @@ export const SessionParticipant: JSONObject = {
       ]
     },
     "id": {
+      "description": "Participant ID: the agent's API name, an Individual ID or a User ID.",
       "type": "string"
     },
     "orgId": {
+      "description": "Salesforce org ID of the participant, for handoffs between orgs.",
       "type": "string"
     },
     "role": {
+      "description": "`owner` for the conversation owner, `participant` for anyone else.",
       "enum": [
         "owner",
         "participant"
@@ -107,11 +118,11 @@ export const SessionParticipant: JSONObject = {
       "type": "string"
     },
     "startTime": {
-      "description": "UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other ISO forms are dropped by the Data Cloud transform.",
+      "description": "When the participant joined. UTC timestamp with millisecond precision and a `Z` suffix, such as 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.",
       "type": "string"
     },
     "type": {
-      "description": "individual | employee | agent, or free-form",
+      "description": "Participant type: `individual`, `employee`, `agent`, or another value of your choice.",
       "type": "string"
     }
   },

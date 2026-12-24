@@ -88,6 +88,33 @@ function readsOnly(tool: Tool): boolean {
   return tool.annotations?.readOnlyHint === true || operation(tool).extensions?.['x-agent-memory-read-only'] === true;
 }
 
+/**
+ * The tool's description as a prompt for a model, in the hosted app's style:
+ * the operation's `x-agent-memory-mcp.useWhen` ("Use this when…"), a blank
+ * line, then Forge's description (the spec description, or its summary, and
+ * any lifecycle or confirmation notes) with hard-wrapped lines joined. Forge's
+ * last paragraph, `METHOD /path`, is dropped: the server picks the host and
+ * binds identity, so the route is nothing a model can act on. Fails on a
+ * missing or malformed useWhen, so no operation ships without one.
+ */
+function describe(tool: Tool): string {
+  const op = operation(tool);
+  const hint = op.extensions?.['x-agent-memory-mcp'] as JsonObject | undefined;
+  const useWhen = hint?.useWhen;
+  if (typeof useWhen !== 'string' || !useWhen.startsWith('Use this when'))
+    throw new Error(
+      `${tool.name} (${op.method} ${op.path}): x-agent-memory-mcp.useWhen must be a string starting "Use this when", got ${JSON.stringify(useWhen)}; add it in typescript/spec/openapi.yaml and regenerate out/`,
+    );
+  const route = `\n\n${op.method} ${op.path}`;
+  const forge = tool.description?.endsWith(route) ? tool.description.slice(0, -route.length) : (tool.description ?? '');
+  const body = forge
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.replace(/\s*\n\s*/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n\n');
+  return body ? `${useWhen.trim()}\n\n${body}` : useWhen.trim();
+}
+
 /** The argument that holds a parameter, by the binding's `location` (OpenAPI's `in`, or `body`). */
 const ARGUMENTS: Record<string, Location> = { path: 'path', query: 'query', header: 'headers', body: 'body' };
 
@@ -130,7 +157,8 @@ function isObjectSchema(schema: ObjectSchema | undefined): boolean {
 }
 
 /**
- * The tool with the bound parameters taken out of its input schema, so a
+ * The tool as the server lists it: its description rebuilt by {@link describe},
+ * and the bound parameters taken out of its input schema, so a
  * model can neither see nor send them (`additionalProperties: false` rejects
  * them). A `$ref` body is inlined from `$defs` to drop its bound fields.
  * Spreading keeps the hidden operation symbol.
@@ -156,6 +184,7 @@ function withoutBound(tool: Tool, bound: Bound, readOnly: boolean): Tool {
   const annotations = readOnly && !tool.annotations?.readOnlyHint ? { ...tool.annotations, readOnlyHint: true, destructiveHint: false } : tool.annotations;
   return {
     ...tool,
+    description: describe(tool),
     inputSchema: { ...schema, properties, required, ...(schema.$defs && { $defs: defs }) } as Tool['inputSchema'],
     ...(annotations && { annotations }),
     // MCP requires an object outputSchema and object structuredContent. A response that may be a

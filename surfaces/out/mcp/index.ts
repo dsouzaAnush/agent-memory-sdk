@@ -18,8 +18,8 @@ export { operation, registerTools } from './_/tool.js';
  */
 export const api = {
   baseUrl: "https://beacon.example.com",
-  version: "0.7.0",
-  description: "ACE Context Service (Beacon)\n\nWire contract for the agentic-context SDKs. Derived from the Python\nclients (src/agentic_context/client.py, retrieval.py) and the bugbash\nPostman collection. This file is the single source of truth that the\nper-language low-level clients are generated from (see\ndocs/MULTI_LANGUAGE.md). Hand-written layers (auth, retry, lifecycle,\nframework adapters) sit on top of the generated client.\n\nThree header conventions coexist on this API and are modelled per\noperation, not globally:\n  ingestion POSTs   -> dataspace, owner_id, agent_id\n  conversation GETs -> x-sfdc-dataspace, agent_id\n  context GET/POST  -> ctx-dataspace-ds_name, agent_id\n  memory writes     -> agent_id only (dataspace resolved server-side)\n\nAgent Configuration (tag `agentConfiguration`) is a different API surface:\nthe Salesforce Connect REST API on the org instance URL\n(https://{instance}.my.salesforce.com), authorised with the Salesforce core\nOAuth token, not the a360 bearer. Its paths carry their own `servers`.",
+  version: "0.8.0",
+  description: "ACE Context Service (Beacon)\n\nAgent Memory runtime and configuration APIs: record conversations, retrieve context, curate memory, and register agents.",
 } as const;
 
 /**

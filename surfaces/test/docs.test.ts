@@ -211,4 +211,22 @@ describe.skipIf(!haveDocs)('comparison with hand-written ace-docs pages', () => 
   it.each(rows.map((r) => [r.name, r] as const))('%s: generated page documents everything the hand-written page and the spec both have', (_, r) => {
     expect(r.bugs).toEqual([]);
   });
+
+  // Prose: every section heading the hand-written page has (Result, Pagination, guide sections)
+  // and every warning badge, on the same field, is on the generated page at the same path.
+  const LAYOUT = new Set(['Path parameters', 'Query parameters', 'Body parameters', 'Request headers', 'Response fields', 'Errors', 'Responses']);
+  const headings = (source: string) => [...source.matchAll(/^## (.+)$/gm)].map((m) => m[1]!.trim()).filter((h) => !LAYOUT.has(h));
+  const badges = (source: string) =>
+    [...source.matchAll(/<ParamField\s+\w+="([^"]+)"[^>]*>\s*<Badge variant="warning">([^<]+)<\/Badge>/g)].map((m) => `${m[1]}: ${m[2]}`).sort();
+  const samePath = handPages.flatMap((hand) => {
+    const name = relative(handDir, hand.file);
+    return existsSync(join(OUT, 'api', name)) ? [[name, hand.file, join(OUT, 'api', name)] as const] : [];
+  });
+  it.each(samePath)('%s: generated page has the hand-written sections and badges', (_, handFile, genFile) => {
+    const hand = readFileSync(handFile, 'utf8');
+    const gen = readFileSync(genFile, 'utf8');
+    const generatedHeadings = new Set(headings(gen));
+    expect(headings(hand).filter((h) => !generatedHeadings.has(h))).toEqual([]);
+    expect(badges(gen)).toEqual(badges(hand));
+  });
 });

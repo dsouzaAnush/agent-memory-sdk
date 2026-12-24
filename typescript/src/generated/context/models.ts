@@ -5,54 +5,137 @@ import { object } from "../_/index.js";
 import type { OwnerType } from "../models.js";
 
 export interface ContextEntry {
-  entry?: string;
   /**
-   * Profile, Conversation, or another data graph name.
+   * Context text, or a structured object for some Context Pack data needs.
+   * Absent for a failed data need or one trimmed by the latency budget.
+   */
+  entry?: string | { [key: string]: unknown };
+  /**
+   * Why a need was trimmed: `ITEM_COUNT` when results were capped,
+   * `LATENCY_BUDGET` when the need ran past `latency_budget` and returned no
+   * entry.
+   */
+  reason?: string;
+  /**
+   * Where the entry came from: `Profile`, `Conversation`, a data graph name, or
+   * the data need's name for a Context Pack result.
    */
   sourceType?: string;
+  /**
+   * For Context Pack data needs: `SUCCESS`, `TRIMMED` or `FAILED`. A failed
+   * need does not fail the request.
+   */
+  status?: string;
   [key: string]: unknown;
 }
 
 export interface ContextPackPage {
+  /**
+   * Active packs associated with the agent. Draft and disabled packs are left
+   * out. Pass a `contextPackId` to the POST context operation.
+   */
   contextPacks?: { [key: string]: unknown }[];
+  /**
+   * Whether another page exists. Results can shift between pages if packs
+   * change while you page.
+   */
   hasMore?: boolean;
   [key: string]: unknown;
 }
 
+/**
+ * Body of POST /context. The base read sends only the four identifiers
+ * (`owner_type` defaults to individual); a named-pack read adds
+ * `context_pack`, `params` and optionally `context_pack_version` and
+ * `latency_budget`. The service rejects unknown properties.
+ */
 export interface ContextPackRequest {
-  agentId: string;
-  contextPack: string;
   /**
-   * Pins the call to this pack revision. When it is not the pack's
-   * current revision, the response is one `userContext` entry with
-   * `sourceType` "contextPack" whose `entry` describes the latest
-   * revision as TOON. Omit for an unpinned read.
+   * API name of the registered agent.
+   */
+  agentId: string;
+  /**
+   * `contextPackId` of the pack to run, from the list of packs the agent may
+   * use. Omit it for the base context read.
+   */
+  contextPack?: string;
+  /**
+   * Pins the call to this pack revision. If it is not the pack's current
+   * revision, the response is a single `userContext` entry with `sourceType`
+   * `contextPack` whose `entry` describes the latest revision as TOON. Omit it
+   * to read the current revision.
    */
   contextPackVersion?: number;
+  /**
+   * Current conversation ID.
+   */
   conversationId: string;
+  /**
+   * Time budget for assembling the pack's data needs: `QUICK` is tighter, for a
+   * reply that can do without some sources; `EXTENDED` allows longer assembly.
+   * No fixed duration is promised.
+   */
+  latencyBudget?: "QUICK" | "EXTENDED";
+  /**
+   * Individual or User ID of the authorized owner. Send `owner_type` with it.
+   */
   ownerId: string;
+  /**
+   * `individual` or `employee`, matching `owner_id`.
+   */
   ownerType?: OwnerType;
+  /**
+   * For a pack read: values for the pack's declared parameters, as strings,
+   * named without their leading colon. Pass task selectors such as `case_id`
+   * when you know them; a missing one can leave a data need incomplete.
+   */
   params?: { [key: string]: unknown };
 }
 
 export interface ContextPackSummary {
+  /**
+   * What the pack provides; use it to choose a pack.
+   */
   description?: string;
+  /**
+   * Context Pack ID.
+   */
   id?: string;
+  /**
+   * Context Pack name.
+   */
   name?: string;
   [key: string]: unknown;
 }
 
 /**
- * Empty object on a brand-new conversation.
+ * Context for one turn. Empty on a brand-new conversation.
  */
 export interface ContextResponse {
+  /**
+   * ID of this assembly, for tracing.
+   */
   contextId?: string;
+  /**
+   * Context Packs available for this turn (preview).
+   */
   contextPack?: ContextPackSummary[];
   /**
-   * ISO 8601.
+   * When the context was assembled (ISO 8601), when returned.
    */
   createdAt?: string;
+  /**
+   * Ontology snapshot, when the selected pack carries one. Read it separately
+   * from the text entries.
+   */
+  ontology?: { [key: string]: unknown };
+  /**
+   * Session ID, when returned.
+   */
   sessionId?: string;
+  /**
+   * Context entries; for a pack read, one per data need.
+   */
   userContext?: ContextEntry[];
   [key: string]: unknown;
 }
@@ -62,6 +145,7 @@ export const ContextPackRequestCodec = object([
   ["context_pack", "contextPack"],
   ["context_pack_version", "contextPackVersion"],
   ["conversation_id", "conversationId"],
+  ["latency_budget", "latencyBudget"],
   ["owner_id", "ownerId"],
   ["owner_type", "ownerType"],
 ]);

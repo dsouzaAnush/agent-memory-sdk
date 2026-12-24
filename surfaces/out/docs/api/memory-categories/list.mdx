@@ -1,6 +1,6 @@
 ---
-title: "List custom memory categories"
-description: "List custom memory categories. System categories (sys_ prefix) are not listed."
+title: "List memory categories"
+description: "List custom memory categories. Returns one page of the custom memory categories in the org."
 mode: wide
 api: GET /services/data/v{version}/ssot/agentic/memory-category
 authMethod: bearer
@@ -72,11 +72,14 @@ print(response.text)
 {
   "categoriesList": [
     {
-      "key": "value"
+      "memoryCategoryName": "ServiceCommitments",
+      "label": "Service commitments",
+      "lifetime": "DECAYING",
+      "decayDurationSeconds": 2592000
     }
   ],
-  "offset": 1,
-  "limit": 1
+  "offset": 0,
+  "limit": 20
 }
 ```
 
@@ -91,23 +94,24 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-System categories (sys_ prefix) are not listed.
+Returns one page of the custom memory categories in the org. System categories, with the `sys_` prefix, are not listed. Page with `limit` and `offset`.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 ## Query parameters
 
 <ParamField query="limit" type="integer">
+Results per page, 1 to 200.
 </ParamField>
 
 <ParamField query="offset" type="integer">
-Skip count. Omit or 0 on the first page.
+Number of results to skip. Omit it or send 0 on the first page.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -128,17 +132,28 @@ Bearer Salesforce OAuth access token.
 One page of custom categories.
 
 <ResponseField name="categoriesList" type="array">
+Custom categories on this page.
 </ResponseField>
 
 <ResponseField name="offset" type="integer">
+Offset of this page.
 </ResponseField>
 
 <ResponseField name="limit" type="integer">
+Page size used.
 </ResponseField>
+
+## Result
+
+The category list returns `categoriesList`. A successful list verifies configuration access; it does not show that extraction works.
+
+## Pagination
+
+To read the next page, add the number of returned items to `offset` and keep `limit` and the same filters. A page shorter than `limit` is the last.
 
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

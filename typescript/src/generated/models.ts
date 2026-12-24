@@ -2,19 +2,35 @@
 /* eslint-disable */
 
 /**
- * UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other
- * ISO forms are dropped by the Data Cloud transform.
+ * UTC timestamp with millisecond precision and a `Z` suffix, such as
+ * 2026-01-01T12:00:00.000Z. Timestamps in other ISO 8601 forms are dropped.
  */
 export type AceTimestamp = string;
 
 export interface LifecycleResult {
+  /**
+   * Conversation ID.
+   */
   conversationId?: string;
+  /**
+   * Session ID, when the request names a session.
+   */
   sessionId?: string;
   /**
-   * created, participantsAdded, entriesAdded or closed.
+   * Result of the request, such as `created`, `participantsAdded`,
+   * `entriesAdded` or `closed`.
    */
   statusCode?: string;
   [key: string]: unknown;
 }
 
+/**
+ * `individual` for an end user's Individual ID, `employee` for a Salesforce
+ * User ID.
+ */
 export type OwnerType = "individual" | "employee";
+
+/**
+ * Returned as the service sends it.
+ */
+export type PassThrough = { [key: string]: unknown };

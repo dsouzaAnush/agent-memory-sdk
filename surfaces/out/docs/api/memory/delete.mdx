@@ -1,6 +1,6 @@
 ---
 title: "Delete memories"
-description: "Delete memories by id. Delete explicit memory ids."
+description: "Delete memories by ID. Deletes the listed memories of a profile in one category."
 mode: wide
 api: DELETE /api/v1/agentic/memory
 authMethod: bearer
@@ -21,7 +21,7 @@ curl --fail-with-body -X DELETE \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/memory" \
   --url-query "profile_id=$PROFILE_ID" \
   --url-query "profile_type=$PROFILE_TYPE" \
-  --url-query "category=$CATEGORY" \
+  --url-query "category=sys_PROFILE_FACT" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN" \
   -H "Content-Type: application/json" \
   --data @request.json
@@ -31,7 +31,7 @@ curl --fail-with-body -X DELETE \
 {
   "memories": [
     {
-      "memoryId": "example_memory_id"
+      "memoryId": "example-memory-001"
     }
   ]
 }
@@ -45,7 +45,7 @@ const url = new URL(
 );
 url.searchParams.append("profile_id", process.env.PROFILE_ID);
 url.searchParams.append("profile_type", process.env.PROFILE_TYPE);
-url.searchParams.append("category", process.env.CATEGORY);
+url.searchParams.append("category", "sys_PROFILE_FACT");
 
 const response = await fetch(url, {
   method: "DELETE",
@@ -57,7 +57,7 @@ const response = await fetch(url, {
   body: JSON.stringify({
     "memories": [
       {
-        "memoryId": "example_memory_id"
+        "memoryId": "example-memory-001"
       }
     ]
   })
@@ -85,12 +85,12 @@ response = requests.request(
     params=[
         ("profile_id", os.environ["PROFILE_ID"]),
         ("profile_type", os.environ["PROFILE_TYPE"]),
-        ("category", os.environ["CATEGORY"])
+        ("category", "sys_PROFILE_FACT")
     ],
     json={
         "memories": [
             {
-                "memoryId": "example_memory_id"
+                "memoryId": "example-memory-001"
             }
         ]
     },
@@ -109,14 +109,10 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example_status_code",
+  "statusCode": "deleted",
   "memories": [
     {
-      "memoryId": "example_memory_id",
-      "content": "example_content",
-      "metadata": {
-        "key": "value"
-      }
+      "memoryId": "example-memory-001"
     }
   ]
 }
@@ -129,20 +125,22 @@ print(response.text)
 
 <div className="ace-operation-note">
 
-Delete explicit memory ids. No wildcard delete; enumerate with listMemory first.
+Deletes the listed memories of a profile in one category. Name each memory by ID; there is no wildcard delete, so read the memories first to get their IDs. Deletion can't be undone.
 
 </div>
 
 ## Query parameters
 
 <ParamField query="profile_id" type="string" required>
+<Badge variant="warning">Required for profile-scoped categories</Badge> Individual or User ID whose memory to use. Send `profile_type` with it.
 </ParamField>
 
 <ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
+<Badge variant="warning">Required for profile-scoped categories</Badge> `individual` for an Individual ID, `employee` for a User ID.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>
-Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -154,7 +152,7 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="agent_id" type="string">
-Optional on the memory APIs; the SDKs always send it.
+API name of the registered agent; selects the agent's data space. Optional.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>
@@ -167,9 +165,11 @@ application/json.
 ## Body parameters
 
 <ParamField body="memories" type="array" required>
+Memories to delete. At least one.
 
 <Expandable title="memories item fields">
 <ParamField body="memories[].memoryId" type="string" required>
+ID of the memory to delete.
 </ParamField>
 </Expandable>
 </ParamField>
@@ -178,28 +178,37 @@ application/json.
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge></div>
 
-Tombstones accepted.
+The deletions were accepted.
 
 <ResponseField name="statusCode" type="string">
+Result of the request: `created`, `updated` or `deleted`.
 </ResponseField>
 
 <ResponseField name="memories" type="array">
+The memories written or deleted.
 
 <Expandable title="memories item fields">
 <ResponseField name="memories[].memoryId" type="string">
+Memory ID. After an update, a new ID that supersedes the replaced memory.
 </ResponseField>
 
 <ResponseField name="memories[].content" type="string">
+Memory text. Empty for a deleted memory.
 </ResponseField>
 
 <ResponseField name="memories[].metadata" type="map">
+Metadata stored with the memory. Empty for a deleted memory.
 </ResponseField>
 </Expandable>
 </ResponseField>
 
+## Result
+
+Deletion is permanent. Read the current profile and exact memory IDs before a separately authorized deletion.
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-delete-memories.html">Salesforce documentation</a>.</div>
 

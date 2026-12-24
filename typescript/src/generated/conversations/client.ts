@@ -7,12 +7,13 @@ import {
   type RequestOptions,
   Transport,
 } from "../_/index.js";
-import type { LifecycleResult, OwnerType } from "../models.js";
+import type { LifecycleResult, OwnerType, PassThrough } from "../models.js";
 import {
   type AddEntriesRequest as AddEntriesRequest$,
   AddEntriesRequestCodec,
   type ConversationGraph,
   type ConversationList,
+  type ConversationUpdateRequest,
   type CreateConversationRequest,
 } from "./models.js";
 
@@ -25,25 +26,62 @@ export interface ClientOptions extends BaseClientOptions {
 
 export interface Client {
   /**
-   * Append entries (messages and traces)
+   * Add messages, traces, or entries to a conversation
+   *
+   * Adds messages and traces to a session of a conversation, in order, so later
+   * turns and memory extraction can use them. Message entries need non-empty
+   * `content`; trace details go in `variable`. Acceptance does not mean memory
+   * extraction has finished.
    */
   addEntries(request: AddEntriesRequest, options?: RequestOptions): Promise<AddEntriesResponse>;
   /**
-   * Close a conversation
+   * Submit a request to close a conversation
+   *
+   * Closes a conversation once its work is finished, together with any sessions
+   * still open. No more entries can be added afterwards. The request is
+   * accepted asynchronously; acceptance does not mean memory extraction has
+   * finished.
    */
   close(request: CloseRequest, options?: RequestOptions): Promise<CloseResponse>;
   /**
-   * Create a conversation
+   * Create a conversation for an authorized owner
+   *
+   * Creates a conversation owned by one end user or employee. Create a session
+   * next: reads of the conversation return 404 until it has one.
    */
   create(request: CreateRequest, options?: RequestOptions): Promise<CreateResponse>;
   /**
-   * Get conversation history
+   * Soft-delete a conversation
+   *
+   * Soft-deletes a conversation by its ID. It is not documented whether memory
+   * already extracted from the conversation is removed; delete that memory
+   * separately.
+   */
+  delete(request: DeleteRequest, options?: RequestOptions): Promise<DeleteResponse>;
+  /**
+   * Get a conversation data graph
+   *
+   * Returns one conversation with its sessions and their entries, messages and
+   * traces, one page at a time. Filter by session, participant, entry type or
+   * scope. Sessions here carry `sessionId`; the session list calls the same
+   * value `id`.
    */
   get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
   /**
-   * List conversations for an owner
+   * List conversations for an authorized owner
+   *
+   * Returns one page of the owner's conversations that the caller can access,
+   * with a token for the next page. Filter by status, time range or
+   * participant, and choose the fields to return.
    */
   list(request: ListRequest, options?: RequestOptions): Promise<ListResponse>;
+  /**
+   * Rename a conversation
+   *
+   * Changes the display name of an existing conversation. Read the conversation
+   * afterwards to confirm the new name.
+   */
+  update(request: UpdateRequest, options?: RequestOptions): Promise<UpdateResponse>;
 }
 
 export function createClient(options: ClientOptions): Client {
@@ -55,18 +93,26 @@ export function bind(transport: Transport): Client {
     addEntries: (request, options) => transport.send(AddEntriesOperation, request, options),
     close: (request, options) => transport.send(CloseOperation, request, options),
     create: (request, options) => transport.send(CreateOperation, request, options),
+    delete: (request, options) => transport.send(DeleteOperation, request, options),
     get: (request, options) => transport.send(GetOperation, request, options),
     list: (request, options) => transport.send(ListOperation, request, options),
+    update: (request, options) => transport.send(UpdateOperation, request, options),
   };
 }
 
 export type AddEntriesRequest = {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
 } & AddEntriesRequest$;
 
 export type AddEntriesResponse = LifecycleResult;
 
 export interface CloseRequest {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
 }
 
@@ -76,47 +122,109 @@ export type CreateRequest = CreateConversationRequest;
 
 export type CreateResponse = LifecycleResult;
 
-export interface GetRequest {
+export interface DeleteRequest {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
+}
+
+export type DeleteResponse = PassThrough;
+
+export interface GetRequest {
+  /**
+   * Conversation ID.
+   */
+  conversationId: string;
+  /**
+   * Owner of the conversation: the end user's Individual ID, or the User ID of
+   * an employee owner. Send `owner_type` with it.
+   */
   ownerId: string;
+  /**
+   * `individual` when `owner_id` is an Individual ID, `employee` when it is a
+   * User ID.
+   */
   ownerType?: OwnerType;
   /**
-   * Docs list messages | traces | all; the Python SDK sends TRACES.
+   * What to return: `messages`, `traces` or `all`. Defaults to `all`.
    */
   scope?: "all" | "messages" | "traces" | "TRACES";
   /**
-   * Restrict to one session.
+   * Return only this session.
    */
   sessionId?: string;
+  /**
+   * Return only items that include this participant.
+   */
   participantId?: string;
   /**
-   * The previous page's nextPageToken; keep the other filters unchanged.
+   * `nextPageToken` from the previous page. Keep every other parameter
+   * unchanged.
    */
   pageToken?: string;
+  /**
+   * Return only entries of this type, such as `user_message`.
+   */
+  type?: string;
+  /**
+   * Results per page.
+   */
+  pageSize?: number;
 }
 
 export type GetResponse = ConversationGraph;
 
 export interface ListRequest {
+  /**
+   * Owner of the conversation: the end user's Individual ID, or the User ID of
+   * an employee owner. Send `owner_type` with it.
+   */
   ownerId: string;
+  /**
+   * `individual` when `owner_id` is an Individual ID, `employee` when it is a
+   * User ID.
+   */
   ownerType: OwnerType;
+  /**
+   * Return only conversations or sessions in this status.
+   */
   status?: string;
   /**
-   * Time filter; the grammar is not published.
+   * Time filter. Its grammar is not published; use an expression your org
+   * supports.
    */
   timeRange?: string;
   /**
-   * Projected fields, repeated per field (fields=id&fields=name).
+   * Fields to return. Repeat the parameter once per field:
+   * `fields=id&fields=name`.
    */
   fields?: string[];
+  /**
+   * Return only items that include this participant.
+   */
   participantId?: string;
   /**
-   * The previous page's nextPageToken; keep the other filters unchanged.
+   * `nextPageToken` from the previous page. Keep every other parameter
+   * unchanged.
    */
   pageToken?: string;
+  /**
+   * Results per page, 1 to 200. Defaults to 50.
+   */
+  pageSize?: number;
 }
 
 export type ListResponse = ConversationList;
+
+export type UpdateRequest = {
+  /**
+   * Conversation ID.
+   */
+  conversationId: string;
+} & ConversationUpdateRequest;
+
+export type UpdateResponse = LifecycleResult;
 
 const AddEntriesOperation: Operation = {
   method: "POST",
@@ -142,10 +250,17 @@ const CreateOperation: Operation = {
   errors: { "409": false, default: true },
 };
 
+const DeleteOperation: Operation = {
+  method: "DELETE",
+  route: "/api/v1/agentic/conversations/{conversationId}",
+  response: null,
+  errors: { default: true },
+};
+
 const GetOperation: Operation = {
   method: "GET",
   route: "/api/v1/agentic/conversations/{conversationId}",
-  query: { ownerId: "owner_id", ownerType: "owner_type", scope: "scope", sessionId: "session_id", participantId: "participant_id", pageToken: "page_token" },
+  query: { ownerId: "owner_id", ownerType: "owner_type", scope: "scope", sessionId: "session_id", participantId: "participant_id", pageToken: "page_token", type: "type", pageSize: "page_size" },
   response: null,
   errors: { default: true },
 };
@@ -153,7 +268,15 @@ const GetOperation: Operation = {
 const ListOperation: Operation = {
   method: "GET",
   route: "/api/v1/agentic/conversations",
-  query: { ownerId: "owner_id", ownerType: "owner_type", status: "status", timeRange: "time_range", fields: "fields", participantId: "participant_id", pageToken: "page_token" },
+  query: { ownerId: "owner_id", ownerType: "owner_type", status: "status", timeRange: "time_range", fields: "fields", participantId: "participant_id", pageToken: "page_token", pageSize: "page_size" },
+  response: null,
+  errors: { default: true },
+};
+
+const UpdateOperation: Operation = {
+  method: "PATCH",
+  route: "/api/v1/agentic/conversations/{conversationId}",
+  body: "flat",
   response: null,
   errors: { default: true },
 };

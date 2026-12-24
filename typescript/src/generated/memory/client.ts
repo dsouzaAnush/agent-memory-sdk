@@ -7,12 +7,20 @@ import {
   type RequestOptions,
   Transport,
 } from "../_/index.js";
-import type { OwnerType } from "../models.js";
+import type { OwnerType, PassThrough } from "../models.js";
+import {
+  type Client as CategoriesClient,
+  bind as bindCategories,
+} from "./categories/client.js";
 import type {
   MemoryPage,
   MemoryWriteRequest,
   MemoryWriteResponse,
 } from "./models.js";
+import {
+  type Client as PromptsClient,
+  bind as bindPrompts,
+} from "./prompts/client.js";
 
 export interface ClientOptions extends BaseClientOptions {
   /**
@@ -23,25 +31,42 @@ export interface ClientOptions extends BaseClientOptions {
 
 export interface Client {
   /**
-   * Delete memories by id
+   * Delete memories by ID
    *
-   * Delete explicit memory ids. No wildcard delete; enumerate with listMemory
-   * first.
+   * Deletes the listed memories of a profile in one category. Name each memory
+   * by ID; there is no wildcard delete, so read the memories first to get their
+   * IDs. Deletion can't be undone.
    */
   delete(request: DeleteRequest, options?: RequestOptions): Promise<DeleteResponse>;
   /**
-   * List stored memories for a profile
+   * Read one memory by its ID
+   *
+   * Returns one memory by its ID, such as an ID from a memory list. Send the
+   * same profile and category you used for that read; the category is required
+   * here even though the reference lists a default.
+   */
+  get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
+  /**
+   * Read memories in an explicitly selected profile category
+   *
+   * Returns one page of the memories stored for a profile in one category, with
+   * their IDs. Read each category separately. Pass `nextPageToken` as
+   * `page_token` for the next page.
    */
   list(request: ListRequest, options?: RequestOptions): Promise<ListResponse>;
   /**
    * Create or update memories
    *
-   * One operation, two shapes. Entries without `memoryId` are created;
-   * entries with one replace that memory, and the response carries a NEW
-   * memoryId that supersedes the old one. Not idempotent: a replayed create
-   * adds a duplicate, a replayed update targets an id that no longer exists.
+   * Adds memories to a profile in one category, or replaces existing ones. An
+   * entry without `memoryId` creates a memory. An entry with a `memoryId`
+   * replaces that memory, and the response gives it a new ID that supersedes
+   * the old one: keep the returned IDs. The request is not idempotent: sending
+   * a create again adds a duplicate, and sending an update again targets an ID
+   * that no longer exists.
    */
   write(request: WriteRequest, options?: RequestOptions): Promise<WriteResponse>;
+  readonly categories: CategoriesClient;
+  readonly prompts: PromptsClient;
 }
 
 export function createClient(options: ClientOptions): Client {
@@ -49,48 +74,120 @@ export function createClient(options: ClientOptions): Client {
 }
 
 export function bind(transport: Transport): Client {
+  let categoriesClient: CategoriesClient | undefined;
+  let promptsClient: PromptsClient | undefined;
   return {
     delete: (request, options) => transport.send(DeleteOperation, request, options),
+    get: (request, options) => transport.send(GetOperation, request, options),
     list: (request, options) => transport.send(ListOperation, request, options),
     write: (request, options) => transport.send(WriteOperation, request, options),
+    get categories() {
+      return (categoriesClient ??= bindCategories(transport));
+    },
+    get prompts() {
+      return (promptsClient ??= bindPrompts(transport));
+    },
   };
 }
 
 export interface DeleteRequest {
+  /**
+   * Individual or User ID whose memory to use. Send `profile_type` with it.
+   */
   profileId: string;
+  /**
+   * `individual` for an Individual ID, `employee` for a User ID.
+   */
   profileType: OwnerType;
   /**
-   * Memory category. Built-ins are documented as sys_PROFILE_FACT /
-   * sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+   * Memory category: a built-in category (`sys_PROFILE_FACT` or
+   * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
+   * explicitly; a scoped caller that omits it can be refused.
    */
   category: string;
+  /**
+   * Memories to delete. At least one.
+   */
   memories: { memoryId: string }[];
 }
 
 export type DeleteResponse = MemoryWriteResponse;
 
-export interface ListRequest {
+export interface GetRequest {
+  /**
+   * Memory ID.
+   */
+  memoryId: string;
+  /**
+   * Individual or User ID whose memory to use. Send `profile_type` with it.
+   */
   profileId: string;
+  /**
+   * `individual` for an Individual ID, `employee` for a User ID.
+   */
   profileType: OwnerType;
   /**
-   * Memory category. Built-ins are documented as sys_PROFILE_FACT /
-   * sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+   * Memory category: a built-in category (`sys_PROFILE_FACT` or
+   * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
+   * explicitly; a scoped caller that omits it can be refused.
    */
   category: string;
+  /**
+   * Return the memory's metadata. Defaults to false.
+   */
+  includeMetadata?: boolean;
+}
+
+export type GetResponse = PassThrough;
+
+export interface ListRequest {
+  /**
+   * Individual or User ID whose memory to use. Send `profile_type` with it.
+   */
+  profileId: string;
+  /**
+   * `individual` for an Individual ID, `employee` for a User ID.
+   */
+  profileType: OwnerType;
+  /**
+   * Memory category: a built-in category (`sys_PROFILE_FACT` or
+   * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
+   * explicitly; a scoped caller that omits it can be refused.
+   */
+  category: string;
+  /**
+   * Memories per page.
+   */
   pageSize?: number;
+  /**
+   * `nextPageToken` from the previous page.
+   */
   pageToken?: string;
+  /**
+   * Not described in the published reference. Defaults to false.
+   */
   isUnified?: boolean;
+  /**
+   * Return each memory's metadata. Defaults to false.
+   */
   includeMetadata?: boolean;
 }
 
 export type ListResponse = MemoryPage;
 
 export type WriteRequest = {
+  /**
+   * Individual or User ID whose memory to use. Send `profile_type` with it.
+   */
   profileId: string;
+  /**
+   * `individual` for an Individual ID, `employee` for a User ID.
+   */
   profileType: OwnerType;
   /**
-   * Memory category. Built-ins are documented as sys_PROFILE_FACT /
-   * sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.
+   * Memory category: a built-in category (`sys_PROFILE_FACT` or
+   * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
+   * explicitly; a scoped caller that omits it can be refused.
    */
   category: string;
 } & MemoryWriteRequest;
@@ -102,6 +199,14 @@ const DeleteOperation: Operation = {
   route: "/api/v1/agentic/memory",
   query: { profileId: "profile_id", profileType: "profile_type", category: "category" },
   body: "flat",
+  response: null,
+  errors: { default: true },
+};
+
+const GetOperation: Operation = {
+  method: "GET",
+  route: "/api/v1/agentic/memory/{memoryId}",
+  query: { profileId: "profile_id", profileType: "profile_type", category: "category", includeMetadata: "include_metadata" },
   response: null,
   errors: { default: true },
 };

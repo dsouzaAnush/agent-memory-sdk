@@ -7,8 +7,7 @@ Read one memory by its identifier.
 # description
 GET /api/v1/agentic/memory/{memoryId}
 
-The reference defaults `category` to PROFILE_FACT, but on CP omitting it
-returned 403 and sys_PROFILE_FACT returned 200, so it is required here.
+Returns one memory by its ID, such as an ID from a memory list. Send the same profile and category you used for that read; the category is required here even though the reference lists a default.
 
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --memory-id EXAMPLE_ID --category EXAMPLE_ID --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --memory-id EXAMPLE_ID --profile-id EXAMPLE_ID --profile-type individual --category sys_PROFILE_FACT --include-metadata --json

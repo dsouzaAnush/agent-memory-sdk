@@ -7,7 +7,9 @@ Soft-delete a conversation.
 # description
 DELETE /api/v1/agentic/conversations/{conversationId}
 
-The success status is not yet documented.
+Writes default to disabled. Review --dry-run before enabling --allow-write. Interactive execution asks for confirmation; automation requires --no-prompt --confirm FINGERPRINT. Read affected state before retrying an uncertain outcome.
+
+Soft-deletes a conversation by its ID. It is not documented whether memory already extracted from the conversation is removed; delete that memory separately.
 
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --agent-id EXAMPLE_ID --conversation-id EXAMPLE_ID --dry-run --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --agent-id AGENT_API_NAME --conversation-id EXAMPLE_ID --dry-run --json

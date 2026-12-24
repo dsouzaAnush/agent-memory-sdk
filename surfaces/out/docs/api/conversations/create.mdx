@@ -1,6 +1,6 @@
 ---
 title: "Create conversation"
-description: "Create a conversation."
+description: "Create a conversation for an authorized owner. Creates a conversation owned by one end user or employee."
 mode: wide
 api: POST /api/v1/agentic/conversations
 authMethod: bearer
@@ -27,9 +27,14 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "conversationId": "example_conversation_id",
-  "conversationOwnerId": "example_conversation_owner_id",
-  "ownerType": "individual"
+  "conversationId": "employee-case-conversation-001",
+  "conversationOwnerId": "005000000000001AAA",
+  "ownerType": "employee",
+  "name": "Case CS-1042 follow-up",
+  "channel": {
+    "type": "web",
+    "id": "agent-sdk"
+  }
 }
 ```
 
@@ -49,9 +54,14 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "conversationId": "example_conversation_id",
-    "conversationOwnerId": "example_conversation_owner_id",
-    "ownerType": "individual"
+    "conversationId": "employee-case-conversation-001",
+    "conversationOwnerId": "005000000000001AAA",
+    "ownerType": "employee",
+    "name": "Case CS-1042 follow-up",
+    "channel": {
+      "type": "web",
+      "id": "agent-sdk"
+    }
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -76,9 +86,14 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "conversationId": "example_conversation_id",
-        "conversationOwnerId": "example_conversation_owner_id",
-        "ownerType": "individual"
+        "conversationId": "employee-case-conversation-001",
+        "conversationOwnerId": "005000000000001AAA",
+        "ownerType": "employee",
+        "name": "Case CS-1042 follow-up",
+        "channel": {
+            "type": "web",
+            "id": "agent-sdk"
+        }
     },
     timeout=30, allow_redirects=False,
 )
@@ -96,8 +111,8 @@ print(response.text)
 ```json JSON
 {
   "statusCode": "example_status_code",
-  "conversationId": "example_conversation_id",
-  "sessionId": "example_session_id"
+  "conversationId": "employee-case-conversation-001",
+  "sessionId": "employee-case-session-001"
 }
 ```
 
@@ -105,6 +120,12 @@ print(response.text)
 
 </aside>
 <div className="ace-reference-fields">
+
+<div className="ace-operation-note">
+
+Creates a conversation owned by one end user or employee. Create a session next: reads of the conversation return 404 until it has one.
+
+</div>
 
 <section id="request-headers" className="ace-header-fields">
 
@@ -115,14 +136,19 @@ Bearer runtime identity token.
 </ParamField>
 
 <ParamField header="dataspace" type="string" default="default">
+Data space of the agent. Defaults to `default`.
+
 SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 </ParamField>
 
 <ParamField header="owner_id" type="string">
+Individual or User ID of the authorized owner; the same owner as the request body.
+
 SDK extension: Sent by the SDKs on ingestion; not in the published reference.
 </ParamField>
 
 <ParamField header="agent_id" type="string" required>
+API name of the registered agent the call acts for.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>
@@ -135,54 +161,68 @@ application/json.
 ## Body parameters
 
 <ParamField body="conversationId" type="string" required>
+ID for the new conversation, chosen by the caller.
 </ParamField>
 
 <ParamField body="conversationOwnerId" type="string" required>
+Individual or User ID of the authorized owner.
 </ParamField>
 
 <ParamField body="ownerType" type="string" values="individual, employee" default="individual" required>
+`individual` when the owner is an Individual ID, `employee` when it is a User ID.
 </ParamField>
 
 <ParamField body="name" type="string">
+Display name of the conversation.
 </ParamField>
 
 <ParamField body="channel" type="object">
+Channel the conversation happens in.
 
 <Expandable title="channel fields">
 <ParamField body="channel.type" type="string" required>
+Channel type: `web`, `chat`, `voice`, `sms`, `email` or `other`.
 </ParamField>
 
 <ParamField body="channel.id" type="string" required>
+Your identifier for the channel.
 </ParamField>
 </Expandable>
 </ParamField>
 
 <ParamField body="variable" type="map">
+Extra metadata for the conversation, as string keys and values.
 </ParamField>
 
 ## Response fields
 
 <div className="ace-response-status"><Badge variant="success">200 OK</Badge> <Badge variant="success">201 Created</Badge></div>
 
-Created (201) or accepted (202). Acceptance does not mean extraction has finished.
+Created (201) or accepted (202). Acceptance does not mean memory extraction has finished.
 
 <ResponseField name="statusCode" type="string">
-created, participantsAdded, entriesAdded or closed.
+Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or `closed`.
 </ResponseField>
 
 <ResponseField name="conversationId" type="string">
+Conversation ID.
 </ResponseField>
 
 <ResponseField name="sessionId" type="string">
+Session ID, when the request names a session.
 </ResponseField>
+
+## Result
+
+[Get Conversation](/api/conversations/get) returns 404 until the conversation has a session. [Create a session](/api/conversations/create-session) next.
 
 ## Errors
 
 <ApiErrors statuses="409" />
 
-- `409`: Already exists. SDKs treat this as success (returning user / retried lifecycle call).
+- `409`: Already exists, for example when a request is sent again or a returning user starts the same conversation. Treat it as success.
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 <div className="ace-source">Based on <a href="https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-create-conversation.html">Salesforce documentation</a>.</div>
 

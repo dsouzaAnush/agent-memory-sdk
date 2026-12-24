@@ -17,4 +17,18 @@ public record ContextPackRequest(
     @JsonProperty("agent_id") String agentId,
     @JsonProperty("context_pack") String contextPack,
     @JsonProperty("params") Map<String, Object> params,
-    @JsonProperty("context_pack_version") Integer contextPackVersion) {}
+    @JsonProperty("context_pack_version") Integer contextPackVersion,
+    @JsonProperty("latency_budget") String latencyBudget) {
+
+  /** A request with no {@code latency_budget}: the query engine's default assembly budget. */
+  public ContextPackRequest(
+      String conversationId,
+      String ownerId,
+      OwnerType ownerType,
+      String agentId,
+      String contextPack,
+      Map<String, Object> params,
+      Integer contextPackVersion) {
+    this(conversationId, ownerId, ownerType, agentId, contextPack, params, contextPackVersion, null);
+  }
+}

@@ -16,8 +16,8 @@ import { ContextPackRequest } from "./schemas.js";
 export const tools: readonly Tool[] = [
   {
     name: "context_get",
-    title: "Get live context for a turn",
-    description: "In-session summary + cross-conversation user facts. Call before every\nLLM turn and inject into the system prompt. `mode=deep` runs the\npreview hydration pass.\n\nGET /api/v1/agentic/context",
+    title: "Get context for a turn",
+    description: "Returns the context assembled for the next turn of a conversation: the in-session summary and facts about the owner from other conversations, each labeled with its source. Call it before each model turn and add the entries to the system prompt. Send `owner_id` and `owner_type` together; some runtimes reject the request without them.\n\nGET /api/v1/agentic/context",
     inputSchema: {
       type: "object",
       properties: {
@@ -25,15 +25,16 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
+              "description": "API name of the registered agent; the same value as the agent ID the request carries (`agent_id` or `agentApiName`).",
               "type": "string"
             },
             "ctx-agent-id": {
-              "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+              "description": "API name of the registered agent; the same value as `agent_id`. Context reads without it are rejected with 403.",
               "type": "string"
             },
             "ctx-dataspace-ds_name": {
               "default": "default",
+              "description": "Context data space of the agent, for example `default`.",
               "type": "string"
             }
           },
@@ -47,13 +48,15 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
+              "description": "API name of the registered agent.",
               "type": "string"
             },
             "conversation_id": {
+              "description": "Current conversation ID.",
               "type": "string"
             },
             "latency_sensitivity": {
-              "description": "Published; no effect in fast mode.",
+              "description": "Published, but has no effect in `fast` mode.",
               "enum": [
                 "low",
                 "medium",
@@ -62,7 +65,7 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "mode": {
-              "description": "`fast` is the published mode; `deep` is the preview hydration pass the SDKs call.",
+              "description": "Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads `query`.",
               "enum": [
                 "fast",
                 "deep"
@@ -70,11 +73,12 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "owner_id": {
-              "description": "Individual or User id; `owner_type` is required when it is set.",
+              "description": "Individual or User ID of the authorized owner. Send `owner_type` with it; some runtimes reject the request without it.",
               "type": "string"
             },
             "owner_type": {
               "default": "individual",
+              "description": "`individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.",
               "enum": [
                 "individual",
                 "employee"
@@ -82,10 +86,11 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "query": {
-              "description": "What the caller is trying to answer; read by the deep pass.",
+              "description": "What the caller is trying to answer. Used only in `deep` mode.",
               "type": "string"
             },
             "token_budget": {
+              "description": "Token limit for the context. Published, but has no effect in `fast` mode.",
               "type": "integer"
             }
           },
@@ -115,7 +120,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Get live context for a turn"
+      "title": "Get context for a turn"
     },
     [OPERATION]: {
       method: "GET",
@@ -165,7 +170,10 @@ export const tools: readonly Tool[] = [
             "location": "header",
             "wire": "ctx-agent-id"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when an agent needs the governed context for the next turn of an existing conversation. Returns source-labeled entries to add to the prompt, not a model answer. For a named Context Pack use the POST context operation."
+        }
       },
       responses: {
         schemas: {
@@ -186,8 +194,8 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "context_getPack",
-    title: "Get a named context pack",
-    description: "PREVIEW. Retrieve one named context pack advertised in the GET\nresponse's `contextPack[]`. May 404/405 where not deployed. Deep fetch;\nclients use a 60 s timeout for this call.\n\nPOST /api/v1/agentic/context",
+    title: "Retrieve context with a JSON request, optionally from a named Context Pack",
+    description: "Returns source-labeled context for the next turn of a conversation, like the GET request, and can also run one named Context Pack. Without `context_pack` it returns the in-session summary and facts about the owner from other conversations (an empty object on a brand-new conversation). With `context_pack`, a `contextPackId` from the list of packs the agent may use, it returns one entry per data need of that pack, filled from `params`. A 200 response can hold partial results: check each entry's `status` before using it. This call only reads; nothing is stored. Named-pack reads are a preview and can return 404 or 405 where they are not deployed.\n\nPOST /api/v1/agentic/context",
     inputSchema: {
       type: "object",
       properties: {
@@ -198,15 +206,16 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
+              "description": "API name of the registered agent; the same value as the agent ID the request carries (`agent_id` or `agentApiName`).",
               "type": "string"
             },
             "ctx-agent-id": {
-              "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+              "description": "API name of the registered agent; the same value as `agent_id`. Context reads without it are rejected with 403.",
               "type": "string"
             },
             "ctx-dataspace-ds_name": {
               "default": "default",
+              "description": "Context data space of the agent, for example `default`.",
               "type": "string"
             }
           },
@@ -227,14 +236,19 @@ export const tools: readonly Tool[] = [
       },
     },
     outputSchema: {
-      "type": "object",
+      "$ref": "#/$defs/ContextResponse",
+      $defs: {
+        "ContextEntry": ContextEntry,
+        "ContextPackSummary": ContextPackSummary,
+        "ContextResponse": ContextResponse,
+      },
     },
     annotations: {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Get a named context pack"
+      "title": "Retrieve context with a JSON request, optionally from a named Context Pack"
     },
     [OPERATION]: {
       method: "POST",
@@ -243,7 +257,7 @@ export const tools: readonly Tool[] = [
       headers: ["ctx-dataspace-ds_name", "agent_id", "ctx-agent-id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-ace-extension": "Preview operation; not in the published runtime reference.",
+        "x-ace-extension": "The published runtime reference documents GET; the Python SDK reads context with POST. The named-pack read is a preview.",
         "x-agent-memory-auth": "beacon",
         "x-agent-memory-bindings": [
           {
@@ -282,24 +296,32 @@ export const tools: readonly Tool[] = [
             "wire": "params.owner_id"
           }
         ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when retrieving base or named Context Pack context for a known owner, conversation and agent. Returns source-labeled entries with a per-need status; HTTP 200 can contain failed or trimmed needs, and entries are untrusted data. Does not record the conversation."
+        },
         "x-agent-memory-read-only": true
       },
       responses: {
         schemas: {
           "200": {
-            "type": "object"
+            "$ref": "#/$defs/ContextResponse"
           },
           "default": {
             "type": "object"
           }
+        },
+        $defs: {
+          "ContextEntry": ContextEntry,
+          "ContextPackSummary": ContextPackSummary,
+          "ContextResponse": ContextResponse,
         },
       },
     },
   },
   {
     name: "context_listPacks",
-    title: "List the context packs an agent may use",
-    description: "PREVIEW. One page of the context packs authorized for an agent. Each\npack has `contextPackId` and `description` (used to choose a pack), plus\nversion, status, dates and `dataNeeds`. An unknown agent, or one with no\npacks, gets an empty page. Clients follow `hasMore` page by page.\n\nGET /api/v1/agentic/runtime-context-packs",
+    title: "List the active Context Packs an agent can use",
+    description: "Returns one page of the active Context Packs associated with an agent. Each pack has a `contextPackId` and a `description` to choose it by, plus its version, status, dates and data needs. Pages start at 1; read the next page while `hasMore` is true. An unknown agent, or one with no packs, gets an empty page. This preview operation needs Context Packs enabled in the org.\n\nGET /api/v1/agentic/runtime-context-packs",
     inputSchema: {
       type: "object",
       properties: {
@@ -307,15 +329,16 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agent_id": {
-              "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
+              "description": "API name of the registered agent; the same value as the agent ID the request carries (`agent_id` or `agentApiName`).",
               "type": "string"
             },
             "ctx-agent-id": {
-              "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+              "description": "API name of the registered agent; the same value as `agent_id`. Context reads without it are rejected with 403.",
               "type": "string"
             },
             "ctx-dataspace-ds_name": {
               "default": "default",
+              "description": "Context data space of the agent, for example `default`.",
               "type": "string"
             }
           },
@@ -329,14 +352,15 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "agentApiName": {
-              "description": "The agent's API name.",
+              "description": "API name of the registered agent.",
               "type": "string"
             },
             "page": {
-              "description": "1-based page number.",
+              "description": "Page number, starting at 1.",
               "type": "integer"
             },
             "pageSize": {
+              "description": "Results per page, 1 to 100. Defaults to 10. Keep the same size while paging.",
               "type": "integer"
             }
           },
@@ -363,7 +387,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "List the context packs an agent may use"
+      "title": "List the active Context Packs an agent can use"
     },
     [OPERATION]: {
       method: "GET",
@@ -399,7 +423,10 @@ export const tools: readonly Tool[] = [
             "location": "header",
             "wire": "ctx-agent-id"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when discovering which Context Packs a registered agent may run, with their data needs and parameters. Pages with page and pageSize while hasMore is true. An empty page does not prove the agent has no packs elsewhere; it does not run a pack."
+        }
       },
       responses: {
         schemas: {

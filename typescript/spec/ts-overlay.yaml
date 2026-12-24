@@ -1,0 +1,14 @@
+# OpenAPI Overlay for the TypeScript SDK's generated client only (scripts/generate.ts
+# applies it after forge-overlay.yaml; the surfaces/ generator does not).
+overlay: 1.0.0
+info:
+  title: TypeScript SDK codegen
+  version: 1.0.0
+actions:
+  # params is the pack's own name -> value map, sent as given, as Python's
+  # get_context_pack sends it. Declared, params.owner_id would give the
+  # generated codec a nested ownerId <-> owner_id rename, so a caller's "ownerId"
+  # key would go out as owner_id. The client binds owner_id itself (client.ts).
+  - target: $.components.schemas.ContextPackRequest.properties.params.properties.owner_id
+    update:
+      x-forge-skip: true

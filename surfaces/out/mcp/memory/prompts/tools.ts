@@ -13,7 +13,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_prompts_create",
     title: "Create a memory category prompt",
-    description: "New prompts start inactive and unassociated. The reference documents 200; CP returned 201.\n\nPOST /services/data/v{version}/ssot/agentic/memory-category/prompts",
+    description: "Creates a curation prompt that tells extraction what to store in a custom category. New prompts start inactive and not associated with a category; associate and activate one with the prompt update operation.\n\nPOST /services/data/v{version}/ssot/agentic/memory-category/prompts",
     inputSchema: {
       type: "object",
       properties: {
@@ -25,7 +25,7 @@ export const tools: readonly Tool[] = [
           "properties": {
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -70,7 +70,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to add a memory curation prompt. The prompt starts inactive and unassociated; it does not extract anything until updated."
+        }
       },
       responses: {
         schemas: {
@@ -93,7 +96,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_prompts_delete",
     title: "Delete a memory category prompt",
-    description: "To pause curation instead, set isActive false. The reference documents 200; CP returned 204.\n\nDELETE /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
+    description: "Deletes a curation prompt. To pause extraction instead, set the prompt's `isActive` to false.\n\nDELETE /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -101,12 +104,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "promptId": {
-              "description": "Memory category prompt record ID.",
+              "description": "Record ID of the prompt.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -141,7 +144,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user explicitly asks to delete a memory curation prompt. To pause extraction instead, update the prompt with isActive false. Never retry automatically."
+        }
       },
       responses: {
         schemas: {
@@ -159,7 +165,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_prompts_get",
     title: "Read a memory category prompt",
-    description: "Read a memory category prompt\n\nGET /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
+    description: "Returns one curation prompt by its record ID.\n\nGET /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -167,12 +173,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "promptId": {
-              "description": "Memory category prompt record ID.",
+              "description": "Record ID of the prompt.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -213,7 +219,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants one memory curation prompt whose record ID is known. Returns the prompt; it does not run it."
+        }
       },
       responses: {
         schemas: {
@@ -233,7 +242,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_prompts_list",
     title: "List memory category prompts",
-    description: "List memory category prompts\n\nGET /services/data/v{version}/ssot/agentic/memory-category/prompts",
+    description: "Returns the curation prompts that extract memory into custom categories.\n\nGET /services/data/v{version}/ssot/agentic/memory-category/prompts",
     inputSchema: {
       type: "object",
       properties: {
@@ -242,7 +251,7 @@ export const tools: readonly Tool[] = [
           "properties": {
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -282,7 +291,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user wants the memory curation prompts in the org, with their categories and active flags. Does not run a prompt or extract memory."
+        }
       },
       responses: {
         schemas: {
@@ -302,7 +314,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_prompts_update",
     title: "Change, associate or activate a memory category prompt",
-    description: "Send only the fields to change. To start curation, set memoryCategory and isActive true.\n\nPATCH /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
+    description: "Changes a curation prompt's content, its category or whether it is active. Send only the fields to change, at least one. To start extraction into a category, set `memoryCategory` and set `isActive` to true; to pause it, set `isActive` to false.\n\nPATCH /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -313,12 +325,12 @@ export const tools: readonly Tool[] = [
           "additionalProperties": false,
           "properties": {
             "promptId": {
-              "description": "Memory category prompt record ID.",
+              "description": "Record ID of the prompt.",
               "type": "string"
             },
             "version": {
               "default": "68.0",
-              "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+              "description": "Salesforce API version, 66.0 or later, such as 68.0.",
               "type": "string"
             }
           },
@@ -364,7 +376,10 @@ export const tools: readonly Tool[] = [
             "location": "path",
             "wire": "version"
           }
-        ]
+        ],
+        "x-agent-memory-mcp": {
+          "useWhen": "Use this when the user asks to change a memory curation prompt, link it to a category, or turn extraction on or off. Send only the fields to change."
+        }
       },
       responses: {
         schemas: {

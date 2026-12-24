@@ -8,6 +8,8 @@
 import type { Field, Model, Type } from '@cloudflare/forge/plugin';
 import { enumValues as values, objectsOf, resolve, unwrap } from '../shared/types.js';
 
+export const HINT = 'x-agent-memory-docs';
+
 export interface Row {
   /** Wire path, such as `entries[].content`. */
   name: string;
@@ -19,6 +21,8 @@ export interface Row {
   deprecated?: boolean;
   /** `x-ace-extension`: present in the SDKs but not in the published reference. */
   extension?: string;
+  /** A warning Badge before the description, from the operation's `x-agent-memory-docs.badges`. */
+  badge?: string;
   children: Row[];
 }
 

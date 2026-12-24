@@ -1,6 +1,6 @@
 ---
-title: "Delete a memory category prompt"
-description: "Delete a memory category prompt. To pause curation instead, set isActive false."
+title: "Delete memory category prompt"
+description: "Delete a memory category prompt. Deletes a curation prompt."
 mode: wide
 api: DELETE /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}
 authMethod: bearer
@@ -85,18 +85,18 @@ Use your Salesforce instance URL and OAuth token, not the runtime origin and tok
 
 <div className="ace-operation-note">
 
-To pause curation instead, set isActive false. The reference documents 200; CP returned 204.
+Deletes a curation prompt. To pause extraction instead, set the prompt's `isActive` to false.
 
 </div>
 
 ## Path parameters
 
 <ParamField path="version" type="string" default="68.0" required>
-Salesforce API version, 66.0 or later (e.g. 68.0).
+Salesforce API version, 66.0 or later, such as 68.0.
 </ParamField>
 
 <ParamField path="promptId" type="string" required>
-Memory category prompt record ID.
+Record ID of the prompt.
 </ParamField>
 
 <section id="request-headers" className="ace-header-fields">
@@ -120,9 +120,13 @@ Deleted.
 
 A JSON object whose keys the spec leaves open.
 
+## Result
+
+No request body is required.
+
 ## Errors
 
-Other statuses: Any other non-2xx. 408/429/500/502/503/504 are retryable.
+Other statuses: Any other status. 408, 429, 500, 502, 503 and 504 are transient: a read can be sent again; read the current state before repeating a write.
 
 </div>
 </div>

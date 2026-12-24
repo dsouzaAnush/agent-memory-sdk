@@ -23,23 +23,37 @@ export interface ClientOptions extends BaseClientOptions {
 
 export interface Client {
   /**
-   * Add participants to a session
+   * Add participants to a conversation session
+   *
+   * Adds participants, such as a registered agent or an employee, to an active
+   * session so their part in the conversation is explicit. At least one
+   * participant is required.
    */
   addParticipants(request: AddParticipantsRequest, options?: RequestOptions): Promise<AddParticipantsResponse>;
   /**
-   * Close a session
+   * Submit a request to close a session
+   *
+   * Closes a session when the interaction ends, which starts the final memory
+   * extraction for it. The request is accepted asynchronously: acceptance does
+   * not mean extraction has finished or that later reads show the session
+   * closed. Whether memory is extracted depends on the agent's configuration.
    */
   close(request: CloseRequest, options?: RequestOptions): Promise<CloseResponse>;
   /**
-   * Create a session under a conversation
+   * Create a conversation session with participants
+   *
+   * Starts a session in an existing conversation for the next interaction and
+   * declares its first participants. The owner must match the conversation's
+   * owner, and at least one participant is required.
    */
   create(request: CreateRequest, options?: RequestOptions): Promise<CreateResponse>;
   /**
-   * List the sessions of a conversation
+   * List sessions in an authorized conversation
    *
-   * Session summaries (`id`, not `sessionId` as in getConversation). Some
-   * orgs omit CLOSED sessions from this index; getConversation still
-   * returns them.
+   * Returns one page of session summaries for a conversation, using the same
+   * owner and filters as the conversation read. Summaries carry `id`, where the
+   * conversation read uses `sessionId`. Some orgs leave closed sessions out of
+   * this list; the conversation read still returns them.
    */
   list(request: ListRequest, options?: RequestOptions): Promise<ListResponse>;
 }
@@ -58,44 +72,86 @@ export function bind(transport: Transport): Client {
 }
 
 export interface AddParticipantsRequest {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
+  /**
+   * Session ID.
+   */
   sessionId: string;
+  /**
+   * Participants to add. At least one.
+   */
   participants: Participant[];
 }
 
 export type AddParticipantsResponse = LifecycleResult;
 
 export interface CloseRequest {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
+  /**
+   * Session ID.
+   */
   sessionId: string;
 }
 
 export type CloseResponse = LifecycleResult;
 
 export type CreateRequest = {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
 } & CreateSessionRequest;
 
 export type CreateResponse = LifecycleResult;
 
 export interface ListRequest {
+  /**
+   * Conversation ID.
+   */
   conversationId: string;
+  /**
+   * Owner of the conversation: the end user's Individual ID, or the User ID of
+   * an employee owner. Send `owner_type` with it.
+   */
   ownerId: string;
+  /**
+   * `individual` when `owner_id` is an Individual ID, `employee` when it is a
+   * User ID.
+   */
   ownerType: OwnerType;
+  /**
+   * Return only conversations or sessions in this status.
+   */
   status?: string;
   /**
-   * Time filter; the grammar is not published.
+   * Time filter. Its grammar is not published; use an expression your org
+   * supports.
    */
   timeRange?: string;
   /**
-   * Projected fields, repeated per field (fields=id&fields=name).
+   * Fields to return. Repeat the parameter once per field:
+   * `fields=id&fields=name`.
    */
   fields?: string[];
+  /**
+   * Return only items that include this participant.
+   */
   participantId?: string;
   /**
-   * The previous page's nextPageToken; keep the other filters unchanged.
+   * `nextPageToken` from the previous page. Keep every other parameter
+   * unchanged.
    */
   pageToken?: string;
+  /**
+   * Results per page, 1 to 200.
+   */
+  pageSize?: number;
 }
 
 export type ListResponse = SessionList;
@@ -126,7 +182,7 @@ const CreateOperation: Operation = {
 const ListOperation: Operation = {
   method: "GET",
   route: "/api/v1/agentic/conversations/{conversationId}/sessions",
-  query: { ownerId: "owner_id", ownerType: "owner_type", status: "status", timeRange: "time_range", fields: "fields", participantId: "participant_id", pageToken: "page_token" },
+  query: { ownerId: "owner_id", ownerType: "owner_type", status: "status", timeRange: "time_range", fields: "fields", participantId: "participant_id", pageToken: "page_token", pageSize: "page_size" },
   response: null,
   errors: { default: true },
 };

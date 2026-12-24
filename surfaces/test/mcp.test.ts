@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type Binding, type Credentials } from '../mcp/server.ts';
+import { OPERATION, type Tool } from '../out/mcp/_/tool.js';
 import { operation, tools as generatedTools } from '../out/mcp/index.js';
 
 const readTools = generatedTools.filter((tool) => tool.annotations?.readOnlyHint === true || operation(tool).extensions?.['x-agent-memory-read-only'] === true);
@@ -239,5 +240,29 @@ describe('generated MCP server', () => {
     const result = await client.callTool({ name: 'conversations_list', arguments: {} });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toBeUndefined();
+  });
+
+  it('describes every tool for a model: useWhen first, no HTTP route', async () => {
+    const { client } = await connect({ allowWrites: true });
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      expect(tool.description, tool.name).toMatch(/^Use this when /);
+      const op = operation(generatedTools.find((t) => t.name === tool.name)!);
+      expect(tool.description, tool.name).not.toContain(`${op.method} ${op.path}`);
+    }
+  });
+
+  it('refuses to start when an operation has no useWhen', () => {
+    const tool = generatedTools.find((t) => t.name === 'memory_list')!;
+    const { 'x-agent-memory-mcp': _, ...extensions } = operation(tool).extensions ?? {};
+    const lacking = { ...tool, [OPERATION]: { ...operation(tool), extensions } } as Tool;
+    expect(() => createServer({ auth: stubAuth(), binding, tools: [lacking] })).toThrow(
+      /memory_list .*x-agent-memory-mcp\.useWhen must be a string starting "Use this when"/,
+    );
+    const malformed = {
+      ...tool,
+      [OPERATION]: { ...operation(tool), extensions: { ...extensions, 'x-agent-memory-mcp': { useWhen: 'Lists memories.' } } },
+    } as Tool;
+    expect(() => createServer({ auth: stubAuth(), binding, tools: [malformed] })).toThrow(/useWhen must be/);
   });
 });

@@ -7,5 +7,7 @@ Read a custom memory category by API name.
 # description
 GET /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}
 
+Returns one custom memory category by its API name.
+
 # examples
-- <%= config.bin %> <%= command.id %> --target-org my-org --category-name EXAMPLE_ID --json
+- <%= config.bin %> <%= command.id %> --target-org my-org --category-name ServiceCommitments --json
