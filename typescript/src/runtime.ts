@@ -563,7 +563,8 @@ export class ContextRuntime {
     // The newest version the SDK knows wins over an omitted or older one.
     version = resolvePackVersion(version as number | null, catalog.versions.get(contextPackId));
 
-    const allowedIds = catalog.allowedIds.size ? catalog.allowedIds : new Set(opts.fallbackIds ?? []);
+    // Fallback ids stand in only until the server has listed packs; after that its list is authoritative, even when empty.
+    const allowedIds = catalog.allowedIds.size || catalog.serverSeen ? catalog.allowedIds : new Set(opts.fallbackIds ?? []);
     if (catalog.removed.has(contextPackId)) {
       this.log.info(`[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: ${JSON.stringify(contextPackId)} was removed`);
       return packRemovedResult(
