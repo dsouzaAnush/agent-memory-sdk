@@ -18,6 +18,11 @@ export class IngestionError extends Error {
   }
 }
 
+/** True when a pack read failed because the pack is gone (404 / 410). */
+export function isPackRemovedError(error: unknown): boolean {
+  return error instanceof IngestionError && (error.statusCode === 404 || error.statusCode === 410);
+}
+
 export function isRetryable(error: unknown): boolean {
   if (error instanceof IngestionError) return RETRYABLE_CODES.has(error.statusCode);
   // fetch() rejects with TypeError on network failure; AbortSignal.timeout with TimeoutError.

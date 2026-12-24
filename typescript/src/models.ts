@@ -3,6 +3,7 @@
 // For full license text, see the LICENSE.txt file
 
 import type { Entry, EntryType } from './api-types.ts';
+import { ATTRIBUTE_TEXT_FIELD, lineageEntryId, mergeLineageAttributeText, type LineageEvent } from './lineage.ts';
 
 /**
  * Normalized event every adapter emits. Mirrors the Python `Record`
@@ -27,6 +28,27 @@ export interface AceRecord {
   timestamp: Date | string;
   /** Adapter-internal extras. Never sent to Beacon. */
   metadata?: Record<string, unknown>;
+  /**
+   * Explicit context lineage. Its `ace-ln-{eventId}-r{revision}` is sent as the
+   * entry id (so Beacon dedupes a re-sent revision) and its envelope is merged
+   * into `variable.AttributeText`. Needs a Trace record with a session, agent
+   * and interaction; see `checkLineageRecord`.
+   */
+  lineage?: LineageEvent | null;
+}
+
+/**
+ * Python `Record`'s lineage validator: a lineage record must be a bound Trace
+ * with an interaction, and its envelope must merge into `AttributeText`.
+ * Throws otherwise; a no-op for records without lineage.
+ */
+export function checkLineageRecord(record: AceRecord): void {
+  if (!record.lineage) return;
+  if (!record.session_id || !record.agent_id || !record.interaction_id) {
+    throw new Error('lineage requires a bound conversation, agent and interaction');
+  }
+  if ((record.category ?? 'Message') !== 'Trace') throw new Error('lineage AttributeText requires a Trace entry');
+  mergeLineageAttributeText(record.lineage, record.variable?.[ATTRIBUTE_TEXT_FIELD]);
 }
 
 const HAS_OFFSET = /(Z|[+-]\d{2}:?\d{2})$/i;
@@ -74,11 +96,17 @@ export function toEntries(records: readonly AceRecord[], ownerId: string): WireE
       category: r.category ?? 'Message',
     };
     if (r.interaction_id) entry.interactionId = r.interaction_id;
+    if (r.lineage) entry.id = lineageEntryId(r.lineage);
     if (r.content != null) entry.content = r.content;
     if (r.content_type != null) entry.contentType = r.content_type;
     if (r.attachments && r.attachments.length > 0) entry.attachments = r.attachments;
     if (r.variable && Object.keys(r.variable).length > 0) {
       entry.variable = normalizeTraceVariable(r.variable);
+    }
+    if (r.lineage) {
+      const variable: Record<string, unknown> = { ...entry.variable };
+      variable[ATTRIBUTE_TEXT_FIELD] = mergeLineageAttributeText(r.lineage, variable[ATTRIBUTE_TEXT_FIELD]);
+      entry.variable = variable;
     }
     return entry;
   });

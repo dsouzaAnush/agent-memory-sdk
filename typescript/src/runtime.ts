@@ -16,8 +16,11 @@ import {
   RECALL_TOOL_NAME,
   contextPackParams,
   memorySystemPromptGuidance,
+  packRemovedResult,
+  resolvePackVersion,
   versionMismatchEntry,
 } from './tool-specs.ts';
+import { isPackRemovedError } from './retry.ts';
 
 export type ContextMode = 'auto' | 'manual';
 export type ContextFormatter = (context: ContextResponse) => string;
@@ -40,6 +43,12 @@ export interface AdapterOptions {
   timeoutMs?: number;
   fetch?: typeof fetch;
   logger?: Pick<Console, 'info' | 'warn'>;
+  /**
+   * Milliseconds the context-pack catalog is reused before a mid-session
+   * refetch. Unset (default): fetched only when a session opens; `0`: every
+   * turn. Python's `context_pack_catalog_ttl_s`.
+   */
+  contextPackCatalogTtlMs?: number;
 }
 
 /**
@@ -62,7 +71,8 @@ export interface ContextPackToolOptions {
 }
 
 export type ContextPackResult =
-  | { status: 'ok'; context_pack_id: string; context: Record<string, unknown> }
+  | { status: 'ok'; context_pack_id: string; context_pack_version?: number; context: Record<string, unknown> }
+  | { status: 'pack_removed'; context_pack_id: string; valid_pack_ids: string[]; message: string }
   | { status: 'invalid_pack'; context_pack_id: string; valid_pack_ids: string[]; message: string }
   | { status: 'invalid_version'; context_pack_id: string; message: string }
   | {
@@ -110,9 +120,23 @@ function sentKeys(records: readonly AceRecord[]): string[] {
  * owner's last-written session as the fallback for calls without a session,
  * the context and pack reads, the per-agent pack catalog, and shutdown.
  */
+/** At most this many orgs' catalogs are kept; the least recently used is dropped and fetched again. */
+const MAX_CATALOGS = 1_000;
+
+/** While no catalog has loaded, how often a turn tries the fetch again. */
+const CATALOG_RETRY_MS = 30_000;
+
+/** `contextPackCatalogTtlMs` as given, or `null` (no mid-session refresh); a bad value throws. */
+function validateCatalogTtl(value: number | undefined): number | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error(`contextPackCatalogTtlMs must be a finite number >= 0, got ${String(value)}`);
+  }
+  return value;
+}
+
 export class ContextRuntime {
   readonly agentId: string;
-  readonly catalog: PackCatalog;
   readonly connections: AdapterConnections;
   readonly log: Pick<Console, 'info' | 'warn'>;
   private readonly name: string;
@@ -126,6 +150,10 @@ export class ContextRuntime {
   private readonly lastSessions = new Map<string, string>();
   private readonly opened = new Set<string>();
   private readonly catalogFetched = new Set<string>();
+  /** Context-pack catalogs, one per org (Context Service URL), least recently used first. */
+  private readonly catalogs = new Map<string, PackCatalog>();
+  private pinnedPackIds: string[] = [];
+  private readonly catalogTtlMs: number | null;
   private readonly seeds = new Map<string, Promise<string>>();
   /** The payload a session's auto-seed read, served once to the first recall (keyed by session and connection). */
   private readonly seededPayloads = new Map<string, ContextResponse>();
@@ -146,7 +174,7 @@ export class ContextRuntime {
       AiAgentVersionApiName: 'v1',
       AiAgentTemplateApiName: 'default',
     };
-    this.catalog = new PackCatalog(this.log);
+    this.catalogTtlMs = validateCatalogTtl(opts.contextPackCatalogTtlMs);
     this.connections = new AdapterConnections(name, {
       dataspace: opts.dataspace,
       ownerType: opts.ownerType,
@@ -343,7 +371,7 @@ export class ContextRuntime {
       for (const key of [...map.keys()]) if (key.startsWith(`${sessionId}\u0000`)) map.delete(key);
     }
     this.sent.delete(sessionId);
-    this.catalog.prompt.forget(sessionId);
+    for (const catalog of this.catalogs.values()) catalog.prompt.forget(sessionId);
     await Promise.all(managers.map(([, manager]) => manager.close()));
   }
 
@@ -357,7 +385,7 @@ export class ContextRuntime {
   async close(): Promise<void> {
     await this.settleTurns();
     await this.connections.close();
-    this.catalog.prompt.clear();
+    for (const catalog of this.catalogs.values()) catalog.prompt.clear();
   }
 
   private async closeConnection(conn: Connection): Promise<void> {
@@ -530,9 +558,22 @@ export class ContextRuntime {
       return notReady('no open connection for this turn');
     }
     if (!resolved.sessionId) return notReady('no session for this owner yet');
-    if (version === null) version = this.catalog.versions.get(contextPackId) ?? null;
+    const catalog = await this.catalogFor(resolved.conn);
+    catalog.seedPinned();
+    // The newest version the SDK knows wins over an omitted or older one.
+    version = resolvePackVersion(version as number | null, catalog.versions.get(contextPackId));
 
-    const allowed = [...(this.catalog.allowedIds.size ? this.catalog.allowedIds : new Set(opts.fallbackIds ?? []))].sort();
+    const allowedIds = catalog.allowedIds.size ? catalog.allowedIds : new Set(opts.fallbackIds ?? []);
+    if (catalog.removed.has(contextPackId)) {
+      this.log.info(`[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: ${JSON.stringify(contextPackId)} was removed`);
+      return packRemovedResult(
+        contextPackId,
+        [...allowedIds].filter((id) => !catalog.removed.has(id)),
+      );
+    }
+    // No catalog has loaded and nothing is pinned: retrieval isn't ready, rather than the pack invalid.
+    if (!allowedIds.size && !catalog.loaded) return notReady('context-pack catalog not loaded yet');
+    const allowed = [...allowedIds].sort();
     if (!allowed.includes(contextPackId)) {
       this.log.info(`[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: invalid pack id ${JSON.stringify(contextPackId)}`);
       return {
@@ -559,6 +600,14 @@ export class ContextRuntime {
         opts.timeoutMs ?? CONTEXT_PACK_TIMEOUT_MS,
       );
     } catch (error) {
+      if (isPackRemovedError(error)) {
+        this.log.info(`[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: ${JSON.stringify(contextPackId)} gone on the server`);
+        catalog.forget(contextPackId);
+        return packRemovedResult(
+          contextPackId,
+          [...catalog.allowedIds].filter((id) => !catalog.removed.has(id)),
+        );
+      }
       // Full error to the log; only its type reaches the model (messages can carry URLs or upstream text).
       this.log.warn(`[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: ${JSON.stringify(contextPackId)} request failed: ${describe(error)}`);
       return notReady(`request failed: ${error instanceof Error ? error.name : typeof error}`);
@@ -569,7 +618,7 @@ export class ContextRuntime {
         `[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: ${JSON.stringify(contextPackId)} → version_expired (requested=${version}, latest=${mismatch.version})`,
       );
       // So the next call, and the next catalog block, carry the fresh version.
-      this.catalog.patchVersion(contextPackId, mismatch.version);
+      catalog.patchVersion(contextPackId, mismatch.version);
       return {
         status: 'version_expired',
         context_pack_id: contextPackId,
@@ -582,7 +631,10 @@ export class ContextRuntime {
       };
     }
     this.log.info(`[${this.name}] ${CONTEXT_PACK_TOOL_NAME}: ${JSON.stringify(contextPackId)} → ok`);
-    return { status: 'ok', context_pack_id: contextPackId, context: payload };
+    // The version stamp tells the model, from history alone, which revision this result holds.
+    return version === null
+      ? { status: 'ok', context_pack_id: contextPackId, context: payload }
+      : { status: 'ok', context_pack_id: contextPackId, context_pack_version: version as number, context: payload };
   }
 
   /** The agent's pack list from Beacon (best-effort: `undefined` on failure). */
@@ -630,20 +682,76 @@ export class ContextRuntime {
   }
 
   /**
-   * Refresh the per-agent catalog from the server on the session's first turn
-   * (one fetch per session). A failure keeps what the catalog already has, or
-   * the pinned ids.
+   * Refresh the per-agent catalog from the server: on each session's first
+   * turn, on any turn once it is older than `contextPackCatalogTtlMs` (when
+   * set), and every `CATALOG_RETRY_MS` while no fetch has loaded. A failure
+   * keeps the cached catalog (or the pinned ids) and waits for the next one.
    */
-  async refreshCatalog(resolved: Resolved): Promise<void> {
+  async refreshCatalog(resolved: Resolved): Promise<PackCatalog> {
+    const catalog = await this.catalogFor(resolved.conn);
     const sid = resolved.sessionId;
-    if (!sid || this.catalogFetched.has(sid)) return;
+    if (!sid) return catalog;
+    const isOpen = !this.catalogFetched.has(sid);
     this.catalogFetched.add(sid);
+    const missing = !catalog.loaded && (catalog.fetchedAt === null || performance.now() - catalog.fetchedAt >= CATALOG_RETRY_MS);
+    if (!isOpen && !missing && !catalog.isStale(this.catalogTtlMs)) return catalog;
+    // Set before the fetch: a failed refresh waits a full TTL before the next.
+    catalog.fetchedAt = performance.now();
+    let list: Awaited<ReturnType<typeof resolved.conn.client.getContextPackList>>;
     try {
-      this.catalog.update(await resolved.conn.client.getContextPackList(this.agentId));
+      list = await resolved.conn.client.getContextPackList(this.agentId);
     } catch (error) {
       this.log.warn(`[${this.name}] context pack list fetch failed; keeping the current catalog: ${describe(error)}`);
-      if (!this.catalog.allowedIds.size) this.catalog.update({ contextPacks: [] });
+      catalog.fetchFailed();
+      return catalog;
     }
+    if (list) catalog.update(list);
+    else catalog.fetchFailed();
+    return catalog;
+  }
+
+  /**
+   * The context-pack catalog for `conn`'s org (keyed by its Context Service
+   * URL; created on first use, starting from the pinned ids). One fetch
+   * serves every user of that org. Without a connection, or before its URL
+   * is known, the catalog keyed "".
+   */
+  async catalogFor(conn: Connection | undefined): Promise<PackCatalog> {
+    let key = '';
+    if (conn) {
+      try {
+        key = await conn.client.getBaseUrl();
+      } catch {
+        // The URL comes from the token exchange; a failed one keeps the shared catalog.
+      }
+    }
+    let catalog = this.catalogs.get(key);
+    if (catalog) {
+      this.catalogs.delete(key);
+    } else {
+      catalog = new PackCatalog(this.log);
+      if (this.pinnedPackIds.length) catalog.pin(this.pinnedPackIds, this.name);
+      while (this.catalogs.size >= MAX_CATALOGS) this.catalogs.delete(this.catalogs.keys().next().value!);
+    }
+    this.catalogs.set(key, catalog);
+    return catalog;
+  }
+
+  /**
+   * Declare the pack tool's ids for every org's catalog. One adapter has one
+   * pinned set: a different second set throws (build a second adapter).
+   */
+  pinPacks(validPackIds: readonly string[], adapter: string): void {
+    const next = [...validPackIds];
+    if (this.pinnedPackIds.length && JSON.stringify(this.pinnedPackIds) !== JSON.stringify(next)) {
+      throw new Error(
+        `${adapter}: the context-pack tool was already built with pinned ids ${JSON.stringify(this.pinnedPackIds)}; ` +
+          `a second set ${JSON.stringify(next)} would change the catalog under the first tool. Build a second adapter for it.`,
+      );
+    }
+    if (!next.length) return;
+    this.pinnedPackIds = next;
+    for (const catalog of this.catalogs.values()) catalog.pin(next, adapter);
   }
 
   /**
@@ -657,7 +765,7 @@ export class ContextRuntime {
       return CONTEXT_PACK_INSTRUCTION;
     }
     const { conn } = await this.resolve(sessionId, call, false);
-    return this.catalog.prompt.get(sessionId, conn.client);
+    return (await this.catalogFor(conn)).prompt.get(sessionId, conn.client);
   }
 }
 

@@ -497,7 +497,7 @@ export class LangGraphAdapter extends RuntimeAdapter {
    * server's pack list replaces it). Never throws: every outcome is a status.
    */
   makeGetContextPackTool(validPackIds: string[], opts: ContextPackToolBuildOptions = {}): AceTool {
-    this.runtime.catalog.pin(validPackIds, NAME);
+    this.runtime.pinPacks(validPackIds, NAME);
     return tool(
       async (args: Record<string, unknown>, config?: ToolRunnableConfig) => {
         const { sessionId, call } = runCall(this, config);

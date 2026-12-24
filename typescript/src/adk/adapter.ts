@@ -468,7 +468,7 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
 
   /** The context-pack instruction (when the catalog lists a pack) and the catalog, once per request. */
   private async injectCatalog(request: LlmRequest, sessionId: string, target: Resolved | undefined): Promise<void> {
-    const catalog = this.runtime.catalog;
+    const catalog = await this.runtime.catalogFor(target?.conn);
     const current = instructionText(request.config?.systemInstruction);
     // Match the block header, not the instruction's quoted mention of the marker.
     if (current.includes(`${CONTEXT_PACK_LIST_MARKER}\n`)) return;

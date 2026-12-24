@@ -234,8 +234,7 @@ export class ClaudeAdapter extends RuntimeAdapter {
       } catch (error) {
         runtime.log.warn(`hooks.UserPromptSubmit context fetch failed [session=${label}]: ${describe(error)}`);
       }
-      await runtime.refreshCatalog(resolved);
-      const catalog = runtime.catalog;
+      const catalog = await runtime.refreshCatalog(resolved);
       const blocks: Array<[string, string]> = [];
       if (injectInstruction && catalog.allowedIds.size) {
         const instruction = await catalog.prompt.get(sid, resolved.conn.client);

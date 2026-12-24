@@ -478,6 +478,11 @@ export class ContextClient {
     }
   }
 
+  /** The Context Service URL: the one given, else the one the auth's token exchange discovered. */
+  getBaseUrl(): Promise<string> {
+    return this.baseUrlOnce();
+  }
+
   private baseUrlOnce(): Promise<string> {
     this.resolvedBaseUrl ??= (async () => this.baseUrl ?? (await (this.auth as TokenProvider & { getBaseUrl(): Promise<string> }).getBaseUrl()))().catch(
       (error) => {

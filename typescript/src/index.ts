@@ -62,7 +62,27 @@ export {
   type WriteResult,
 } from './client.ts';
 export type { PerCallAuth } from './connections.ts';
-export { toAceTimestamp, toEntries, type AceRecord, type Capabilities, type ContextSource } from './models.ts';
+export {
+  ATTRIBUTE_TEXT_FIELD,
+  LINEAGE_ATTRIBUTE_KEY,
+  LINEAGE_SCHEMA,
+  MAX_LINEAGE_BYTES,
+  lineageContentDigest,
+  lineageEntryId,
+  lineageEvent,
+  lineageToJson,
+  mergeLineageAttributeText,
+  type CitationReference,
+  type CitationState,
+  type LineageBoundary,
+  type LineageKind,
+  type LineageState,
+  type UnitDisposition,
+  type LineageEvent,
+  type LineageEventInput,
+  type UnitReference,
+} from './lineage.ts';
+export { checkLineageRecord, toAceTimestamp, toEntries, type AceRecord, type Capabilities, type ContextSource } from './models.ts';
 export { IngestionError } from './retry.ts';
 export {
   ContextRuntime,

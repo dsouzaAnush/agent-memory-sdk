@@ -39,8 +39,8 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
     description:
       'Fetch one context pack. Pass context_pack_id from ' +
       "[Available context packs] and that pack's declared params only. " +
-      'Returns status ok | invalid_pack | not_ready. conversation_id ' +
-      'optional when bound.',
+      'Returns status ok | invalid_pack | pack_removed | version_expired ' +
+      '| not_ready. conversation_id optional when bound.',
     parameters: {
       type: 'object',
       properties: {
@@ -56,6 +56,10 @@ export const TOOL_SPECS: readonly ToolSpec[] = [
           type: 'object',
           description: 'Declared pack parameters only',
           additionalProperties: true,
+        },
+        context_pack_version: {
+          type: 'integer',
+          description: "The pack's catalog `version`, when the entry has one",
         },
       },
       required: ['context_pack_id'],

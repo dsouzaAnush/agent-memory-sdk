@@ -810,7 +810,8 @@ components:
 
     EntryType:
       type: string
-      enum: [user_message, agent_response, agent_reasoning, tool_call, tool_result]
+      enum: [user_message, agent_response, agent_reasoning, tool_call, tool_result, context_lineage]
+      x-ace-extension: context_lineage is what the Python SDK sends for `ingest_lineage` (upstream 0.11.0).
 
     TraceVariable:
       type: object

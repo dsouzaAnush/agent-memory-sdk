@@ -5,15 +5,7 @@
       "entry": ".",
       "symbols": {
         "AgentContextClient": {
-          "ts": "AgentContextClient",
-          "methods": {
-            "ingest_lineage": {
-              "pending": "lineage (upstream 0.11.0) is not ported yet"
-            },
-            "get_context_pack": {
-              "pending": "the pack_removed status and the catalog's version notice (upstream 0.11.0) are not ported; the prompt text is"
-            }
-          }
+          "ts": "AgentContextClient"
         },
         "ApiKeyAuth": {
           "ts": "ApiKeyAuth",
