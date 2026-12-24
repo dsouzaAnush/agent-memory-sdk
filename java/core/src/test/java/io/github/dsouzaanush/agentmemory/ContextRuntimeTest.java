@@ -91,6 +91,13 @@ class ContextRuntimeTest {
   }
 
   @Test
+  void aFailingFormatterDoesNotWedgeTheSeed() {
+    Resolved resolved = runtime.resolve("ses-1", CallOptions.of(alice));
+    assertThrows(IllegalStateException.class, () -> runtime.seededContext(resolved, context -> { throw new IllegalStateException("bad formatter"); }));
+    assertEquals("", runtime.seededContext(resolved, null));
+  }
+
+  @Test
   void theFirstRecallServesWhatTheSeedRead() {
     beacon.context(Map.of("userContext", List.of(Map.of("sourceType", "memory", "entry", "Prefers email"))));
     Resolved resolved = runtime.resolve("ses-1", CallOptions.of(alice));

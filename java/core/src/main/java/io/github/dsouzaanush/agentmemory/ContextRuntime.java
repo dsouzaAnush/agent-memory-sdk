@@ -524,8 +524,17 @@ public final class ContextRuntime {
       }
     }
     if (mine) {
-      ContextResponse context = read(resolved);
-      seed.complete(context == null ? "" : (formatter == null ? ContextFormatter.standard() : formatter).format(context));
+      try {
+        ContextResponse context = read(resolved);
+        seed.complete(context == null ? "" : (formatter == null ? ContextFormatter.standard() : formatter).format(context));
+      } catch (RuntimeException | Error e) {
+        // Never leave concurrent callers waiting on a seed that won't come; the next turn reads again.
+        synchronized (lock) {
+          seeds.remove(key, seed);
+        }
+        seed.completeExceptionally(e);
+        throw e;
+      }
     }
     return seed.join();
   }
