@@ -8,10 +8,12 @@ import io.github.dsouzaanush.agentmemory.api.AddEntriesRequest;
 import io.github.dsouzaanush.agentmemory.api.Channel;
 import io.github.dsouzaanush.agentmemory.api.CreateConversationRequest;
 import io.github.dsouzaanush.agentmemory.api.CreateSessionRequest;
+import io.github.dsouzaanush.agentmemory.api.Entry;
 import io.github.dsouzaanush.agentmemory.api.OwnerType;
 import io.github.dsouzaanush.agentmemory.api.SessionParticipant;
 import java.lang.System.Logger.Level;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +38,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class SessionManager implements AutoCloseable {
   private static final int MAX_PENDING = 1000;
+
+  /** Beacon rejects a request over 200 KB; Python's {@code _MAX_PAYLOAD_BYTES} leaves room for the wrapper. */
+  static final int MAX_PAYLOAD_BYTES = 180 * 1024;
   private static final Duration CLOSE_BUDGET = Duration.ofSeconds(30);
   private static final System.Logger LOG = System.getLogger(SessionManager.class.getName());
   /** Shared by every manager; daemon threads, so pending work never keeps a JVM alive. */
@@ -111,13 +116,25 @@ public final class SessionManager implements AutoCloseable {
     }
   }
 
-  /** Queue delivery of {@code records} and return at once. */
+  /**
+   * Queue delivery of {@code records} and return at once. Throws if the manager
+   * is closed, or if the first record belongs to another session than the one
+   * this manager is bound to (as Python's {@code AsyncSessionManager.ingest}).
+   */
   public void ingest(List<AceRecord> records) {
     if (closed) throw new IllegalStateException("Session already closed");
     if (records.isEmpty()) return;
     List<AceRecord> batch = List.copyOf(records);
     synchronized (this) {
-      if (sessionId == null) sessionId = batch.get(0).sessionId();
+      // Checked under the lock close() takes its final snapshot under, so no delivery is queued after it.
+      if (closed) throw new IllegalStateException("Session already closed");
+      String first = batch.get(0).sessionId();
+      if (sessionId == null) {
+        sessionId = first;
+      } else if (first != null && !first.isEmpty() && !first.equals(sessionId)) {
+        throw new IllegalArgumentException(
+            "Record session_id=" + first + " does not match this manager's session_id=" + sessionId + "; managers are bound to a single session.");
+      }
       if (pending.get() >= MAX_PENDING) {
         IllegalStateException error =
             new IllegalStateException("Dropped " + batch.size() + " records: " + MAX_PENDING + " deliveries already queued");
@@ -168,10 +185,10 @@ public final class SessionManager implements AutoCloseable {
   /** Drain queued deliveries (30 s budget). Idempotent. No Beacon call. */
   @Override
   public void close() {
-    if (closed) return;
-    closed = true;
     CompletableFuture<Void> last;
     synchronized (this) {
+      if (closed) return;
+      closed = true;
       last = tail;
     }
     try {
@@ -192,20 +209,29 @@ public final class SessionManager implements AutoCloseable {
   }
 
   private void deliver(List<AceRecord> records) {
+    int status = 0;
+    for (List<Entry> chunk : chunk(Entries.toEntries(records, ownerId), MAX_PAYLOAD_BYTES)) {
+      Integer sent = deliverChunk(records, chunk);
+      if (sent == null) return; // reported through onError
+      status = sent;
+    }
+    int last = status;
+    safe(() -> callbacks.onSuccess(records, last));
+  }
+
+  /** One request's worth of entries, with the retry policy; the HTTP status, or null once onError has fired. */
+  private Integer deliverChunk(List<AceRecord> records, List<Entry> chunk) {
     for (int attempt = 0; ; attempt++) {
       try {
         start();
         String sid = sessionId;
-        ContextClient.WriteResult result =
-            client.addEntries(caller(), sid, new AddEntriesRequest(sid, ownerId, Entries.toEntries(records, ownerId)));
-        safe(() -> callbacks.onSuccess(records, result.status()));
-        return;
+        return client.addEntries(caller(), sid, new AddEntriesRequest(sid, ownerId, chunk)).status();
       } catch (RuntimeException e) {
         if (!Retry.isRetryable(e) || attempt >= Retry.MAX_RETRIES) {
           int attempts = attempt + 1;
-          LOG.log(Level.WARNING, "[agentic-context] delivery of {0} records failed after {1} attempts: {2}", records.size(), attempts, describe(e));
+          LOG.log(Level.ERROR, "[agentic-context] delivery of {0} records failed after {1} attempts: {2}", records.size(), attempts, describe(e));
           safe(() -> callbacks.onError(records, e, attempts));
-          return;
+          return null;
         }
         Duration delay = Retry.delay(attempt, e);
         int tried = attempt;
@@ -215,10 +241,43 @@ public final class SessionManager implements AutoCloseable {
         } catch (InterruptedException interrupted) {
           Thread.currentThread().interrupt();
           safe(() -> callbacks.onError(records, interrupted, tried + 1));
-          return;
+          return null;
         }
       }
     }
+  }
+
+  /**
+   * Port of Python's {@code _chunk_entries}: greedy runs of entries whose
+   * compact JSON stays under {@code maxBytes}, measured as Python measures it
+   * ({@code ensure_ascii}: a non-ASCII UTF-16 unit counts as its six-character
+   * escape). An entry larger than the limit goes alone.
+   */
+  static List<List<Entry>> chunk(List<Entry> entries, int maxBytes) {
+    List<List<Entry>> chunks = new ArrayList<>();
+    List<Entry> current = new ArrayList<>();
+    long size = 0;
+    for (Entry entry : entries) {
+      long entrySize = asciiJsonLength(Json.write(entry));
+      if (!current.isEmpty() && size + entrySize > maxBytes) {
+        chunks.add(current);
+        current = new ArrayList<>();
+        size = 0;
+      }
+      current.add(entry);
+      size += entrySize;
+    }
+    if (!current.isEmpty()) chunks.add(current);
+    if (chunks.size() > 1) {
+      LOG.log(Level.INFO, "[agentic-context] Payload exceeded {0}KB limit; split {1} entries into {2} chunks", maxBytes / 1024, entries.size(), chunks.size());
+    }
+    return chunks;
+  }
+
+  private static long asciiJsonLength(String json) {
+    long length = 0;
+    for (int i = 0; i < json.length(); i++) length += json.charAt(i) < 0x80 ? 1 : 6;
+    return length;
   }
 
   private void ensureLifecycle(String sid) {

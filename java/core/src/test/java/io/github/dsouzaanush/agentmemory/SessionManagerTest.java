@@ -5,6 +5,8 @@
 package io.github.dsouzaanush.agentmemory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.dsouzaanush.agentmemory.FakeContextService.Reply;
 import io.github.dsouzaanush.agentmemory.api.OwnerType;
@@ -94,5 +96,53 @@ class SessionManagerTest {
     }
     assertEquals(1, errors.size());
     assertEquals(400, ((IngestionError) errors.get(0)).statusCode());
+  }
+
+  @Test
+  void anOversizedBatchIsSplitAndDeliveredInOrder() {
+    String big = "x".repeat(70 * 1024);
+    List<AceRecord> batch = new ArrayList<>();
+    for (int i = 0; i < 5; i++) batch.add(message("a" + i, AceRecord.AGENT_RESPONSE, i + big));
+    List<Integer> ok = new ArrayList<>();
+    try (SessionManager manager = manager(new IngestionCallbacks() {
+          @Override
+          public void onSuccess(List<AceRecord> records, int statusCode) {
+            ok.add(records.size());
+          }
+        })) {
+      manager.ingest(batch);
+      manager.flush();
+    }
+    List<FakeContextService.Call> posts = beacon.calls("POST", "/api/v1/agentic/conversations/ses-1/entries");
+    assertEquals(3, posts.size()); // 2 + 2 + 1 entries of ~70 KB under the 180 KB ceiling
+    for (FakeContextService.Call post : posts) assertTrue(post.rawBody().length() < 200 * 1024);
+    assertEquals(List.of("0", "1", "2", "3", "4"), beacon.entries().stream().map(e -> ((String) e.get("content")).substring(0, 1)).toList());
+    assertEquals(List.of(5), ok); // one success for the whole batch, as Python
+  }
+
+  @Test
+  void nonAsciiTextCountsAsPythonMeasuresIt() {
+    // 40 000 "é" are 80 KB of UTF-8 but 240 KB as Python's ensure_ascii JSON: one entry per request.
+    List<AceRecord> batch = List.of(message("a1", AceRecord.AGENT_RESPONSE, "é".repeat(40_000)), message("a2", AceRecord.AGENT_RESPONSE, "Hi"));
+    List<List<io.github.dsouzaanush.agentmemory.api.Entry>> chunks =
+        SessionManager.chunk(Entries.toEntries(batch, "owner-1"), SessionManager.MAX_PAYLOAD_BYTES);
+    assertEquals(2, chunks.size());
+  }
+
+  @Test
+  void aRecordFromAnotherSessionIsRejected() {
+    try (SessionManager manager = manager(null)) {
+      AceRecord other = AceRecord.builder().eventId("x1").sessionId("ses-2").agentId("support-bot").eventType(AceRecord.USER_MESSAGE).content("Hi").build();
+      IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> manager.ingest(List.of(other)));
+      assertTrue(error.getMessage().contains("bound to a single session"));
+    }
+    assertEquals(0, beacon.entries().size());
+  }
+
+  @Test
+  void aClosedManagerRefusesRecords() {
+    SessionManager manager = manager(null);
+    manager.close();
+    assertThrows(IllegalStateException.class, () -> manager.ingest(List.of(message("u1", AceRecord.USER_MESSAGE, "Hi"))));
   }
 }
