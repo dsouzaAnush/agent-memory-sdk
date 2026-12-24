@@ -43,6 +43,7 @@ All eleven adapters ship in this one package. The last six are community adapter
 | Agentforce | `AgentforceAdapter` | [agentforce.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/agentforce.md) |
 | Heroku Managed Inference and Agents | `HerokuAdapter` | [heroku.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/heroku.md) |
 | Intercom Fin | `FinAdapter` | [intercom-fin.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/intercom-fin.md) |
+| OpenTelemetry (Datadog, Langfuse, LangSmith, Arize, Honeycomb, Grafana, New Relic, ...) | `AgentMemoryInstrumentor` | [opentelemetry.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/opentelemetry.md) |
 
 Running something else, or can't use SDK? Use [`AgentContextClient`](#any-other-runtime-agentcontextclient).
 
@@ -161,7 +162,7 @@ Resending a turn writes it again: nothing is deduplicated.
 pip install -e ".[dev]"     # SDK plus the framework SDKs the adapter tests need
 pytest                      # core tests
 pytest adapters/<fw>/tests  # one adapter's tests (adk, agentforce, bedrock_agents, claude,
-                            #   fin, foundry, heroku, langgraph, openai, pydantic_ai)
+                            #   fin, foundry, heroku, langgraph, openai, otel, pydantic_ai)
 # Semantic Kernel conflicts with the dev pins, so its suite has its own env:
 UV_PROJECT_ENVIRONMENT=.venv-sk uv sync --group semantic-kernel
 cd adapters/semantic_kernel && ../../.venv-sk/bin/python -m pytest tests

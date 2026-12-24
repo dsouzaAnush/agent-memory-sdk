@@ -68,9 +68,19 @@ export interface TracerLike {
   startActiveSpan<F>(name: string, options: { kind?: number; attributes?: Attributes }, fn: (span: SpanLike) => F): F;
 }
 
+/** The part of an OTel `TracerProvider` this module calls. */
+export interface TracerProviderLike {
+  getTracer(name: string, version?: string): TracerLike;
+}
+
+/** The tracer name used with `tracerProvider` (Python uses the same). */
+export const INSTRUMENTATION_NAME = 'agentic_context_otel';
+
 export interface AgentMemoryInstrumentationOptions {
-  /** Where spans go, e.g. `trace.getTracer('agent-memory')`. */
-  tracer: TracerLike;
+  /** Where spans go, e.g. `trace.getTracer('agent-memory')`. Or pass `tracerProvider`. */
+  tracer?: TracerLike;
+  /** A tracer provider (e.g. `trace.getTracerProvider()` or your `NodeTracerProvider`); used when `tracer` is not given. */
+  tracerProvider?: TracerProviderLike;
   /**
    * Record queries, memory text and ingested messages (`gen_ai.memory.query.text`,
    * `gen_ai.memory.records`, `gen_ai.retrieval.query.text`). Default: on only
@@ -220,8 +230,9 @@ let active: { restore: () => void } | undefined;
  * the previous instrumentation.
  */
 export function instrumentAgentMemory(opts: AgentMemoryInstrumentationOptions): () => void {
+  const tracer = opts.tracer ?? opts.tracerProvider?.getTracer(INSTRUMENTATION_NAME);
+  if (!tracer) throw new Error('instrumentAgentMemory: pass tracer or tracerProvider');
   active?.restore();
-  const { tracer } = opts;
   const capture = opts.captureContent ?? captureContentFromEnv();
   const proto = ContextClient.prototype as unknown as Record<string, (...args: any[]) => Promise<unknown>>;
   const originals = new Map<string, (...args: any[]) => Promise<unknown>>();
@@ -284,4 +295,25 @@ export function instrumentAgentMemory(opts: AgentMemoryInstrumentationOptions): 
   const state = { restore };
   active = state;
   return restore;
+}
+
+/**
+ * The `instrument` / `uninstrument` lifecycle of OpenTelemetry instrumentations
+ * (Python's `AgentMemoryInstrumentor`), around `instrumentAgentMemory`.
+ */
+export class AgentMemoryInstrumentor {
+  /** Whether Agent Memory calls are being traced. */
+  get isInstrumented(): boolean {
+    return active !== undefined;
+  }
+
+  /** Start tracing; replaces any previous instrumentation. */
+  instrument(opts: AgentMemoryInstrumentationOptions): void {
+    instrumentAgentMemory(opts);
+  }
+
+  /** Restore the original methods. */
+  uninstrument(): void {
+    active?.restore();
+  }
 }

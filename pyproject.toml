@@ -119,6 +119,7 @@ packages = [
     "adapters/agentforce/src/agentic_context_agentforce",
     "adapters/heroku/src/agentic_context_heroku",
     "adapters/fin/src/agentic_context_fin",
+    "adapters/otel/src/agentic_context_otel",
 ]
 # Hatchling includes non-.py files under `packages` by default. Force-include
 # keeps the host lifecycle & mid-turn tools skill in the wheel if future exclude rules tighten,
@@ -148,6 +149,7 @@ only-include = [
     "adapters/agentforce/src/agentic_context_agentforce",
     "adapters/heroku/src/agentic_context_heroku",
     "adapters/fin/src/agentic_context_fin",
+    "adapters/otel/src/agentic_context_otel",
     "tests",
     "README.md",
     "LICENSE.txt",

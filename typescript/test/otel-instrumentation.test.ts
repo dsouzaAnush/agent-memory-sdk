@@ -12,7 +12,15 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ContextClient, IngestionError } from '../src/index.ts';
-import { AGENT_MEMORY_PROVIDER, captureContentFromEnv, instrumentAgentMemory, type TracerLike } from '../src/otel/index.ts';
+import {
+  AGENT_MEMORY_PROVIDER,
+  AgentMemoryInstrumentor,
+  OtelAdapter,
+  captureContentFromEnv,
+  instrumentAgentMemory,
+  type TracerLike,
+} from '../src/otel/index.ts';
+import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
 import { stubFetch, type Reply, type Sent } from './stub-fetch.ts';
 
 const BASE = 'https://beacon.example.com';
@@ -176,6 +184,22 @@ describe('instrumentAgentMemory', () => {
     expect(second.spans()).toHaveLength(1);
   });
 
+  it('AgentMemoryInstrumentor takes a tracer provider and has the Python lifecycle', async () => {
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+    const instrumentor = new AgentMemoryInstrumentor();
+    undo.push(() => instrumentor.uninstrument());
+    expect(instrumentor.isInstrumented).toBe(false);
+    instrumentor.instrument({ tracerProvider: provider });
+    expect(instrumentor.isInstrumented).toBe(true);
+    const stub = stubFetch(() => ({ body: {} }));
+    await new ContextClient({ auth: 'tok', baseUrl: BASE, fetch: stub.fetchImpl }).getContext({ conversation_id: 'c', agent_id: 'bot' });
+    expect(only(exporter.getFinishedSpans()).instrumentationScope.name).toBe('agentic_context_otel');
+    instrumentor.uninstrument();
+    expect(instrumentor.isInstrumented).toBe(false);
+    expect(() => instrumentor.instrument({})).toThrow(/tracer or tracerProvider/);
+  });
+
   it('a tracer that throws never fails the call', async () => {
     const broken: TracerLike = {
       startActiveSpan() {
@@ -225,5 +249,33 @@ describe('instrumentAgentMemory', () => {
     expect(span.name).toBe('search_memory');
     const attrs = Object.fromEntries(span.attributes.map((a: any) => [a.key, Object.values(a.value)[0]]));
     expect(attrs).toMatchObject({ 'gen_ai.operation.name': 'search_memory', 'gen_ai.conversation.id': 'conv-1' });
+  });
+
+  it('shares a tracer provider with OtelAdapter without feeding its own spans back in', async () => {
+    const fake = await startFakeBeacon({});
+    undo.push(fake.close);
+    const adapter = new OtelAdapter({ agentId: 'bot', auth: () => testAuth('alice', 'bot'), fetch: fake.fetch, logger: quietLogger });
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({ spanProcessors: [adapter.spanProcessor({ idleTimeoutMs: 50 }), new SimpleSpanProcessor(exporter)] });
+    undo.push(instrumentAgentMemory({ tracerProvider: provider }));
+    const tracer = provider.getTracer('app');
+
+    const user = { role: 'user', parts: [{ type: 'text', content: 'Where is order A1?' }] };
+    const answer = { role: 'assistant', parts: [{ type: 'text', content: 'It shipped.' }] };
+    tracer.startActiveSpan('chat model', { attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.conversation.id': 'conv-1' } }, (span) => {
+      span.setAttribute('gen_ai.input.messages', JSON.stringify([user]));
+      span.setAttribute('gen_ai.output.messages', JSON.stringify([answer]));
+      span.end();
+    });
+    await provider.forceFlush();
+    await new Promise((r) => setTimeout(r, 300));
+    await provider.forceFlush();
+    const names = exporter.getFinishedSpans().map((s) => s.name); // shutdown clears the exporter
+    await provider.shutdown();
+
+    expect(fake.entries().map((e: any) => e.content)).toEqual(['Where is order A1?', 'It shipped.']);
+    expect(fake.entryPosts()).toHaveLength(1);
+    // The adapter's own ingestion was traced, and that span did not cause another write.
+    expect(names).toEqual(['chat model', 'upsert_memory']);
   });
 });

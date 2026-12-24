@@ -444,6 +444,23 @@
           "ts": "plainText"
         }
       }
+    },
+    "agentic_context_otel": {
+      "entry": "./otel",
+      "symbols": {
+        "AGENT_MEMORY_PROVIDER": {
+          "ts": "AGENT_MEMORY_PROVIDER"
+        },
+        "AgentMemoryInstrumentor": {
+          "ts": "AgentMemoryInstrumentor"
+        },
+        "CAPTURE_CONTENT_ENV": {
+          "ts": "CAPTURE_CONTENT_ENV"
+        },
+        "capture_content_from_env": {
+          "ts": "captureContentFromEnv"
+        }
+      }
     }
   }
 }
