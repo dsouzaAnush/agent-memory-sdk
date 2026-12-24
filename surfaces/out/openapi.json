@@ -1,0 +1,3696 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ACE Context Service (Beacon)",
+    "version": "0.7.0",
+    "license": {
+      "name": "Proprietary",
+      "url": "https://www.salesforce.com"
+    },
+    "description": "Wire contract for the agentic-context SDKs. Derived from the Python\nclients (src/agentic_context/client.py, retrieval.py) and the bugbash\nPostman collection. This file is the single source of truth that the\nper-language low-level clients are generated from (see\ndocs/MULTI_LANGUAGE.md). Hand-written layers (auth, retry, lifecycle,\nframework adapters) sit on top of the generated client.\n\nThree header conventions coexist on this API and are modelled per\noperation, not globally:\n  ingestion POSTs   -> dataspace, owner_id, agent_id\n  conversation GETs -> x-sfdc-dataspace, agent_id\n  context GET/POST  -> ctx-dataspace-ds_name, agent_id\n  memory writes     -> agent_id only (dataspace resolved server-side)\n\nAgent Configuration (tag `agentConfiguration`) is a different API surface:\nthe Salesforce Connect REST API on the org instance URL\n(https://{instance}.my.salesforce.com), authorised with the Salesforce core\nOAuth token, not the a360 bearer. Its paths carry their own `servers`.\n",
+    "x-agent-memory-cli": {
+      "package": "@anushdsouza/sf-plugin-ace",
+      "topic": "ace",
+      "bases": {
+        "runtime": "/api/v1/agentic",
+        "configuration": "/services/data/v{version}/ssot/agentic"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://{host}",
+      "variables": {
+        "host": {
+          "default": "beacon.example.com"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "ingestion",
+      "description": "Write side. Conversation and session lifecycle plus entries."
+    },
+    {
+      "name": "retrieval",
+      "description": "Read side. Context, context packs and conversation history."
+    },
+    {
+      "name": "memory",
+      "description": "Stored semantic memory (list, create, update, delete)."
+    },
+    {
+      "name": "agentConfiguration",
+      "description": "Agent registrations on the Salesforce Connect REST surface. Different host\n(the org instance URL) and token (Salesforce core OAuth, API 66.0+).\n"
+    },
+    {
+      "name": "memoryConfiguration",
+      "description": "Memory categories and memory category prompts on the Salesforce Connect\nREST surface (org instance URL, Salesforce core OAuth), like agentConfiguration.\n"
+    }
+  ],
+  "paths": {
+    "/api/v1/agentic/conversations": {
+      "post": {
+        "operationId": "conversations.create",
+        "summary": "Create a conversation",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConversationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "201": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "409": {
+            "$ref": "#/components/responses/AlreadyExists"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "conversation"
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/create",
+          "title": "Create conversation",
+          "order": 1,
+          "source": "sf-api:create-conversation.html"
+        }
+      },
+      "get": {
+        "operationId": "conversations.list",
+        "summary": "List conversations for an owner",
+        "tags": [
+          "retrieval"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SfdcDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerTypeRequiredQuery"
+          },
+          {
+            "$ref": "#/components/parameters/StatusQuery"
+          },
+          {
+            "$ref": "#/components/parameters/TimeRangeQuery"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsQuery"
+          },
+          {
+            "$ref": "#/components/parameters/ParticipantIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/PageTokenQuery"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Results per page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "x-agent-memory-cli": {
+              "min": 1,
+              "max": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conversations for the owner. The server has been seen to return a bare list, `{conversations}` or `{data}`; clients normalize.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "order": [
+            "agent-id",
+            "owner-id",
+            "owner-type",
+            "status",
+            "time-range",
+            "fields",
+            "participant-id",
+            "page-size",
+            "page-token"
+          ]
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/list",
+          "title": "List conversations",
+          "order": 7,
+          "source": "sf-api:list-conversations.html"
+        }
+      }
+    },
+    "/api/v1/agentic/conversations/{conversationId}": {
+      "get": {
+        "operationId": "conversations.get",
+        "summary": "Get conversation history",
+        "tags": [
+          "retrieval"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/SfdcDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerTypeQuery"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Docs list messages | traces | all; the Python SDK sends TRACES.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "messages",
+                "traces",
+                "TRACES"
+              ],
+              "default": "all"
+            },
+            "x-agent-memory-cli": {
+              "options": [
+                "messages",
+                "traces",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "description": "Restrict to one session.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ParticipantIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/PageTokenQuery"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Entry type filter, such as user_message.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Results per page. The CLI sets no upper bound here, unlike the list operations.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "x-agent-memory-cli": {
+              "min": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full message + trace history for one conversation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationGraph"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "order": [
+            "agent-id",
+            "conversation-id",
+            "owner-id",
+            "owner-type",
+            "session-id",
+            "participant-id",
+            "scope",
+            "type",
+            "page-size",
+            "page-token"
+          ]
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/get",
+          "title": "Get conversation graph",
+          "order": 8,
+          "source": "sf-api:get-conversation-data-graph.html"
+        }
+      },
+      "patch": {
+        "operationId": "conversations.update",
+        "summary": "Rename a conversation",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "conversations.delete",
+        "summary": "Soft-delete a conversation",
+        "tags": [
+          "ingestion"
+        ],
+        "description": "Soft delete (verified live on CP, 2026-12-16). The success status is not recorded by the CLI.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassThrough"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/delete",
+          "title": "Delete conversation",
+          "order": 10,
+          "source": "sf-api:delete-conversation.html"
+        }
+      }
+    },
+    "/api/v1/agentic/conversations/{conversationId}/sessions": {
+      "get": {
+        "operationId": "sessions.list",
+        "summary": "List the sessions of a conversation",
+        "tags": [
+          "retrieval"
+        ],
+        "description": "Session summaries (`id`, not `sessionId` as in getConversation). Some\norgs omit CLOSED sessions from this index; getConversation still\nreturns them.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/SfdcDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerTypeRequiredQuery"
+          },
+          {
+            "$ref": "#/components/parameters/StatusQuery"
+          },
+          {
+            "$ref": "#/components/parameters/TimeRangeQuery"
+          },
+          {
+            "$ref": "#/components/parameters/FieldsQuery"
+          },
+          {
+            "$ref": "#/components/parameters/ParticipantIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/PageTokenQuery"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Results per page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "x-agent-memory-cli": {
+              "min": 1,
+              "max": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of session summaries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "order": [
+            "agent-id",
+            "conversation-id",
+            "owner-id",
+            "owner-type",
+            "status",
+            "time-range",
+            "fields",
+            "participant-id",
+            "page-size",
+            "page-token"
+          ]
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/list-sessions",
+          "title": "List sessions",
+          "order": 9,
+          "source": "sf-api:list-sessions.html"
+        }
+      },
+      "post": {
+        "operationId": "sessions.create",
+        "summary": "Create a session under a conversation",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "201": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "409": {
+            "$ref": "#/components/responses/AlreadyExists"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "session"
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/create-session",
+          "title": "Create session",
+          "order": 2,
+          "source": "sf-api:create-session.html"
+        }
+      }
+    },
+    "/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants": {
+      "post": {
+        "operationId": "sessions.add_participants",
+        "summary": "Add participants to a session",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/SessionIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "participants"
+                ],
+                "properties": {
+                  "participants": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Participant"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "202": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "409": {
+            "$ref": "#/components/responses/AlreadyExists"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "command": "ace participant add",
+          "body": "participants"
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/add-participants",
+          "title": "Add participants",
+          "order": 3,
+          "source": "sf-api:add-participants.html"
+        }
+      }
+    },
+    "/api/v1/agentic/conversations/{conversationId}/entries": {
+      "post": {
+        "operationId": "conversations.add_entries",
+        "summary": "Append entries (messages and traces)",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEntriesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "202": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "command": "ace entry add",
+          "body": "entries"
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/add-entries",
+          "title": "Add entries",
+          "order": 4,
+          "source": "sf-api:add-entries.html"
+        }
+      }
+    },
+    "/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close": {
+      "post": {
+        "operationId": "sessions.close",
+        "summary": "Close a session",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/SessionIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "202": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/close-session",
+          "title": "Close session",
+          "order": 5,
+          "source": "sf-api:close-session.html"
+        }
+      }
+    },
+    "/api/v1/agentic/conversations/{conversationId}/close": {
+      "post": {
+        "operationId": "conversations.close",
+        "summary": "Close a conversation",
+        "tags": [
+          "ingestion"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConversationIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/DataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/OwnerIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "202": {
+            "$ref": "#/components/responses/Lifecycle"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "conversations/close",
+          "title": "Close conversation",
+          "order": 6,
+          "source": "sf-api:close-conversation.html"
+        }
+      }
+    },
+    "/api/v1/agentic/context": {
+      "get": {
+        "operationId": "context.get",
+        "summary": "Get live context for a turn",
+        "tags": [
+          "retrieval"
+        ],
+        "description": "In-session summary + cross-conversation user facts. Call before every\nLLM turn and inject into the system prompt. `mode=deep` runs the\npreview hydration pass.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CtxDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ContextAgentIdHeader"
+          },
+          {
+            "name": "conversation_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "query",
+            "description": "Individual or User id; `owner_type` is required when it is set.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "x-agent-memory-cli": {
+              "also": [
+                {
+                  "location": "header",
+                  "wire": "ctx-agent-id"
+                }
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OwnerTypeQuery"
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "`fast` is the published mode; `deep` is the preview hydration pass the SDKs call.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "deep"
+              ]
+            },
+            "x-agent-memory-cli": {
+              "options": [
+                "fast"
+              ]
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "What the caller is trying to answer; read by the deep pass.",
+            "x-ace-extension": "Deep-mode preview input; the published page says query does not apply to fast mode.",
+            "schema": {
+              "type": "string"
+            },
+            "x-agent-memory-cli": {
+              "hide": true
+            }
+          },
+          {
+            "name": "latency_sensitivity",
+            "in": "query",
+            "description": "Published; no effect in fast mode.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            }
+          },
+          {
+            "name": "token_budget",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "x-agent-memory-cli": {
+              "min": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Context payload (empty object on a brand-new conversation).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "order": [
+            "agent-id",
+            "conversation-id",
+            "owner-id",
+            "owner-type",
+            "mode",
+            "latency-sensitivity",
+            "token-budget",
+            "dataspace"
+          ],
+          "requires": [
+            [
+              "owner-id",
+              "owner-type"
+            ]
+          ],
+          "warning": "warnings.fast-mode"
+        },
+        "x-agent-memory-docs": {
+          "page": "context/get",
+          "title": "Get context",
+          "order": 1,
+          "exampleParams": [
+            "owner_id",
+            "owner_type"
+          ],
+          "source": "sf-api:get-context.html"
+        }
+      },
+      "post": {
+        "operationId": "context.get_pack",
+        "summary": "Get a named context pack",
+        "tags": [
+          "retrieval"
+        ],
+        "x-ace-extension": "Preview operation; not in the published runtime reference.",
+        "description": "PREVIEW. Retrieve one named context pack advertised in the GET\nresponse's `contextPack[]`. May 404/405 where not deployed. Deep fetch;\nclients use a 60 s timeout for this call.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CtxDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ContextAgentIdHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContextPackRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pack payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "command": "ace context retrieve",
+          "readOnly": true,
+          "order": [
+            "agent-id",
+            "conversation-id",
+            "owner-id",
+            "owner-type",
+            "context-pack",
+            "context-pack-version",
+            "param",
+            "latency-budget",
+            "dataspace"
+          ],
+          "requires": [
+            [
+              "owner-id",
+              "owner-type"
+            ],
+            [
+              "context-pack-version",
+              "context-pack"
+            ],
+            [
+              "param",
+              "context-pack"
+            ]
+          ],
+          "warning": "warnings.partial-context"
+        },
+        "x-agent-memory-docs": {
+          "page": "context/post",
+          "title": "Get context and Context Packs (POST)",
+          "order": 2,
+          "source": "/api/context-packs/runtime-list"
+        }
+      }
+    },
+    "/api/v1/agentic/prompts/system/{promptType}": {
+      "get": {
+        "operationId": "getSystemPrompt",
+        "summary": "Get a server-published system prompt",
+        "tags": [
+          "retrieval"
+        ],
+        "x-ace-extension": "Used by get_system_prompt; not in the published runtime reference. Hand-written in the TypeScript client (Forge skips text/plain responses).",
+        "description": "The plain-text system prompt the server publishes for `promptType`\n(e.g. `context_pack_instruction`). Tenant-neutral: the call carries\nonly `Authorization`. 404 (not published) and 410 (endpoint gone) are\ndefinitive misses; clients fall back to their bundled copy.\n",
+        "parameters": [
+          {
+            "name": "promptType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prompt text.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "skip": true
+        },
+        "x-agent-memory-docs": {
+          "page": "prompts/get-system",
+          "title": "Get system prompt",
+          "order": 1
+        }
+      }
+    },
+    "/api/v1/agentic/runtime-context-packs": {
+      "get": {
+        "operationId": "context.list_packs",
+        "summary": "List the context packs an agent may use",
+        "tags": [
+          "retrieval"
+        ],
+        "x-ace-extension": "Preview operation used by get_context_pack_list; not in the published runtime reference.",
+        "description": "PREVIEW. One page of the context packs authorized for an agent. Each\npack has `contextPackId` and `description` (used to choose a pack), plus\nversion, status, dates and `dataNeeds`. An unknown agent, or one with no\npacks, gets an empty page. Clients follow `hasMore` page by page.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CtxDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ContextAgentIdHeader"
+          },
+          {
+            "name": "agentApiName",
+            "in": "query",
+            "required": true,
+            "description": "The agent's API name.",
+            "schema": {
+              "type": "string"
+            },
+            "x-agent-memory-cli": {
+              "flag": "agent-id",
+              "also": [
+                {
+                  "location": "header",
+                  "wire": "agent_id"
+                },
+                {
+                  "location": "header",
+                  "wire": "ctx-agent-id"
+                }
+              ]
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "x-agent-memory-cli": {
+              "min": 1,
+              "max": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "x-agent-memory-cli": {
+              "min": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of packs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextPackPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "command": "ace pack list",
+          "order": [
+            "agent-id",
+            "page",
+            "page-size",
+            "dataspace"
+          ],
+          "pageStyle": {
+            "style": "page",
+            "items": "contextPacks"
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "context-packs/runtime-list",
+          "title": "List runtime Context Packs",
+          "order": 1,
+          "source": "/api/context/post"
+        }
+      }
+    },
+    "/api/v1/agentic/memory": {
+      "get": {
+        "operationId": "memory.list",
+        "summary": "List stored memories for a profile",
+        "tags": [
+          "memory"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SfdcDataspaceHeader"
+          },
+          {
+            "$ref": "#/components/parameters/MemoryAgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileTypeQuery"
+          },
+          {
+            "$ref": "#/components/parameters/CategoryQuery"
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "x-ace-extension": "Unified-read paging; not in the published CRUD table.",
+            "schema": {
+              "type": "integer",
+              "default": 200
+            },
+            "x-agent-memory-cli": {
+              "min": 1,
+              "max": 200
+            }
+          },
+          {
+            "name": "page_token",
+            "in": "query",
+            "x-ace-extension": "Unified-read paging; not in the published CRUD table.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "is_unified",
+            "in": "query",
+            "x-ace-extension": "Unified-read flag; not in the published CRUD table.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "x-agent-memory-cli": {
+              "hide": true
+            }
+          },
+          {
+            "name": "include_metadata",
+            "in": "query",
+            "x-ace-extension": "Unified-read flag; not in the published CRUD table.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of memory entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "command": "ace memory read",
+          "order": [
+            "profile-id",
+            "profile-type",
+            "category",
+            "agent-id",
+            "page-size",
+            "page-token",
+            "include-metadata"
+          ],
+          "requires": [
+            [
+              "profile-id",
+              "profile-type"
+            ],
+            [
+              "profile-type",
+              "profile-id"
+            ]
+          ]
+        },
+        "x-agent-memory-docs": {
+          "page": "memory/read",
+          "title": "Read memories",
+          "order": 1,
+          "source": "sf-api:read-memories.html"
+        }
+      },
+      "post": {
+        "operationId": "memory.write",
+        "summary": "Create or update memories",
+        "tags": [
+          "memory"
+        ],
+        "description": "One operation, two shapes. Entries without `memoryId` are created;\nentries with one replace that memory, and the response carries a NEW\nmemoryId that supersedes the old one. Not idempotent: a replayed create\nadds a duplicate, a replayed update targets an id that no longer exists.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MemoryAgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileTypeQuery"
+          },
+          {
+            "$ref": "#/components/parameters/CategoryQuery"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Written memories with their (new) ids.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryWriteResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": [
+          {
+            "command": "ace memory create",
+            "body": "memoryCreate",
+            "requires": [
+              [
+                "profile-id",
+                "profile-type"
+              ],
+              [
+                "profile-type",
+                "profile-id"
+              ]
+            ]
+          },
+          {
+            "command": "ace memory update",
+            "body": "memoryUpdate",
+            "requires": [
+              [
+                "profile-id",
+                "profile-type"
+              ],
+              [
+                "profile-type",
+                "profile-id"
+              ]
+            ],
+            "warning": "warnings.memory-update"
+          }
+        ],
+        "x-agent-memory-docs": {
+          "page": "memory/create",
+          "title": "Create or update memories",
+          "order": 4,
+          "source": "sf-api:create-memories.html"
+        }
+      },
+      "delete": {
+        "operationId": "memory.delete",
+        "summary": "Delete memories by id",
+        "tags": [
+          "memory"
+        ],
+        "description": "Delete explicit memory ids. No wildcard delete; enumerate with listMemory first.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MemoryAgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileTypeQuery"
+          },
+          {
+            "$ref": "#/components/parameters/CategoryQuery"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "memories"
+                ],
+                "properties": {
+                  "memories": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "memoryId"
+                      ],
+                      "properties": {
+                        "memoryId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tombstones accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryWriteResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "memoryDelete",
+          "requires": [
+            [
+              "profile-id",
+              "profile-type"
+            ],
+            [
+              "profile-type",
+              "profile-id"
+            ]
+          ]
+        },
+        "x-agent-memory-docs": {
+          "page": "memory/delete",
+          "title": "Delete memories",
+          "order": 6,
+          "source": "sf-api:delete-memories.html"
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/agents": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "agents.list",
+        "summary": "List agent registrations",
+        "tags": [
+          "agentConfiguration"
+        ],
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "name": "filters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "x-agent-memory-cli": {
+              "min": 1,
+              "max": 200
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Skip count. Omit on the first page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "x-agent-memory-cli": {
+              "min": 0
+            }
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "description": "Published, but observed to 400 (INVALID_BATCH_REQUEST) in at least one org.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ASC",
+                "DESC"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of registrations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentCollection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "order": [
+            "limit",
+            "offset",
+            "filters",
+            "order-by"
+          ],
+          "pageStyle": {
+            "style": "offset",
+            "items": "agents",
+            "max": 200
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "agents/list",
+          "title": "List agents",
+          "order": 1,
+          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/agent": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "post": {
+        "operationId": "agents.create",
+        "summary": "Register an agent",
+        "tags": [
+          "agentConfiguration"
+        ],
+        "description": "Not idempotent. Registration is asynchronous; poll getAgent until the\nstatus leaves Processing. 409 = the name already exists.\n",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new registration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new registration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "agent",
+          "warning": "warnings.registration"
+        },
+        "x-agent-memory-docs": {
+          "page": "agents/create",
+          "title": "Create agent",
+          "order": 3,
+          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "agents.get",
+        "summary": "Get one agent registration",
+        "tags": [
+          "agentConfiguration"
+        ],
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdOrApiNamePath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The registration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "agents/get",
+          "title": "Get agent",
+          "order": 2,
+          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
+        }
+      },
+      "delete": {
+        "operationId": "agents.delete",
+        "summary": "Delete an agent registration",
+        "tags": [
+          "agentConfiguration"
+        ],
+        "description": "Permanent. Also removes the agent's conversations, sessions and extracted memory.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/AgentIdOrApiNamePath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          },
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-docs": {
+          "page": "agents/delete",
+          "title": "Delete agent",
+          "order": 4,
+          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
+        }
+      }
+    },
+    "/api/v1/agentic/memory/{memoryId}": {
+      "get": {
+        "operationId": "memory.get",
+        "summary": "Read one memory by its identifier",
+        "tags": [
+          "memory"
+        ],
+        "description": "The reference defaults `category` to PROFILE_FACT, but on CP omitting it\nreturned 403 and sys_PROFILE_FACT returned 200, so it is required here.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MemoryIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileIdQuery"
+          },
+          {
+            "$ref": "#/components/parameters/ProfileTypeQuery"
+          },
+          {
+            "$ref": "#/components/parameters/CategoryQuery"
+          },
+          {
+            "$ref": "#/components/parameters/MemoryAgentIdHeader"
+          },
+          {
+            "name": "include_metadata",
+            "in": "query",
+            "description": "Return the memory's metadata.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The memory. Shape not modelled by the CLI, which passes upstream JSON through unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassThrough"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "order": [
+            "memory-id",
+            "profile-id",
+            "profile-type",
+            "category",
+            "agent-id",
+            "include-metadata"
+          ],
+          "requires": [
+            [
+              "profile-id",
+              "profile-type"
+            ],
+            [
+              "profile-type",
+              "profile-id"
+            ]
+          ]
+        },
+        "x-agent-memory-docs": {
+          "page": "memory/get",
+          "title": "Get memory by ID",
+          "order": 2,
+          "source": "sf-api:get-memory.html"
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/memory-category": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "memory.categories.list",
+        "summary": "List custom memory categories",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "System categories (sys_ prefix) are not listed.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "x-agent-memory-cli": {
+              "min": 1,
+              "max": 200
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Skip count. Omit or 0 on the first page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "x-agent-memory-cli": {
+              "min": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of custom categories.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryCategoryCollection"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "pageStyle": {
+            "style": "offset",
+            "items": "categoriesList",
+            "max": 200
+          }
+        }
+      },
+      "post": {
+        "operationId": "memory.categories.create",
+        "summary": "Create a custom memory category",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "New categories become active after Data 360 provisions them. Name,\nlifetime and decay cannot change later.\n",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryCategoryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "The new category.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryCategory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "categoryCreate",
+          "warning": "warnings.category"
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "memory.categories.get",
+        "summary": "Read a custom memory category by API name",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/MemoryCategoryNamePath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The category.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryCategory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "memory.categories.update",
+        "summary": "Update a custom memory category label or description",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "decayDurationSeconds must equal the current value.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/MemoryCategoryNamePath"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryCategoryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "The updated category.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryCategory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "categoryUpdate"
+        }
+      },
+      "delete": {
+        "operationId": "memory.categories.delete",
+        "summary": "Delete a custom memory category",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "Delete the prompt that references the category first.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/MemoryCategoryNamePath"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassThrough"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/memory-category/prompts": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "memory.prompts.list",
+        "summary": "List memory category prompts",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prompts. Shape not modelled by the CLI, which passes upstream JSON through unchanged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassThrough"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "memory.prompts.create",
+        "summary": "Create a memory category prompt",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "New prompts start inactive and unassociated. The reference documents 200; CP returned 201.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryPromptInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new prompt (documented status).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryPrompt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new prompt (observed status).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryPrompt"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "promptCreate",
+          "warning": "warnings.prompt"
+        }
+      }
+    },
+    "/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}": {
+      "servers": [
+        {
+          "url": "https://{instance}",
+          "description": "Org instance URL from the Salesforce OAuth exchange, not the Beacon host.",
+          "variables": {
+            "instance": {
+              "default": "example.my.salesforce.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "memory.prompts.get",
+        "summary": "Read a memory category prompt",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/PromptIdPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryPrompt"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "memory.prompts.update",
+        "summary": "Change, associate or activate a memory category prompt",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "Send only the fields to change. To start curation, set memoryCategory and isActive true.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/PromptIdPath"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryPromptUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "The updated prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryPrompt"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-agent-memory-cli": {
+          "body": "promptUpdate"
+        }
+      },
+      "delete": {
+        "operationId": "memory.prompts.delete",
+        "summary": "Delete a memory category prompt",
+        "tags": [
+          "memoryConfiguration"
+        ],
+        "description": "To pause curation instead, set isActive false. The reference documents 200; CP returned 204.",
+        "security": [
+          {
+            "salesforceOAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiVersionPath"
+          },
+          {
+            "$ref": "#/components/parameters/PromptIdPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Ok"
+          },
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "a360 JWT from the Salesforce token exchange (ContextAuth / UserContextAuth / ApiKeyAuth in the SDKs)."
+      },
+      "salesforceOAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Salesforce core OAuth access token (leg 1 of the same exchange; `getCoreCreds()` in the SDKs)."
+      }
+    },
+    "parameters": {
+      "ConversationIdPath": {
+        "name": "conversationId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "SessionIdPath": {
+        "name": "sessionId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "DataspaceHeader": {
+        "name": "dataspace",
+        "in": "header",
+        "x-ace-extension": "Sent by the SDKs on ingestion; not in the published reference.",
+        "schema": {
+          "type": "string",
+          "default": "default"
+        },
+        "x-agent-memory-cli": {
+          "hide": true
+        }
+      },
+      "SfdcDataspaceHeader": {
+        "name": "x-sfdc-dataspace",
+        "in": "header",
+        "x-ace-extension": "The memory overview lists it for calls without agent_id; the SDKs always send it on reads.",
+        "schema": {
+          "type": "string",
+          "default": "default"
+        },
+        "x-agent-memory-cli": {
+          "hide": true
+        }
+      },
+      "CtxDataspaceHeader": {
+        "name": "ctx-dataspace-ds_name",
+        "in": "header",
+        "x-ace-extension": "The fast-mode guide asks for it; the reference resolves the data space from the agent.",
+        "schema": {
+          "type": "string",
+          "default": "default"
+        },
+        "x-agent-memory-cli": {
+          "flag": "dataspace"
+        }
+      },
+      "ContextAgentIdHeader": {
+        "name": "agent_id",
+        "in": "header",
+        "required": true,
+        "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
+        "x-ace-extension": "Beacon uses it for authz and telemetry on context reads; absent from the published page.",
+        "schema": {
+          "type": "string"
+        },
+        "x-agent-memory-cli": {
+          "hide": true
+        }
+      },
+      "OwnerIdHeader": {
+        "name": "owner_id",
+        "in": "header",
+        "x-ace-extension": "Sent by the SDKs on ingestion; not in the published reference.",
+        "schema": {
+          "type": "string"
+        },
+        "x-agent-memory-cli": {
+          "hide": true
+        }
+      },
+      "AgentIdHeader": {
+        "name": "agent_id",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "MemoryAgentIdHeader": {
+        "name": "agent_id",
+        "in": "header",
+        "description": "Optional on the memory APIs; the SDKs always send it.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "OwnerIdQuery": {
+        "name": "owner_id",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "OwnerTypeQuery": {
+        "name": "owner_type",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/OwnerType"
+        }
+      },
+      "OwnerTypeRequiredQuery": {
+        "name": "owner_type",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/OwnerType"
+        }
+      },
+      "ProfileIdQuery": {
+        "name": "profile_id",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "x-agent-memory-cli": {
+          "required": false
+        }
+      },
+      "ProfileTypeQuery": {
+        "name": "profile_type",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/OwnerType"
+        },
+        "x-agent-memory-cli": {
+          "required": false
+        }
+      },
+      "CategoryQuery": {
+        "name": "category",
+        "in": "query",
+        "required": true,
+        "description": "Memory category. Built-ins are documented as sys_PROFILE_FACT / sys_PROFILE_PREFERENCES; endpoint examples spell them without the prefix.",
+        "schema": {
+          "type": "string",
+          "default": "PROFILE_FACT"
+        }
+      },
+      "StatusQuery": {
+        "name": "status",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "TimeRangeQuery": {
+        "name": "time_range",
+        "in": "query",
+        "description": "Time filter; the grammar is not published.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "FieldsQuery": {
+        "name": "fields",
+        "in": "query",
+        "description": "Projected fields, repeated per field (fields=id&fields=name).",
+        "style": "form",
+        "explode": true,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "ParticipantIdQuery": {
+        "name": "participant_id",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "PageTokenQuery": {
+        "name": "page_token",
+        "in": "query",
+        "description": "The previous page's nextPageToken; keep the other filters unchanged.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ApiVersionPath": {
+        "name": "version",
+        "in": "path",
+        "required": true,
+        "description": "Salesforce API version, 66.0 or later (e.g. 68.0).",
+        "schema": {
+          "type": "string",
+          "pattern": "^\\d+\\.0$",
+          "default": "68.0"
+        }
+      },
+      "AgentIdOrApiNamePath": {
+        "name": "agentIdOrApiName",
+        "in": "path",
+        "required": true,
+        "description": "Registration id or API name, encoded as one path segment.",
+        "schema": {
+          "type": "string"
+        },
+        "x-agent-memory-cli": {
+          "flag": "agent-id",
+          "wire": "agentId"
+        }
+      },
+      "MemoryIdPath": {
+        "name": "memoryId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "MemoryCategoryNamePath": {
+        "name": "memoryCategoryName",
+        "in": "path",
+        "required": true,
+        "description": "Custom memory category API name.",
+        "schema": {
+          "$ref": "#/components/schemas/MemoryCategoryName"
+        },
+        "x-agent-memory-cli": {
+          "flag": "category-name"
+        }
+      },
+      "PromptIdPath": {
+        "name": "promptId",
+        "in": "path",
+        "required": true,
+        "description": "Memory category prompt record ID.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Lifecycle": {
+        "description": "Created (201) or accepted (202). Acceptance does not mean extraction has finished.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/LifecycleResult"
+            }
+          }
+        }
+      },
+      "Ok": {
+        "description": "Accepted.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "AlreadyExists": {
+        "description": "Already exists. SDKs treat this as success (returning user / retried lifecycle call)."
+      },
+      "Error": {
+        "description": "Any other non-2xx. 408/429/500/502/503/504 are retryable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "text/plain": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "OwnerType": {
+        "type": "string",
+        "enum": [
+          "individual",
+          "employee"
+        ],
+        "default": "individual"
+      },
+      "Channel": {
+        "type": "object",
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "web"
+          },
+          "id": {
+            "type": "string",
+            "example": "agent-sdk"
+          }
+        }
+      },
+      "CreateConversationRequest": {
+        "type": "object",
+        "required": [
+          "conversationId",
+          "conversationOwnerId",
+          "ownerType"
+        ],
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "conversationOwnerId": {
+            "type": "string"
+          },
+          "ownerType": {
+            "$ref": "#/components/schemas/OwnerType"
+          },
+          "name": {
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "variable": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Participant": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "individual | employee | agent, or free-form"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "participant"
+            ]
+          },
+          "startTime": {
+            "$ref": "#/components/schemas/AceTimestamp",
+            "x-ace-extension": "Accepted live on add-participants; published only for session create."
+          },
+          "orgId": {
+            "type": "string",
+            "x-ace-extension": "Accepted live on add-participants; published only for session create."
+          }
+        }
+      },
+      "SessionParticipant": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "individual | employee | agent, or free-form"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "participant"
+            ]
+          },
+          "startTime": {
+            "$ref": "#/components/schemas/AceTimestamp"
+          },
+          "endTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "UTC timestamp, or null while the participant is active."
+          },
+          "orgId": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateSessionRequest": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "conversationOwnerId",
+          "ownerType",
+          "participants"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "conversationOwnerId": {
+            "type": "string"
+          },
+          "ownerType": {
+            "$ref": "#/components/schemas/OwnerType"
+          },
+          "participants": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SessionParticipant"
+            }
+          },
+          "variable": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "AddEntriesRequest": {
+        "type": "object",
+        "required": [
+          "sessionId",
+          "entries"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "conversationOwnerId": {
+            "type": "string",
+            "x-ace-extension": "Sent by the SDKs; not in the published entries table."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            }
+          }
+        }
+      },
+      "AceTimestamp": {
+        "type": "string",
+        "description": "UTC, millisecond precision, `Z` suffix (e.g. 2026-01-01T12:00:00.000Z). Other ISO forms are dropped by the Data Cloud transform.",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+      },
+      "EntryType": {
+        "type": "string",
+        "enum": [
+          "user_message",
+          "agent_response",
+          "agent_reasoning",
+          "tool_call",
+          "tool_result",
+          "context_lineage"
+        ],
+        "x-ace-extension": "context_lineage is what the Python SDK sends for `ingest_lineage` (upstream 0.11.0)."
+      },
+      "TraceVariable": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "InputValueText": {
+            "type": "string"
+          },
+          "OutputValueText": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "Entry": {
+        "type": "object",
+        "required": [
+          "participantId"
+        ],
+        "description": "`content` is required for Message entries. The SDKs send `type`,\n`role`, `timestamp` and `category`, and no `id`: Beacon assigns it, so\na re-sent entry is stored again.\n",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Entry id. Beacon dedupes on a client-sent id; the SDKs omit it."
+          },
+          "participantId": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EntryType"
+          },
+          "role": {
+            "type": "string"
+          },
+          "timestamp": {
+            "$ref": "#/components/schemas/AceTimestamp"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Message",
+              "Trace",
+              "Entry"
+            ],
+            "default": "Message"
+          },
+          "interactionId": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "contentType",
+                "contentUrl"
+              ],
+              "properties": {
+                "contentType": {
+                  "type": "string"
+                },
+                "contentUrl": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "variable": {
+            "$ref": "#/components/schemas/TraceVariable"
+          }
+        }
+      },
+      "ConversationGraph": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversationOwnerId": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "sessionId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "startTime": {
+                  "type": "string"
+                },
+                "endTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConversationEntry"
+                  }
+                }
+              }
+            }
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "nextPageToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ConversationEntry": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "interactionId": {
+            "type": "string"
+          },
+          "participantId": {
+            "type": "string"
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "LifecycleResult": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "statusCode": {
+            "type": "string",
+            "description": "created, participantsAdded, entriesAdded or closed."
+          },
+          "conversationId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversationSummary": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "modifiedDate": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversationList": {
+        "description": "The published shape is a page; some orgs return a bare list. The SDKs normalize both.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ConversationPage"
+          },
+          {
+            "$ref": "#/components/schemas/ConversationArray"
+          }
+        ]
+      },
+      "ConversationArray": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ConversationSummary"
+        }
+      },
+      "ConversationPage": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationSummary"
+            }
+          },
+          "data": {
+            "type": "array",
+            "x-ace-extension": "Seen instead of `conversations` on some orgs.",
+            "items": {
+              "$ref": "#/components/schemas/ConversationSummary"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "ContextPackSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "ContextEntry": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "entry": {
+            "type": "string"
+          },
+          "sourceType": {
+            "type": "string",
+            "description": "Profile, Conversation, or another data graph name."
+          }
+        }
+      },
+      "ContextResponse": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Empty object on a brand-new conversation.",
+        "properties": {
+          "contextId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO 8601."
+          },
+          "userContext": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextEntry"
+            }
+          },
+          "contextPack": {
+            "x-ace-extension": "Preview; lists the packs getContextPack can fetch.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextPackSummary"
+            }
+          }
+        }
+      },
+      "ContextPackRequest": {
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "owner_id",
+          "agent_id",
+          "context_pack"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": "string",
+            "x-agent-memory-cli": {
+              "required": false
+            }
+          },
+          "owner_type": {
+            "$ref": "#/components/schemas/OwnerType"
+          },
+          "agent_id": {
+            "type": "string",
+            "x-agent-memory-cli": {
+              "also": [
+                {
+                  "location": "header",
+                  "wire": "ctx-agent-id"
+                }
+              ]
+            }
+          },
+          "context_pack": {
+            "type": "string",
+            "x-agent-memory-cli": {
+              "required": false
+            }
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": true,
+            "x-agent-memory-cli": {
+              "flag": "param"
+            }
+          },
+          "context_pack_version": {
+            "type": "integer",
+            "description": "Pins the call to this pack revision. When it is not the pack's\ncurrent revision, the response is one `userContext` entry with\n`sourceType` \"contextPack\" whose `entry` describes the latest\nrevision as TOON. Omit for an unpinned read.\n",
+            "x-agent-memory-cli": {
+              "min": 1
+            }
+          },
+          "latency_budget": {
+            "type": "string",
+            "enum": [
+              "QUICK",
+              "EXTENDED"
+            ],
+            "description": "Assembly budget for pack data needs."
+          }
+        }
+      },
+      "ContextPackPage": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "contextPacks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MemoryEntry": {
+        "type": "object",
+        "required": [
+          "memoryId"
+        ],
+        "properties": {
+          "memoryId": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "MemoryPage": {
+        "type": "object",
+        "properties": {
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEntry"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "MemoryWrite": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "memoryId": {
+            "type": "string",
+            "description": "Present to update (replace) that memory; absent to create."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Free-form metadata stored with the memory."
+          }
+        }
+      },
+      "MemoryWriteRequest": {
+        "type": "object",
+        "required": [
+          "memories"
+        ],
+        "properties": {
+          "memories": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/MemoryWrite"
+            }
+          }
+        }
+      },
+      "MemoryWriteResponse": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "statusCode": {
+            "type": "string"
+          },
+          "memories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEntry"
+            }
+          }
+        }
+      },
+      "SessionSummary": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SessionList": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "conversationId": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSummary"
+            }
+          },
+          "nextPageToken": {
+            "type": "string"
+          }
+        }
+      },
+      "NamedRef": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Developer name.",
+            "x-ace-extension": "Not marked required in the v68.0 schema; a reference without a name names nothing."
+          }
+        }
+      },
+      "AgentConfiguration": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "isMemoryGenerationEnabled": {
+            "type": "boolean",
+            "x-ace-extension": "Not in the v68.0 input schema; live creates accept it (201) and registrations report it."
+          },
+          "profileDmos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NamedRef"
+            }
+          },
+          "contextDataSources": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "dataGraphs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NamedRef"
+                }
+              }
+            }
+          }
+        }
+      },
+      "AgentInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "description": "The v68.0 input schema spells the data space `dataSpaceName`; the\npublished example and every response use `dataspaceName`, which live\ncreates accept. Send at most one; with neither, the default data space\napplies.\n",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "API name.",
+            "x-ace-extension": "The v68.0 input schema marks nothing required; registration needs a name, so the SDKs require it."
+          },
+          "label": {
+            "type": "string",
+            "x-ace-extension": "The v68.0 input schema marks nothing required; registration needs a label, so the SDKs require it."
+          },
+          "description": {
+            "type": "string"
+          },
+          "dataSpaceName": {
+            "type": "string"
+          },
+          "dataspaceName": {
+            "type": "string",
+            "x-ace-extension": "Spelling of the published create example; the input schema says dataSpaceName."
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/AgentConfiguration"
+          }
+        }
+      },
+      "UserRef": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profilePhotoUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetRef": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "createdDate": {
+            "type": "string"
+          },
+          "lastModifiedBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "lastModifiedDate": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentConfigurationOutput": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "isMemoryGenerationEnabled": {
+            "type": "boolean",
+            "x-ace-extension": "Reported by live registrations; not in the v68.0 output schema."
+          },
+          "profileDmos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetRef"
+            }
+          },
+          "contextDataSources": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "dataGraphs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/NamedRef"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Agent": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "createdDate": {
+            "type": "string"
+          },
+          "lastModifiedBy": {
+            "$ref": "#/components/schemas/UserRef"
+          },
+          "lastModifiedDate": {
+            "type": "string"
+          },
+          "dataspaceName": {
+            "type": "string"
+          },
+          "setupName": {
+            "$ref": "#/components/schemas/AssetRef"
+          },
+          "status": {
+            "type": "string",
+            "description": "Processing, Active or Error in the schema; live orgs and the published examples return upper case (ACTIVE)."
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/AgentConfigurationOutput"
+          }
+        }
+      },
+      "AgentCollection": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            }
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "totalSize": {
+            "type": "integer",
+            "description": "Observed to describe the page",
+            "not the whole collection.": null
+          },
+          "currentPageUrl": {
+            "type": "string"
+          },
+          "nextPageUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversationUpdateRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "description": "The Update Conversation reference leaves the body unspecified; {\"name\": ...}\nrenamed a conversation live on CP (2026-12-16, 202 `renamed`).\n",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "New conversation name."
+          }
+        }
+      },
+      "MemoryCategoryName": {
+        "type": "string",
+        "description": "Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.",
+        "pattern": "^(?!sys_)[A-Za-z](?!.*__)[A-Za-z0-9_]*[A-Za-z0-9]$|^[A-Za-z]$"
+      },
+      "MemoryCategoryLifetime": {
+        "type": "string",
+        "enum": [
+          "DECAYING",
+          "DURABLE"
+        ]
+      },
+      "MemoryCategoryInput": {
+        "type": "object",
+        "required": [
+          "memoryCategoryName",
+          "label",
+          "decayDurationSeconds"
+        ],
+        "description": "DURABLE categories require decayDurationSeconds 0. Name, lifetime and decay cannot change after creation.",
+        "additionalProperties": false,
+        "properties": {
+          "memoryCategoryName": {
+            "$ref": "#/components/schemas/MemoryCategoryName"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "decayDurationSeconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lifetime": {
+            "$ref": "#/components/schemas/MemoryCategoryLifetime"
+          },
+          "dataspaceName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "MemoryCategoryUpdate": {
+        "type": "object",
+        "required": [
+          "label",
+          "decayDurationSeconds"
+        ],
+        "description": "decayDurationSeconds must equal the current value.",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "decayDurationSeconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          },
+          "lifetime": {
+            "$ref": "#/components/schemas/MemoryCategoryLifetime"
+          },
+          "dataspaceName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memoryCategoryName": {
+            "$ref": "#/components/schemas/MemoryCategoryName"
+          }
+        }
+      },
+      "MemoryCategory": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Response shape not modelled by the CLI, which passes upstream JSON through unchanged."
+      },
+      "MemoryCategoryCollection": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "One page of custom categories (system sys_ categories are not listed). Only\nthe fields the CLI reads for offset paging are modelled; the rest is passed through.\n",
+        "properties": {
+          "categoriesList": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryCategory"
+            }
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      },
+      "MemoryPromptInput": {
+        "type": "object",
+        "required": [
+          "label",
+          "dataspaceName",
+          "promptContent"
+        ],
+        "description": "New prompts are inactive and unassociated.",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "^\\S+$",
+            "description": "Prompt labels cannot contain spaces."
+          },
+          "dataspaceName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "promptContent": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "MemoryPromptUpdate": {
+        "type": "object",
+        "minProperties": 1,
+        "description": "Send only the fields to change. To start curation, set memoryCategory and isActive true.",
+        "additionalProperties": false,
+        "properties": {
+          "promptContent": {
+            "type": "string",
+            "minLength": 1
+          },
+          "memoryCategory": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/components/schemas/MemoryCategoryName"
+              }
+            }
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MemoryPrompt": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Response shape not modelled by the CLI, which passes upstream JSON through unchanged."
+      },
+      "PassThrough": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Response shape not modelled by the CLI, which passes upstream JSON through unchanged."
+      }
+    }
+  },
+  "x-agent-memory-docs": {
+    "sourcePrefixes": {
+      "sf-api": "https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-"
+    },
+    "groups": {
+      "agents": {
+        "title": "Agent Configuration",
+        "order": 0,
+        "index": true
+      },
+      "conversations": {
+        "title": "Conversations & sessions",
+        "order": 1,
+        "index": true
+      },
+      "memory": {
+        "title": "Memory",
+        "order": 2,
+        "index": true,
+        "handPages": {
+          "categories": 3,
+          "update": 5
+        }
+      },
+      "context": {
+        "title": "Context",
+        "order": 3,
+        "index": true
+      },
+      "context-packs": {
+        "title": "Context Packs",
+        "order": 4,
+        "index": true
+      },
+      "prompts": {
+        "title": "Prompts",
+        "order": 5
+      },
+      "memory-categories": {
+        "title": "Memory categories",
+        "order": 6
+      },
+      "memory-prompts": {
+        "title": "Memory category prompts",
+        "order": 7
+      }
+    }
+  }
+}

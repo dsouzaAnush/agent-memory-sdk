@@ -1,0 +1,213 @@
+# OpenAPI Overlay: x-agent-memory-cli hints for the Salesforce CLI plugin (sf ace).
+#
+# The CLI generator (plugins/cli) derives everything it can from the spec:
+#   command id   'ace' + singular group words + method words (conversations.list -> ace conversation list)
+#   surface      from the path prefix (bases below); path is relative to it
+#   flags        path/query/header parameters, or body properties when the command
+#                takes no --body-file; flag = kebab-cased wire name
+#   required     from the spec; options from enums; kind from the schema
+#                (integer, boolean, array -> multiple, open object -> map)
+#   paginated    when the operation takes page_token, or has a pageStyle
+#   order        required headers, path, query, body properties, optional headers
+# Only the exceptions are written here. Each says why.
+#
+# Hint shapes
+#   operation:  x-agent-memory-cli: { command?, body?, readOnly?, pageStyle?, requires?,
+#                                     warning?, order?, skip? }   (or a list: one per command)
+#   parameter or body property:
+#               x-agent-memory-cli: { hide?, flag?, wire?, required?, options?, kind?, min?, max?, also? }
+#
+# Forge 0.5.1 does not pass schema constraints (minimum/maximum) to plugins, so
+# integer bounds are restated here as min/max, even where the spec has them.
+overlay: 1.0.0
+info:
+  title: Agent Memory CLI hints
+  version: 1.0.0
+actions:
+  - target: $.info
+    update:
+      x-agent-memory-cli:
+        package: '@anushdsouza/sf-plugin-ace'
+        topic: ace
+        bases:
+          runtime: /api/v1/agentic
+          configuration: /services/data/v{version}/ssot/agentic
+
+  # ------------------------------------------------------ shared parameters
+  # Headers the SDKs send that the CLI does not expose.
+  - target: $.components.parameters.DataspaceHeader
+    update: { x-agent-memory-cli: { hide: true } }
+  - target: $.components.parameters.OwnerIdHeader
+    update: { x-agent-memory-cli: { hide: true } }
+  - target: $.components.parameters.SfdcDataspaceHeader
+    update: { x-agent-memory-cli: { hide: true } }
+  # The CLI sends ctx-agent-id (live: 403 without it, 200 with it) via `also` on the
+  # agent parameter instead of this agent_id header. Disagreement: see report.
+  - target: $.components.parameters.ContextAgentIdHeader
+    update: { x-agent-memory-cli: { hide: true } }
+  - target: $.components.parameters.CtxDataspaceHeader
+    update: { x-agent-memory-cli: { flag: dataspace } }
+  # The CLI accepts neither or both (requires pairs below); the spec marks both required.
+  - target: $.components.parameters.ProfileIdQuery
+    update: { x-agent-memory-cli: { required: false } }
+  - target: $.components.parameters.ProfileTypeQuery
+    update: { x-agent-memory-cli: { required: false } }
+  # The CLI calls the placeholder {agentId}; same value, one path segment.
+  - target: $.components.parameters.AgentIdOrApiNamePath
+    update: { x-agent-memory-cli: { flag: agent-id, wire: agentId } }
+  - target: $.components.parameters.MemoryCategoryNamePath
+    update: { x-agent-memory-cli: { flag: category-name } }
+
+  # ------------------------------------------------------------ agents
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get"
+    update:
+      x-agent-memory-cli:
+        order: [limit, offset, filters, order-by]
+        pageStyle: { style: offset, items: agents, max: 200 }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get.parameters[?(@.name=='limit')]"
+    update: { x-agent-memory-cli: { min: 1, max: 200 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get.parameters[?(@.name=='offset')]"
+    update: { x-agent-memory-cli: { min: 0 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent'].post"
+    update: { x-agent-memory-cli: { body: agent, warning: warnings.registration } }
+
+  # ------------------------------------------------------ conversations
+  - target: "$.paths['/api/v1/agentic/conversations'].get"
+    update:
+      x-agent-memory-cli:
+        order: [agent-id, owner-id, owner-type, status, time-range, fields, participant-id, page-size, page-token]
+  - target: "$.paths['/api/v1/agentic/conversations'].get.parameters[?(@.name=='page_size')]"
+    update: { x-agent-memory-cli: { min: 1, max: 200 } }
+  - target: "$.paths['/api/v1/agentic/conversations'].post"
+    update: { x-agent-memory-cli: { body: conversation } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get"
+    update:
+      x-agent-memory-cli:
+        order: [agent-id, conversation-id, owner-id, owner-type, session-id, participant-id, scope, type, page-size, page-token]
+  # The spec also allows TRACES (what the Python SDK sends); the CLI offers the documented three.
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get.parameters[?(@.name=='scope')]"
+    update: { x-agent-memory-cli: { options: [messages, traces, all] } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get.parameters[?(@.name=='page_size')]"
+    update: { x-agent-memory-cli: { min: 1 } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/entries'].post"
+    update: { x-agent-memory-cli: { command: ace entry add, body: entries } }
+
+  # ------------------------------------------------------------ sessions
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
+    update:
+      x-agent-memory-cli:
+        order: [agent-id, conversation-id, owner-id, owner-type, status, time-range, fields, participant-id, page-size, page-token]
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get.parameters[?(@.name=='page_size')]"
+    update: { x-agent-memory-cli: { min: 1, max: 200 } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].post"
+    update: { x-agent-memory-cli: { body: session } }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants'].post"
+    update: { x-agent-memory-cli: { command: ace participant add, body: participants } }
+
+  # -------------------------------------------------------------- memory
+  - target: "$.paths['/api/v1/agentic/memory'].get"
+    update:
+      x-agent-memory-cli:
+        command: ace memory read
+        order: [profile-id, profile-type, category, agent-id, page-size, page-token, include-metadata]
+        requires: [[profile-id, profile-type], [profile-type, profile-id]]
+  - target: "$.paths['/api/v1/agentic/memory'].get.parameters[?(@.name=='page_size')]"
+    update: { x-agent-memory-cli: { min: 1, max: 200 } }
+  - target: "$.paths['/api/v1/agentic/memory'].get.parameters[?(@.name=='is_unified')]"
+    update: { x-agent-memory-cli: { hide: true } }
+  # One POST, two commands: the body shape decides create or update.
+  - target: "$.paths['/api/v1/agentic/memory'].post"
+    update:
+      x-agent-memory-cli:
+        - command: ace memory create
+          body: memoryCreate
+          requires: [[profile-id, profile-type], [profile-type, profile-id]]
+        - command: ace memory update
+          body: memoryUpdate
+          requires: [[profile-id, profile-type], [profile-type, profile-id]]
+          warning: warnings.memory-update
+  - target: "$.paths['/api/v1/agentic/memory'].delete"
+    update:
+      x-agent-memory-cli:
+        body: memoryDelete
+        requires: [[profile-id, profile-type], [profile-type, profile-id]]
+  - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
+    update:
+      x-agent-memory-cli:
+        order: [memory-id, profile-id, profile-type, category, agent-id, include-metadata]
+        requires: [[profile-id, profile-type], [profile-type, profile-id]]
+
+  # ------------------------------------------------------------- context
+  - target: "$.paths['/api/v1/agentic/context'].get"
+    update:
+      x-agent-memory-cli:
+        order: [agent-id, conversation-id, owner-id, owner-type, mode, latency-sensitivity, token-budget, dataspace]
+        requires: [[owner-id, owner-type]]
+        warning: warnings.fast-mode
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?(@.name=='agent_id' && @.in=='query')]"
+    update: { x-agent-memory-cli: { also: [{ location: header, wire: ctx-agent-id }] } }
+  # deep is the SDKs' preview pass; the CLI offers only the published mode.
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?(@.name=='mode')]"
+    update: { x-agent-memory-cli: { options: [fast] } }
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?(@.name=='query')]"
+    update: { x-agent-memory-cli: { hide: true } }
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?(@.name=='token_budget')]"
+    update: { x-agent-memory-cli: { min: 1 } }
+  - target: "$.paths['/api/v1/agentic/context'].post"
+    update:
+      x-agent-memory-cli:
+        command: ace context retrieve
+        readOnly: true
+        order: [agent-id, conversation-id, owner-id, owner-type, context-pack, context-pack-version, param, latency-budget, dataspace]
+        requires: [[owner-id, owner-type], [context-pack-version, context-pack], [param, context-pack]]
+        warning: warnings.partial-context
+  - target: $.components.schemas.ContextPackRequest.properties.agent_id
+    update: { x-agent-memory-cli: { also: [{ location: header, wire: ctx-agent-id }] } }
+  # The spec requires owner_id and context_pack; the CLI makes both optional
+  # (owner pair via requires; no pack = the configured starter). See report.
+  - target: $.components.schemas.ContextPackRequest.properties.owner_id
+    update: { x-agent-memory-cli: { required: false } }
+  - target: $.components.schemas.ContextPackRequest.properties.context_pack
+    update: { x-agent-memory-cli: { required: false } }
+  - target: $.components.schemas.ContextPackRequest.properties.params
+    update: { x-agent-memory-cli: { flag: param } }
+  - target: $.components.schemas.ContextPackRequest.properties.context_pack_version
+    update: { x-agent-memory-cli: { min: 1 } }
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get"
+    update:
+      x-agent-memory-cli:
+        command: ace pack list
+        order: [agent-id, page, page-size, dataspace]
+        pageStyle: { style: page, items: contextPacks }
+  # On CP an org-exchanged token got 403 with agent_id alone and 200 with ctx-agent-id.
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters[?(@.name=='agentApiName')]"
+    update:
+      x-agent-memory-cli:
+        flag: agent-id
+        also: [{ location: header, wire: agent_id }, { location: header, wire: ctx-agent-id }]
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters[?(@.name=='page')]"
+    update: { x-agent-memory-cli: { min: 1 } }
+  # The spec sets no maximum; the CLI caps at 100.
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters[?(@.name=='pageSize')]"
+    update: { x-agent-memory-cli: { min: 1, max: 100 } }
+  # Plain-text, tenant-neutral helper for the SDKs; not a CLI command.
+  - target: "$.paths['/api/v1/agentic/prompts/system/{promptType}'].get"
+    update: { x-agent-memory-cli: { skip: true } }
+
+  # ------------------------------------------- memory categories and prompts
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get"
+    update:
+      x-agent-memory-cli:
+        pageStyle: { style: offset, items: categoriesList, max: 200 }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get.parameters[?(@.name=='limit')]"
+    update: { x-agent-memory-cli: { min: 1, max: 200 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].get.parameters[?(@.name=='offset')]"
+    update: { x-agent-memory-cli: { min: 0 } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category'].post"
+    update: { x-agent-memory-cli: { body: categoryCreate, warning: warnings.category } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}'].put"
+    update: { x-agent-memory-cli: { body: categoryUpdate } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts'].post"
+    update: { x-agent-memory-cli: { body: promptCreate, warning: warnings.prompt } }
+  - target: "$.paths['/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}'].patch"
+    update: { x-agent-memory-cli: { body: promptUpdate } }
