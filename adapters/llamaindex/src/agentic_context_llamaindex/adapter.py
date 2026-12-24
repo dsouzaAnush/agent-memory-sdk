@@ -33,6 +33,7 @@ The adapter holds no credentials: every Beacon call takes the end user's
 """
 from __future__ import annotations
 
+import asyncio
 import functools
 import importlib
 import importlib.util
@@ -41,7 +42,7 @@ import json
 import logging
 import uuid
 import warnings
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -80,6 +81,10 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+async def _empty() -> str:
+    return ""
+
+
 def _not_ready(message: str) -> str:
     return json.dumps({"status": "not_ready", "message": message}, indent=2)
 
@@ -92,6 +97,22 @@ class _Run:
     owner_id: str | None
     auth: PerCallAuth
     context: Any = None  # the system ChatMessage added to every model call
+
+
+@functools.cache
+def _arg_schemas() -> tuple[type, type]:
+    """The memory tools' argument models (pydantic, as LlamaIndex expects)."""
+    pydantic = importlib.import_module("pydantic")
+
+    class RecallArgs(pydantic.BaseModel):  # type: ignore[misc,name-defined]
+        topic: str = pydantic.Field("", description=RECALL_TOPIC_DESCRIPTION)
+
+    class PackArgs(pydantic.BaseModel):  # type: ignore[misc,name-defined]
+        context_pack_id: str = pydantic.Field(description=CONTEXT_PACK_ID_DESCRIPTION)
+        params: str = pydantic.Field("", description=CONTEXT_PACK_PARAMS_DESCRIPTION)
+        context_pack_version: int | None = pydantic.Field(None, description=CONTEXT_PACK_VERSION_DESCRIPTION)
+
+    return RecallArgs, PackArgs
 
 
 @functools.cache
@@ -237,16 +258,10 @@ class LlamaIndexAdapter(ItemsAdapterBase):
                                     auth: PerCallAuth | None = None) -> Any:
         """``recall_customer_context`` as a LlamaIndex ``FunctionTool``. Bound
         to one conversation and user when ``auth`` is given, else to each run's."""
-        pydantic = importlib.import_module("pydantic")
-
-        class RecallArgs(pydantic.BaseModel):  # type: ignore[misc,name-defined]
-            topic: str = pydantic.Field("", description=RECALL_TOPIC_DESCRIPTION)
-
         async def answer(run: _Run, topic: str = "") -> str:
-            result: str = await self.recall(run.session_id, run.owner_id, run.auth, topic or "")
-            return result
+            return await self.recall(run.session_id, run.owner_id, run.auth, topic or "")
 
-        return self._tool(RECALL_TOOL_NAME, RECALL_TOOL_DESCRIPTION, RecallArgs, answer,
+        return self._tool(RECALL_TOOL_NAME, RECALL_TOOL_DESCRIPTION, _arg_schemas()[0], answer,
                           session_id, owner_id, auth)
 
     def make_get_context_pack_tool(
@@ -263,26 +278,18 @@ class LlamaIndexAdapter(ItemsAdapterBase):
         adapters' pack read). ``valid_pack_ids`` are the catalog until a
         server catalog loads; ``param_defaults`` are merged into every call's
         ``params``. Never raises (see :meth:`ItemsAdapterBase.answer_context_pack`)."""
-        pydantic = importlib.import_module("pydantic")
-
-        class PackArgs(pydantic.BaseModel):  # type: ignore[misc,name-defined]
-            context_pack_id: str = pydantic.Field(description=CONTEXT_PACK_ID_DESCRIPTION)
-            params: str = pydantic.Field("", description=CONTEXT_PACK_PARAMS_DESCRIPTION)
-            context_pack_version: int | None = pydantic.Field(None, description=CONTEXT_PACK_VERSION_DESCRIPTION)
-
         async def answer(run: _Run, context_pack_id: str = "", params: Any = "",
                          context_pack_version: int | None = None) -> str:
-            result: str = await self.answer_context_pack(
+            return await self.answer_context_pack(
                 run.session_id, run.owner_id, run.auth, context_pack_id or "", params,
                 context_pack_version, param_defaults=param_defaults, timeout=timeout)
-            return result
 
-        tool = self._tool(GET_CONTEXT_PACK_TOOL_NAME, GET_CONTEXT_PACK_TOOL_DESCRIPTION, PackArgs, answer,
+        tool = self._tool(GET_CONTEXT_PACK_TOOL_NAME, GET_CONTEXT_PACK_TOOL_DESCRIPTION, _arg_schemas()[1], answer,
                           session_id, owner_id, auth)
         self.pin_context_packs(valid_pack_ids)
         return tool
 
-    def _tool(self, name: str, description: str, schema: type, answer: Callable[..., Any],
+    def _tool(self, name: str, description: str, schema: type, answer: Callable[..., Awaitable[str]],
               session_id: str | None, owner_id: str | None, auth: PerCallAuth | None) -> Any:
         """A ``FunctionTool`` that runs ``answer`` for its bound conversation,
         or for the run's when it has no ``auth`` of its own."""
@@ -291,8 +298,7 @@ class LlamaIndexAdapter(ItemsAdapterBase):
             bound = _Run(session_id, owner_id, self.check_auth(auth))
 
             async def call_bound(**arguments: Any) -> str:
-                result: str = await answer(bound, **arguments)
-                return result
+                return await answer(bound, **arguments)
 
             return tools.FunctionTool.from_defaults(async_fn=call_bound, name=name, description=description,
                                                     fn_schema=schema)
@@ -304,9 +310,8 @@ class LlamaIndexAdapter(ItemsAdapterBase):
             run = getattr(memory, "run", None)
             if not isinstance(run, _Run):
                 return _not_ready("No conversation is bound: run the agent with LlamaIndexAdapter.run().")
-            result: str = await answer(_Run(session_id or run.session_id, owner_id or run.owner_id, run.auth),
-                                       **arguments)
-            return result
+            return await answer(_Run(session_id or run.session_id, owner_id or run.owner_id, run.auth),
+                                **arguments)
 
         # FunctionTool passes the run's Context to a parameter annotated with it.
         call_in_run.__annotations__["ctx"] = workflow.Context
@@ -349,9 +354,9 @@ class LlamaIndexAdapter(ItemsAdapterBase):
 
         block = ""
         try:
-            seeded = await self.seeded_context(session_id, owner_id, user, formatter)
-            packs = (await self.context_pack_block(session_id, owner_id, user)
-                     if context_pack_catalog else "")
+            seeded, packs = await asyncio.gather(
+                self.seeded_context(session_id, owner_id, user, formatter),
+                self.context_pack_block(session_id, owner_id, user) if context_pack_catalog else _empty())
             block = "\n\n".join(part for part in (seeded, packs) if part)
         except Exception:  # Agent Memory must never fail the run
             logger.warning("[LlamaIndex] context seeding failed [session=%s]; continuing without it",
