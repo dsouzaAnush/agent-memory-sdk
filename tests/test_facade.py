@@ -34,7 +34,7 @@ def test_dir_lists_every_adapter() -> None:
     for name in (
         "ClaudeAdapter", "GoogleAdkAdapter", "LangGraphAdapter", "FoundryAdapter", "OpenAIAdapter",
         "PydanticAIAdapter", "SemanticKernelAdapter", "BedrockAgentsAdapter",
-        "AgentforceAdapter", "HerokuAdapter", "FinAdapter",
+        "AgentforceAdapter", "HerokuAdapter", "FinAdapter", "StrandsAdapter",
     ):
         assert name in listed
 
@@ -89,6 +89,7 @@ def test_langgraph_missing_sdk_raises_friendly_importerror(
         ("PydanticAIAdapter", "pydantic_ai"),
         ("SemanticKernelAdapter", "semantic_kernel"),
         ("BedrockAgentsAdapter", "boto3"),
+        ("StrandsAdapter", "strands"),
     ],
 )
 def test_lazy_sdk_adapters_import_without_sdk(

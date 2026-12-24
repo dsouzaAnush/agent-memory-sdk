@@ -5,6 +5,22 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added — Strands Agents (Python) and Mastra (TypeScript) adapters
+- **`StrandsAdapter`** (Python, `agentic_context_strands`, `strands-agents`
+  >= 1.60): `plugin(session_id, auth=...)` is a Strands plugin that adds
+  `recall_customer_context` and `get_context_pack`, adds the context and the
+  context-pack catalog to the system prompt for each invocation (and puts the
+  caller's prompt back), and posts each invocation's messages. The Python
+  reference for the existing TypeScript `StrandsAdapter`, which gains
+  `push()` and `PLUGIN_NAME`; its tool-result ids are now `{toolUseId}-out`,
+  as in Python.
+- **`MastraAdapter`** (TypeScript, `@anushdsouza/agent-memory-sdk/mastra`,
+  `@mastra/core` >= 1.50): `processor()` is one input and output processor
+  for every user. A request bound with `requestContext(sessionId, { auth })`
+  gets the memory tools on each step, the context and catalog as a system
+  message, and one ingest of its input and response; an unbound request
+  passes through. The auth is kept out of a serialized request context.
+
 ### Added — OpenTelemetry spans for Agent Memory calls
 - **`agentic_context_otel.AgentMemoryInstrumentor`** (Python) and
   **`AgentMemoryInstrumentor` / `instrumentAgentMemory`** (TypeScript,

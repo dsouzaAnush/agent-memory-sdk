@@ -103,7 +103,7 @@ it('ships one invocation (user, reasoning, tool call, tool result, answer) in a 
     ['user_message', user, 'alice'],
     ['agent_reasoning', `${call}-0`, 'support-bot'],
     ['tool_call', 't1', 'support-bot'],
-    ['tool_result', 't1-result', 'support-bot'],
+    ['tool_result', 't1-out', 'support-bot'],
     ['agent_response', answer, 'support-bot'],
   ]);
   expect(entries[1].variable).toEqual({ OutputValueText: 'Need the order.' });
@@ -202,9 +202,26 @@ it('maps messages with the documented id scheme', () => {
   expect(records.map((r) => [r.event_id, r.event_type])).toEqual([
     ['m1-0', 'agent_response'],
     ['t9', 'tool_call'],
-    ['t9-result', 'tool_result'],
+    ['t9-out', 'tool_result'],
   ]);
   expect(records[2]!.variable).toEqual({ Name: 'lookup', OutputValueText: '{"ok":true}' });
   expect(new Set(records.map((r) => r.participant_id))).toEqual(new Set(['support-bot']));
   expect(records.map((r) => (r.timestamp as Date).getTime())).toEqual([at.getTime(), at.getTime() + 1, at.getTime() + 2]);
+});
+
+it('pushes stored messages as one turn, and throws when it cannot send', async () => {
+  const { fake, ace } = await setup({ contextMode: 'manual' });
+  await ace.push(
+    'ses-9',
+    [new Message({ role: 'user', content: [new TextBlock('Hi')] }), new Message({ role: 'assistant', content: [new TextBlock('Hello.')] })],
+    { auth: ALICE, interactionId: 'turn-9' },
+  );
+  await ace.close();
+
+  expect(fake.entryPosts()).toHaveLength(1);
+  expect(fake.entries().map((e: any) => [e.type, e.content, e.interactionId])).toEqual([
+    ['user_message', 'Hi', 'turn-9'],
+    ['agent_response', 'Hello.', 'turn-9'],
+  ]);
+  await expect(ace.push('ses-9', [new Message({ role: 'user', content: [new TextBlock('Hi')] })], {})).rejects.toThrow();
 });

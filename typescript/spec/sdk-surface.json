@@ -422,6 +422,17 @@
             "session_id"
           ]
         },
+        "StrandsAdapter": {
+          "kind": "class",
+          "methods": [
+            "default_tools",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
+            "plugin",
+            "push",
+            "snapshot"
+          ]
+        },
         "UserContextAuth": {
           "kind": "class",
           "methods": [
@@ -969,6 +980,36 @@
             "run",
             "snapshot",
             "wrap_agent"
+          ]
+        },
+        "items_from_messages": {
+          "kind": "function"
+        }
+      }
+    },
+    "agentic_context_strands": {
+      "source": "adapters/strands/src/agentic_context_strands/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "PLUGIN_NAME": {
+          "kind": "constant"
+        },
+        "StrandsAdapter": {
+          "kind": "class",
+          "methods": [
+            "default_tools",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
+            "plugin",
+            "push",
+            "snapshot"
           ]
         },
         "items_from_messages": {

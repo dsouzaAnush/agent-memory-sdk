@@ -3,8 +3,8 @@
 // For full license text, see the LICENSE.txt file
 
 /**
- * AWS Strands Agents adapter (`@strands-agents/sdk` >= 1.21). TypeScript
- * only: the Python SDK has no counterpart.
+ * AWS Strands Agents adapter (`@strands-agents/sdk` >= 1.21). The Python
+ * reference is `agentic_context_strands.StrandsAdapter`.
  *
  * One plugin per conversation adds the memory tools, seeds FAST context into
  * the system prompt, and ingests every invocation:
@@ -54,6 +54,9 @@ import {
   type ToolParametersSchema,
 } from '../tool-specs.ts';
 
+/** The plugin's `name` in Strands. */
+export const PLUGIN_NAME = 'agentic-context';
+
 export interface RecordsFromMessagesInput {
   /** One invocation's messages, in order. */
   messages: ReadonlyArray<Message>;
@@ -70,7 +73,8 @@ export interface RecordsFromMessagesInput {
  * Pure mapping from Strands messages to Records. One record per content block.
  * Ids come from the message's `trackingId`: the id itself for a single-block
  * message, else `{trackingId}-{blockIndex}`. Tool uses take their `toolUseId`
- * and tool results `{toolUseId}-result` so calls and results pair up.
+ * and tool results `{toolUseId}-out` (as in Python, where they map through the
+ * OpenAI transformer) so calls and results pair up.
  * Timestamps are bumped by 1 ms where needed so record order is strict.
  * Participants are the plain `ownerId` and `agentId`, as the lifecycle
  * registers them.
@@ -119,7 +123,7 @@ export function recordsFromMessages(input: RecordsFromMessagesInput): AceRecord[
           add(
             {
               ...agent,
-              event_id: `${block.toolUseId}-result`,
+              event_id: `${block.toolUseId}-out`,
               event_type: 'tool_result',
               category: 'Trace',
               variable: {
@@ -183,7 +187,7 @@ export class StrandsAdapter extends RuntimeAdapter {
     let appliedPrompt: SystemPrompt | undefined;
 
     return {
-      name: 'agentic-context',
+      name: PLUGIN_NAME,
       getTools: () => this.tools(sessionId, call, packs),
       initAgent: (agent) => {
         agent.addHook(BeforeInvocationEvent, async (event) => {
@@ -240,6 +244,31 @@ export class StrandsAdapter extends RuntimeAdapter {
         });
       },
     };
+  }
+
+  /**
+   * Ingest messages as one turn (a new interaction id unless `interactionId`
+   * is given). `plugin()` does this once per invocation; call it yourself for
+   * a stored history (a re-push writes again: nothing is deduped). Unlike the
+   * plugin, it throws when the turn can't be sent.
+   */
+  async push(
+    sessionId: string,
+    messages: ReadonlyArray<Message>,
+    { timestamps, interactionId, ...call }: CallOptions & { timestamps?: ReadonlyArray<Date>; interactionId?: string } = {},
+  ): Promise<void> {
+    if (!messages.length) return;
+    const resolved = await this.runtime.resolve(sessionId, call);
+    const sid = this.runtime.requireSession(resolved);
+    const records = recordsFromMessages({
+      messages,
+      sessionId: sid,
+      agentId: this.agentId,
+      ownerId: resolved.owner,
+      interactionId: interactionId ?? newTurnId(),
+      timestamps,
+    });
+    if (records.length) this.runtime.deliver(sid, records, resolved);
   }
 
   /**
