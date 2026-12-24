@@ -21,7 +21,7 @@ import {
   type AuthorizationRequest,
   type UserLogin,
 } from './pkce.ts';
-import { IngestionError, MAX_RETRIES, backoffMs, isRetryable } from './retry.ts';
+import { IngestionError, MAX_RETRIES, isRetryable, retryDelayMs, statusError } from './retry.ts';
 import type { RefreshTokenStore } from './stores.ts';
 
 /** Anything that can mint the Beacon bearer token. `invalidate` is called once on a 401. */
@@ -160,7 +160,7 @@ abstract class ExchangeAuth implements TokenProvider, CoreCredentialsProvider {
         return this.snapshot;
       } catch (error) {
         if (!isRetryable(error) || attempt >= MAX_RETRIES) throw error;
-        await new Promise((r) => setTimeout(r, backoffMs(attempt)));
+        await new Promise((r) => setTimeout(r, retryDelayMs(attempt, error)));
       }
     }
   }
@@ -206,7 +206,7 @@ abstract class ExchangeAuth implements TokenProvider, CoreCredentialsProvider {
       signal: AbortSignal.timeout(30_000),
     });
     // IngestionError so the shared retry policy classifies 5xx/429 as transient.
-    if (!res.ok) throw new IngestionError(res.status, await res.text());
+    if (!res.ok) throw statusError(res, await res.text());
     return (await res.json()) as Record<string, any>;
   }
 
@@ -686,7 +686,7 @@ export class ApiKeyAuth implements TokenProvider, CoreCredentialsProvider {
         });
         if (!res.ok) {
           // The body is withheld: it comes from outside Salesforce and is not ours to echo.
-          const error = new IngestionError(res.status, '<secret server response withheld>');
+          const error = statusError(res, '<secret server response withheld>');
           if (attempt >= MAX_RETRIES || !isRetryable(error)) {
             this.log.warn(
               `[ApiKeyAuth] credential bundle download failed: actor=${keyHint(this.apiKey)} target=${url} outcome=failure http_status=${res.status}`,
@@ -703,7 +703,7 @@ export class ApiKeyAuth implements TokenProvider, CoreCredentialsProvider {
         }
       } catch (error) {
         if (!isRetryable(error) || attempt >= MAX_RETRIES) throw error;
-        await new Promise((r) => setTimeout(r, backoffMs(attempt)));
+        await new Promise((r) => setTimeout(r, retryDelayMs(attempt, error)));
       }
     }
   }

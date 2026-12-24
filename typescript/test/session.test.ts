@@ -2,10 +2,22 @@
 // All rights reserved.
 // For full license text, see the LICENSE.txt file
 
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextClient, IngestionError, SessionManager, type AceAuth, type AceRecord } from '../src/index.ts';
+import { pyJsonDumps } from '../src/py-json.ts';
 import { MAX_RETRIES } from '../src/retry.ts';
+import { MAX_PAYLOAD_BYTES, chunkEntries } from '../src/session.ts';
 import { startFakeBeacon } from './fake-beacon.ts';
+import { RETRY_AFTER_CASES } from './retry-after-cases.ts';
+import { stubFetch } from './stub-fetch.ts';
+
+// Generated from session._chunk_entries (scripts/build_fixtures.py).
+const CHUNKS: {
+  max_bytes: number;
+  max_payload_bytes: number;
+  cases: Array<{ name: string; entries: Array<Record<string, unknown>>; entry_sizes: number[]; chunk_sizes: number[] }>;
+} = JSON.parse(readFileSync(new URL('./fixtures/chunk_entries.json', import.meta.url), 'utf8'));
 
 const rec = (i: number): AceRecord => ({
   event_id: `e${i}`,
@@ -159,5 +171,99 @@ describe('SessionManager', () => {
     const mgr = manager('http://127.0.0.1:1', 't');
     await mgr.close();
     expect(() => mgr.ingest([rec(0)])).toThrow('Session already closed');
+  });
+});
+
+describe('conformance: chunk_entries.json', () => {
+  it('payload limit', () => expect(MAX_PAYLOAD_BYTES).toBe(CHUNKS.max_payload_bytes));
+  it.each(CHUNKS.cases)('$name', ({ entries, entry_sizes, chunk_sizes }) => {
+    expect(entries.map((e) => pyJsonDumps(e, { compact: true }).length)).toEqual(entry_sizes);
+    const chunks = chunkEntries(entries, CHUNKS.max_bytes);
+    expect(chunks.map((c) => c.length)).toEqual(chunk_sizes);
+    expect(chunks.flat()).toEqual(entries);
+  });
+});
+
+describe('SessionManager delivery', () => {
+  const big = (i: number): AceRecord => ({ ...rec(i), content: `${i}`.repeat(80_000) });
+
+  it('splits a batch over the payload limit into in-order requests and reports one success', async () => {
+    const fake = await startFakeBeacon();
+    stop = fake.close;
+    const onSuccess = vi.fn();
+    const onError = vi.fn();
+    const mgr = manager(fake.baseUrl, 'tok', { callbacks: { onSuccess, onError } });
+    const records = [big(1), big(2), big(3), rec(4)];
+    mgr.ingest(records);
+    await mgr.close();
+    const posts = fake.entryPosts();
+    // 80 KB each: two fit under 180 KB, the third starts a new request with the small one.
+    expect(posts.map((p) => p.body.entries.length)).toEqual([2, 2]);
+    expect(posts.flatMap((p) => p.body.entries.map((e: { content: string }) => e.content.slice(0, 1)))).toEqual(['1', '2', '3', 'h']);
+    for (const p of posts) expect(JSON.stringify(p.body.entries).length).toBeLessThan(MAX_PAYLOAD_BYTES);
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    expect(onSuccess).toHaveBeenCalledWith(records, 200);
+  });
+
+  it('stops at a failed chunk and reports it once through onError', async () => {
+    let n = 0;
+    const fake = await startFakeBeacon((r) => (r.path.endsWith('/entries') && n++ === 1 ? 400 : 200));
+    stop = fake.close;
+    const onSuccess = vi.fn();
+    const onError = vi.fn();
+    const mgr = manager(fake.baseUrl, 'tok', { callbacks: { onSuccess, onError } });
+    mgr.ingest([big(1), big(2), big(3), big(4), big(5)]);
+    await mgr.close();
+    expect(fake.entryPosts()).toHaveLength(2);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect((onError.mock.calls[0]![1] as IngestionError).statusCode).toBe(400);
+  });
+
+  it.each(RETRY_AFTER_CASES)('waits a %i delivery failure out for its Retry-After (%s)', async (status, header, waitMs) => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      vi.spyOn(Math, 'random').mockReturnValue(0); // the plain backoff would retry at once
+      let entryPosts = 0;
+      const stub = stubFetch((r) =>
+        r.url.pathname.endsWith('/entries') && entryPosts++ === 0 ? { status, body: { error: 'busy' }, headers: { 'retry-after': header } } : undefined,
+      );
+      const onRetry = vi.fn();
+      const onSuccess = vi.fn();
+      const mgr = new SessionManager({
+        client: new ContextClient({ baseUrl: 'https://beacon.example.com', auth: 'tok', fetch: stub.fetchImpl }),
+        agentId: 'bot',
+        ownerId: 'u',
+        callbacks: { onRetry, onSuccess },
+      });
+      mgr.ingest([rec(0)]);
+      await vi.advanceTimersByTimeAsync(waitMs - 1);
+      expect(onRetry).toHaveBeenCalledTimes(1);
+      expect(onRetry.mock.calls[0]![3]).toBe(waitMs);
+      expect((onRetry.mock.calls[0]![1] as IngestionError).retryAfter).toBe(Number(header));
+      expect(entryPosts).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await mgr.flush();
+      expect(entryPosts).toBe(2);
+      expect(onSuccess).toHaveBeenCalledWith([rec(0)], 200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects a record from another session (Python AsyncSessionManager.ingest)', async () => {
+    const fake = await startFakeBeacon();
+    stop = fake.close;
+    const mgr = manager(fake.baseUrl, 'tok');
+    mgr.ingest([rec(0)]);
+    expect(() => mgr.ingest([{ ...rec(1), session_id: 'ses-2' }])).toThrow(
+      "Record session_id='ses-2' does not match this manager's session_id='ses-1'; managers are bound to a single session.",
+    );
+    // A manager bound up front checks the first record too.
+    const bound = manager(fake.baseUrl, 'tok', { sessionId: 'ses-9' });
+    expect(() => bound.ingest([rec(0)])).toThrow(/session_id='ses-1' does not match .* session_id='ses-9'/);
+    await Promise.all([mgr.close(), bound.close()]);
+    expect(fake.entries()).toHaveLength(1);
   });
 });

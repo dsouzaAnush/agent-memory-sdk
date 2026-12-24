@@ -46,7 +46,9 @@ from agentic_context import (
     patch_pack_version_in_catalog,
     version_mismatch_entry,
 )
-from agentic_context.session import SessionManager
+from agentic_context.client import _parse_retry_after
+from agentic_context.retrieval import context_pack_params
+from agentic_context.session import _MAX_PAYLOAD_BYTES, SessionManager, _chunk_entries
 
 FIXTURES = Path(__file__).resolve().parents[1] / "test" / "fixtures"
 
@@ -115,6 +117,22 @@ def record_to_entry() -> dict[str, Any]:
 
 NOT_RETRYABLE = [400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 501, 505]
 
+# Retry-After header values. 0 and a negative value both come out as 0 (Python
+# gives int 0 and float 0.0, which JSON can't tell apart; the port has one number).
+RETRY_AFTER_HEADERS = [
+    "5", " 7 ", "120", "-3", "+4", "1_0", "1.5", "abc", "", "0",
+    "Wed, 21 Oct 2026 07:28:00 GMT",
+]
+
+
+def _retry_after_case(header: str) -> dict[str, Any]:
+    retry_after = _parse_retry_after(header)
+    error = IngestionError(503, "x", retry_after=retry_after)
+    # Without a Retry-After, retry_delay falls back to backoff(0); jitter pinned to its window.
+    with patch.object(_retry.random, "uniform", side_effect=lambda lo, hi: hi):
+        delay = _retry.retry_delay(0, error)
+    return {"header": header, "retry_after": retry_after, "delay_seconds": delay}
+
 
 def retry_policy() -> dict[str, Any]:
     with patch.object(_retry.random, "uniform", side_effect=lambda lo, hi: hi):
@@ -125,12 +143,60 @@ def retry_policy() -> dict[str, Any]:
         "description": (
             "The fixed retry policy (agentic_context._retry): which HTTP statuses "
             "retry, how many retries, and the full-jitter backoff window per attempt "
-            "(uniform(0, window))."
+            "(uniform(0, window)). retry_after: a Retry-After header as "
+            "client._parse_retry_after reads it, and _retry.retry_delay(0, error) "
+            "for a 503 carrying it (backoff jitter pinned to the window's top)."
         ),
         "max_retries": _retry._MAX_RETRIES,
         "status_codes": {"retryable": statuses, "not_retryable": NOT_RETRYABLE},
         "backoff_window_seconds": windows,
+        "retry_after": [_retry_after_case(h) for h in RETRY_AFTER_HEADERS],
     }
+
+
+# ── Context-pack params ──────────────────────────────────────────────────────
+
+# (name, raw_params, query, defaults). In a parsed object an integral float
+# (1.0, 2.5e+20) can't be told from an int, so those appear only in JSON text,
+# which the ports parse keeping the literal's kind. Integer-like object keys
+# ("2") are left out: a JavaScript object reorders them.
+PACK_PARAM_CASES: list[tuple[str, Any, str, dict[str, Any]]] = [
+    ("dict scalars", {"region": "EU", "limit": 5, "active": True, "off": False, "none": None}, "", {}),
+    ("json string", '{"region": "EU", "limit": 5, "active": true, "none": null}', "", {}),
+    ("nested dict and list", {"filter": {"a": [1, True, None], "b": {"c": "d"}}, "ids": ["x", "y"]}, "", {}),
+    ("nested from json string", '{"filter": {"a": [1, false, null, 0.5]}, "ids": []}', "", {}),
+    ("floats", {"half": 0.5, "tiny": 1e-05, "small": 0.0001, "neg": -3.75}, "", {}),
+    ("floats from json string", '{"half": 0.5, "tiny": 1e-05, "big": 2.5e+20, "one": 1.0, "e": 1e5, "nested": [2.0, 3e16]}', "", {}),
+    ("big ints from json string", '{"account": 12345678901234567890, "neg": -9007199254740993, "nested": [9007199254740993]}', "", {}),
+    ("non-printable characters", {"nested": ["a\u200bb", "\u2028", "\ufeff", "\u3000x", "\U000f0000", "\u00ad", "\x00"]}, "", {}),
+    ("strings with quotes", {"single": "it's", "double": 'say "hi"', "both": "it's \"x\"",
+                             "nested": ["it's", 'a"b', "a'b\"c"]}, "", {}),
+    ("newlines and escapes", {"text": "line1\nline2", "nested": ["tab\there", "back\\slash", "nl\n"]}, "", {}),
+    ("non-ascii", {"city": "Zürich", "emoji": "\U0001f600", "nested": ["café", "日本", "\u00a0nbsp", "\x7f"]}, "", {}),
+    ("blank values dropped", {"empty": "", "spaces": "   ", "padded": "  kept  ", "empty_list": [], "empty_dict": {}}, "", {}),
+    ("python strip whitespace set", {"sep": "\x1cfile sep\x1f", "nel": "\x85x\u2028", "bom": "\ufeffbom"}, "", {}),
+    ("owner_id stripped", {"owner_id": "evil", "region": "EU"}, "", {}),
+    ("owner_id stripped from json string", '{"owner_id": "evil", "region": "EU"}', "", {}),
+    ("query fallback", {"region": "EU"}, "  late orders  ", {}),
+    ("query not overriding model", {"query": "model query"}, "tool query", {}),
+    ("blank model query falls back", {"query": "  "}, "tool query", {}),
+    ("blank query ignored", {}, "   ", {}),
+    ("defaults overridden", {"region": "US"}, "", {"region": "EU", "tier": "gold", "skip": None}),
+    ("not json", "{oops", "q", {"region": "EU"}),
+    ("json array", "[1, 2]", "", {}),
+    ("json scalar", "42", "", {}),
+    ("blank string", "   ", "q", {}),
+    ("none", None, "q", {}),
+    ("list", ["a"], "", {}),
+]
+
+
+def context_pack_params_cases() -> list[dict[str, Any]]:
+    return [
+        {"name": n, "raw_params": raw, "query": q, "defaults": d,
+         "expected": context_pack_params(raw, q, d)}
+        for n, raw, q, d in PACK_PARAM_CASES
+    ]
 
 
 # ── Tool contract ────────────────────────────────────────────────────────────
@@ -163,7 +229,8 @@ def tool_contract() -> dict[str, Any]:
     return {
         "description": (
             "Model-facing tool names, descriptions and JSON schemas, read from "
-            "OpenAIAdapter (strict function tools), plus the shared pack constants."
+            "OpenAIAdapter (strict function tools), plus the shared pack constants. "
+            "context_pack_params: retrieval.context_pack_params(raw_params, query, defaults)."
         ),
         "recall": {
             "name": recall.name,
@@ -183,6 +250,59 @@ def tool_contract() -> dict[str, Any]:
         "context_pack_version_guidance": CONTEXT_PACK_VERSION_GUIDANCE,
         "context_pack_list_marker": CONTEXT_PACK_LIST_MARKER,
         "system_prompt_type_context_pack": SYSTEM_PROMPT_TYPE_CONTEXT_PACK,
+        "context_pack_params": context_pack_params_cases(),
+    }
+
+
+# ── Session payload chunking ─────────────────────────────────────────────────
+
+CHUNK_MAX_BYTES = 100
+
+
+def _sized(i: int, text: str, **extra: Any) -> dict[str, Any]:
+    return {"id": f"e{i}", "content": text, **extra}
+
+
+# Entry sizes are len(json.dumps(entry, separators=(",", ":"))), ensure_ascii on:
+# "é" counts 6, an astral character 12 (a surrogate pair), DEL 6.
+CHUNK_CASES: list[tuple[str, list[dict[str, Any]]]] = [
+    ("empty", []),
+    ("one small entry", [_sized(0, "hi")]),
+    ("two fit exactly", [_sized(0, "x" * 26), _sized(1, "y" * 26)]),
+    ("one byte over splits", [_sized(0, "x" * 26), _sized(1, "y" * 27)]),
+    ("entry over the limit goes alone", [_sized(0, "a"), _sized(1, "b" * 150), _sized(2, "c")]),
+    ("greedy runs", [_sized(i, "z" * 10) for i in range(9)]),
+    ("non-ascii counts escaped", [_sized(0, "é" * 4), _sized(1, "é" * 4), _sized(2, "é" * 5), _sized(3, "日本")]),
+    ("astral and control characters", [_sized(0, "\U0001f600" * 2), _sized(1, "\x7f\x01\n" * 2),
+                                       _sized(2, "\U0001f600")]),
+    ("DEL counts escaped", [_sized(0, "x" * 26), _sized(1, "\x7f" + "y" * 21)]),
+    ("nested values with Python float text", [_sized(0, "x" * 9),
+                                              _sized(1, "", variable={"t": 1e-05, "s": 0.5, "none": None}),
+                                              _sized(2, "m", variable={"Name": "u", "n": 12345, "ok": True})]),
+]
+
+
+def chunk_entries() -> dict[str, Any]:
+    cases = []
+    for name, entries in CHUNK_CASES:
+        chunks = _chunk_entries(entries, max_bytes=CHUNK_MAX_BYTES)
+        assert [e for c in chunks for e in c] == entries
+        cases.append({
+            "name": name,
+            "entries": entries,
+            "entry_sizes": [len(json.dumps(e, separators=(",", ":"))) for e in entries],
+            "chunk_sizes": [len(c) for c in chunks],
+        })
+    return {
+        "description": (
+            "session._chunk_entries(entries, max_bytes): greedy runs of entries under "
+            "max_bytes of compact ensure_ascii JSON; an entry over the limit goes alone. "
+            "entry_sizes are the JSON lengths, chunk_sizes the entries per chunk, in order. "
+            "The SDK's limit is max_payload_bytes."
+        ),
+        "max_bytes": CHUNK_MAX_BYTES,
+        "max_payload_bytes": _MAX_PAYLOAD_BYTES,
+        "cases": cases,
     }
 
 
@@ -596,6 +716,7 @@ BUILDERS = {
     "openai_transformer.json": openai_transformer,
     "claude_transformer.json": claude_transformer,
     "fin_adapter.json": fin_adapter,
+    "chunk_entries.json": chunk_entries,
 }
 
 

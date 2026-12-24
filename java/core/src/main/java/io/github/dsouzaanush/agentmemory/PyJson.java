@@ -20,12 +20,17 @@ final class PyJson {
 
   /** Python {@code json.dumps(value)}. */
   static String dumps(Object value) {
+    return dumps(value, false);
+  }
+
+  /** Python {@code json.dumps(value)}, or with {@code separators=(",", ":")} when {@code compact}. */
+  static String dumps(Object value, boolean compact) {
     StringBuilder out = new StringBuilder();
-    dump(value, out);
+    dump(value, out, compact ? "," : ", ", compact ? ":" : ": ");
     return out.toString();
   }
 
-  private static void dump(Object value, StringBuilder out) {
+  private static void dump(Object value, StringBuilder out, String comma, String colon) {
     if (value == null) {
       out.append("null");
     } else if (value instanceof Boolean b) {
@@ -44,16 +49,16 @@ final class PyJson {
       while (it.hasNext()) {
         Map.Entry<?, ?> e = it.next();
         escape(String.valueOf(e.getKey()), out);
-        out.append(": ");
-        dump(e.getValue(), out);
-        if (it.hasNext()) out.append(", ");
+        out.append(colon);
+        dump(e.getValue(), out, comma, colon);
+        if (it.hasNext()) out.append(comma);
       }
       out.append('}');
     } else if (value instanceof List<?> list) {
       out.append('[');
       for (int i = 0; i < list.size(); i++) {
-        if (i > 0) out.append(", ");
-        dump(list.get(i), out);
+        if (i > 0) out.append(comma);
+        dump(list.get(i), out, comma, colon);
       }
       out.append(']');
     } else {
@@ -118,20 +123,53 @@ final class PyJson {
     return reprString(String.valueOf(value));
   }
 
-  /** Python string repr: single quotes unless the text has one and no double quote. */
+  /** Python string repr: single quotes unless the text has one and no double quote; non-printables escaped. */
   private static String reprString(String s) {
     char quote = s.indexOf('\'') >= 0 && s.indexOf('"') < 0 ? '"' : '\'';
     StringBuilder out = new StringBuilder().append(quote);
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      if (c == quote || c == '\\') out.append('\\').append(c);
-      else if (c == '\n') out.append("\\n");
-      else if (c == '\r') out.append("\\r");
-      else if (c == '\t') out.append("\\t");
-      else if (c < 0x20 || c == 0x7f) out.append(String.format("\\x%02x", (int) c));
-      else out.append(c);
-    }
+    s.codePoints()
+        .forEach(
+            c -> {
+              if (c == quote || c == '\\') out.append('\\').appendCodePoint(c);
+              else if (c == '\n') out.append("\\n");
+              else if (c == '\r') out.append("\\r");
+              else if (c == '\t') out.append("\\t");
+              else if (!isPrintable(c)) {
+                out.append(c <= 0xff ? String.format("\\x%02x", c) : c <= 0xffff ? String.format("\\u%04x", c) : String.format("\\U%08x", c));
+              } else out.appendCodePoint(c);
+            });
     return out.append(quote).toString();
+  }
+
+  /** Python's {@code str.isprintable} for one code point: not in Cc, Cf, Cs, Co, Cn or Z*, except the space. */
+  private static boolean isPrintable(int c) {
+    if (c == ' ') return true;
+    return switch (Character.getType(c)) {
+      case Character.CONTROL,
+          Character.FORMAT,
+          Character.SURROGATE,
+          Character.PRIVATE_USE,
+          Character.UNASSIGNED,
+          Character.SPACE_SEPARATOR,
+          Character.LINE_SEPARATOR,
+          Character.PARAGRAPH_SEPARATOR -> false;
+      default -> true;
+    };
+  }
+
+  /** Python's {@code str.strip()}: trims the characters {@code str.isspace} accepts. */
+  static String strip(String s) {
+    int start = 0;
+    int end = s.length();
+    while (start < end && isPySpace(s.charAt(start))) start++;
+    while (end > start && isPySpace(s.charAt(end - 1))) end--;
+    return s.substring(start, end);
+  }
+
+  /** Python's {@code str.isspace} (all of it is in the BMP): bidi types WS, B, S, or category Zs. */
+  private static boolean isPySpace(char c) {
+    if (c >= 0x09 && c <= 0x0d || c >= 0x1c && c <= 0x20 || c == 0x85) return true;
+    return Character.getType(c) == Character.SPACE_SEPARATOR || c == 0x2028 || c == 0x2029;
   }
 
   /** Python float repr: shortest round-trip digits, exponent form below 1e-4 or from 1e16. */

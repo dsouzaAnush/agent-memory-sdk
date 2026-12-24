@@ -1,5 +1,5 @@
 {
-  "description": "Model-facing tool names, descriptions and JSON schemas, read from OpenAIAdapter (strict function tools), plus the shared pack constants.",
+  "description": "Model-facing tool names, descriptions and JSON schemas, read from OpenAIAdapter (strict function tools), plus the shared pack constants. context_pack_params: retrieval.context_pack_params(raw_params, query, defaults).",
   "recall": {
     "name": "recall_customer_context",
     "description": "Look up what we already know about this customer from past conversations (cross-session memory). Call this when answering would benefit from memory the current conversation hasn't covered yet — the customer's plan or account details, issues raised before, stated preferences, or anything they'd expect you to remember. You do NOT need to call it for small talk or when the current conversation already holds the answer.",
@@ -60,5 +60,353 @@
   "context_pack_instruction": "CONTEXT PACKS — get_context_pack(context_pack_id, params)\nYou have a tool `get_context_pack` that retrieves one named context pack for the\ncurrent subject. That is the same read as getContext(contextPack).\n\nAVAILABLE PACKS — look for an \"[Available context packs]\" block elsewhere in\nyour context. Each pack has a description and a dataNeeds list. Each data need\nhas a description and a parameters list (name and description). Read those\nbefore you call the tool. If a pack's description, or one of its data needs,\nwould help answer the user's question, call `get_context_pack` with that pack\nid. Pass EXACTLY one id that appears in the block. If the block is absent or\nempty, no packs are available — do not guess an id or call the tool\nspeculatively.\n\nPARAMETERS — before the call, read the parameters on the data needs you need.\nPass their values in `params`, a JSON object whose keys are those parameter\nnames. Use a value you can determine from the conversation. If you cannot\ndetermine a value, ask the user for it, or omit that parameter. Do not invent a\nvalue, and do not send an empty string. An omitted parameter is not sent. A\ndata need that declares that parameter may then be absent from the tool result.\nAnswer from the data needs that did return, and tell the user which part could\nnot be loaded because a parameter was missing. Do not pass the session owner\nunless a listed parameter asks for it.\n\nIf the call returns status \"invalid_pack\", use \"valid_pack_ids\" and each pack's\ndescription to choose the next pack. If it returns status \"pack_removed\", the\npack was withdrawn: stop calling it, and do not answer from anything it returned\nearlier in the conversation.\n\nFETCH ONCE, THEN REUSE — once you have pulled a pack in this conversation keep\nanswering from what it returned. Re-call a pack only when the catalog lists a\nhigher `version` for it than your earlier result's `context_pack_version` (the\npack was republished), when you need a data need the earlier pull did not\nreturn, or when you now have a parameter value that was missing. Combine\nevery parameter into a SINGLE call per pack per turn.\n\nVERSION — when a pack entry in the \"[Available context packs]\" block includes a\n`version`, you MUST pass it on every call to `get_context_pack` as\n`context_pack_version`. This pins the call to the same revision you planned\nagainst. Only omit `context_pack_version` when the catalog entry has no\n`version` field. If the pack has been republished since you first saw the list,\nthe tool returns status \"version_expired\" with `latest_version` and a `latest`\nblock describing the new pack (id, description, version, dataNeeds). Compare\nthe new dataNeeds to your plan: if they still cover what you need, retry\n`get_context_pack` once with `context_pack_version` set to `latest_version`\nwhen it is an integer, or omit `context_pack_version` when `latest_version` is\nnull and treat the next result as the new baseline. If the new dataNeeds no\nlonger cover your plan, tell the user which piece is no longer available. Do\nNOT loop — retry at most once per turn. Each \"ok\" result carries the\n`context_pack_version` it was read at. If the catalog now lists a higher\n`version` for a pack than an earlier result of yours (the entry then also\ncarries a `notice`), that earlier result is out of date: call the pack again\nbefore answering from it.",
   "context_pack_version_guidance": "VERSION — when a pack entry in the \"[Available context packs]\" block includes a\n`version`, you MUST pass it on every call to `get_context_pack` as\n`context_pack_version`. This pins the call to the same revision you planned\nagainst. Only omit `context_pack_version` when the catalog entry has no\n`version` field. If the pack has been republished since you first saw the list,\nthe tool returns status \"version_expired\" with `latest_version` and a `latest`\nblock describing the new pack (id, description, version, dataNeeds). Compare\nthe new dataNeeds to your plan: if they still cover what you need, retry\n`get_context_pack` once with `context_pack_version` set to `latest_version`\nwhen it is an integer, or omit `context_pack_version` when `latest_version` is\nnull and treat the next result as the new baseline. If the new dataNeeds no\nlonger cover your plan, tell the user which piece is no longer available. Do\nNOT loop — retry at most once per turn. Each \"ok\" result carries the\n`context_pack_version` it was read at. If the catalog now lists a higher\n`version` for a pack than an earlier result of yours (the entry then also\ncarries a `notice`), that earlier result is out of date: call the pack again\nbefore answering from it.",
   "context_pack_list_marker": "[Available context packs]",
-  "system_prompt_type_context_pack": "context_pack_instruction"
+  "system_prompt_type_context_pack": "context_pack_instruction",
+  "context_pack_params": [
+    {
+      "name": "dict scalars",
+      "raw_params": {
+        "region": "EU",
+        "limit": 5,
+        "active": true,
+        "off": false,
+        "none": null
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "region": "EU",
+        "limit": "5",
+        "active": "True",
+        "off": "False"
+      }
+    },
+    {
+      "name": "json string",
+      "raw_params": "{\"region\": \"EU\", \"limit\": 5, \"active\": true, \"none\": null}",
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "region": "EU",
+        "limit": "5",
+        "active": "True"
+      }
+    },
+    {
+      "name": "nested dict and list",
+      "raw_params": {
+        "filter": {
+          "a": [
+            1,
+            true,
+            null
+          ],
+          "b": {
+            "c": "d"
+          }
+        },
+        "ids": [
+          "x",
+          "y"
+        ]
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "filter": "{'a': [1, True, None], 'b': {'c': 'd'}}",
+        "ids": "['x', 'y']"
+      }
+    },
+    {
+      "name": "nested from json string",
+      "raw_params": "{\"filter\": {\"a\": [1, false, null, 0.5]}, \"ids\": []}",
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "filter": "{'a': [1, False, None, 0.5]}",
+        "ids": "[]"
+      }
+    },
+    {
+      "name": "floats",
+      "raw_params": {
+        "half": 0.5,
+        "tiny": 1e-05,
+        "small": 0.0001,
+        "neg": -3.75
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "half": "0.5",
+        "tiny": "1e-05",
+        "small": "0.0001",
+        "neg": "-3.75"
+      }
+    },
+    {
+      "name": "floats from json string",
+      "raw_params": "{\"half\": 0.5, \"tiny\": 1e-05, \"big\": 2.5e+20, \"one\": 1.0, \"e\": 1e5, \"nested\": [2.0, 3e16]}",
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "half": "0.5",
+        "tiny": "1e-05",
+        "big": "2.5e+20",
+        "one": "1.0",
+        "e": "100000.0",
+        "nested": "[2.0, 3e+16]"
+      }
+    },
+    {
+      "name": "big ints from json string",
+      "raw_params": "{\"account\": 12345678901234567890, \"neg\": -9007199254740993, \"nested\": [9007199254740993]}",
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "account": "12345678901234567890",
+        "neg": "-9007199254740993",
+        "nested": "[9007199254740993]"
+      }
+    },
+    {
+      "name": "non-printable characters",
+      "raw_params": {
+        "nested": [
+          "a​b",
+          " ",
+          "﻿",
+          "　x",
+          "󰀀",
+          "­",
+          "\u0000"
+        ]
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "nested": "['a\\u200bb', '\\u2028', '\\ufeff', '\\u3000x', '\\U000f0000', '\\xad', '\\x00']"
+      }
+    },
+    {
+      "name": "strings with quotes",
+      "raw_params": {
+        "single": "it's",
+        "double": "say \"hi\"",
+        "both": "it's \"x\"",
+        "nested": [
+          "it's",
+          "a\"b",
+          "a'b\"c"
+        ]
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "single": "it's",
+        "double": "say \"hi\"",
+        "both": "it's \"x\"",
+        "nested": "[\"it's\", 'a\"b', 'a\\'b\"c']"
+      }
+    },
+    {
+      "name": "newlines and escapes",
+      "raw_params": {
+        "text": "line1\nline2",
+        "nested": [
+          "tab\there",
+          "back\\slash",
+          "nl\n"
+        ]
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "text": "line1\nline2",
+        "nested": "['tab\\there', 'back\\\\slash', 'nl\\n']"
+      }
+    },
+    {
+      "name": "non-ascii",
+      "raw_params": {
+        "city": "Zürich",
+        "emoji": "😀",
+        "nested": [
+          "café",
+          "日本",
+          " nbsp",
+          ""
+        ]
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "city": "Zürich",
+        "emoji": "😀",
+        "nested": "['café', '日本', '\\xa0nbsp', '\\x7f']"
+      }
+    },
+    {
+      "name": "blank values dropped",
+      "raw_params": {
+        "empty": "",
+        "spaces": "   ",
+        "padded": "  kept  ",
+        "empty_list": [],
+        "empty_dict": {}
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "padded": "kept",
+        "empty_list": "[]",
+        "empty_dict": "{}"
+      }
+    },
+    {
+      "name": "python strip whitespace set",
+      "raw_params": {
+        "sep": "\u001cfile sep\u001f",
+        "nel": "x ",
+        "bom": "﻿bom"
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "sep": "file sep",
+        "nel": "x",
+        "bom": "﻿bom"
+      }
+    },
+    {
+      "name": "owner_id stripped",
+      "raw_params": {
+        "owner_id": "evil",
+        "region": "EU"
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "region": "EU"
+      }
+    },
+    {
+      "name": "owner_id stripped from json string",
+      "raw_params": "{\"owner_id\": \"evil\", \"region\": \"EU\"}",
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "region": "EU"
+      }
+    },
+    {
+      "name": "query fallback",
+      "raw_params": {
+        "region": "EU"
+      },
+      "query": "  late orders  ",
+      "defaults": {},
+      "expected": {
+        "region": "EU",
+        "query": "late orders"
+      }
+    },
+    {
+      "name": "query not overriding model",
+      "raw_params": {
+        "query": "model query"
+      },
+      "query": "tool query",
+      "defaults": {},
+      "expected": {
+        "query": "model query"
+      }
+    },
+    {
+      "name": "blank model query falls back",
+      "raw_params": {
+        "query": "  "
+      },
+      "query": "tool query",
+      "defaults": {},
+      "expected": {
+        "query": "tool query"
+      }
+    },
+    {
+      "name": "blank query ignored",
+      "raw_params": {},
+      "query": "   ",
+      "defaults": {},
+      "expected": {}
+    },
+    {
+      "name": "defaults overridden",
+      "raw_params": {
+        "region": "US"
+      },
+      "query": "",
+      "defaults": {
+        "region": "EU",
+        "tier": "gold",
+        "skip": null
+      },
+      "expected": {
+        "region": "US",
+        "tier": "gold"
+      }
+    },
+    {
+      "name": "not json",
+      "raw_params": "{oops",
+      "query": "q",
+      "defaults": {
+        "region": "EU"
+      },
+      "expected": {
+        "region": "EU",
+        "query": "q"
+      }
+    },
+    {
+      "name": "json array",
+      "raw_params": "[1, 2]",
+      "query": "",
+      "defaults": {},
+      "expected": {}
+    },
+    {
+      "name": "json scalar",
+      "raw_params": "42",
+      "query": "",
+      "defaults": {},
+      "expected": {}
+    },
+    {
+      "name": "blank string",
+      "raw_params": "   ",
+      "query": "q",
+      "defaults": {},
+      "expected": {
+        "query": "q"
+      }
+    },
+    {
+      "name": "none",
+      "raw_params": null,
+      "query": "q",
+      "defaults": {},
+      "expected": {
+        "query": "q"
+      }
+    },
+    {
+      "name": "list",
+      "raw_params": [
+        "a"
+      ],
+      "query": "",
+      "defaults": {},
+      "expected": {}
+    }
+  ]
 }

@@ -9,7 +9,7 @@ import { byPrincipal } from 'eve/memory/scope';
 import { afterEach, expect, it } from 'vitest';
 import { EveAdapter, CONTEXT_PACKS_RECALL_ID, CONTEXT_RECALL_ID } from '../src/eve/index.ts';
 import type { PerCallAuth } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions, isContextRead } from './fake-beacon.ts';
 
 const CONTEXT = { userContext: [{ sourceType: 'ProfileFact', entry: 'Gold tier' }] };
 const PACKS = [{ contextPackId: 'PlanRules', description: 'Plan rules', dataNeeds: [] }];
@@ -83,9 +83,9 @@ it('recalls the context once and the pack catalog every turn, under stable ids',
   // Later turns: no second context read; the catalog message keeps its id.
   const second = await provider.recall['turn.started'](started('user-1'));
   expect(second!.messages.map((m) => m.id)).toEqual([CONTEXT_PACKS_RECALL_ID]);
-  const reads = fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context');
+  const reads = fake.seen.filter(isContextRead);
   expect(reads).toHaveLength(1);
-  expect(reads[0]!.query).toMatchObject({ conversation_id: 'eve-ses-1', owner_id: 'alice', agent_id: 'support-bot' });
+  expect(reads[0]!.body).toMatchObject({ conversation_id: 'eve-ses-1', owner_id: 'alice', agent_id: 'support-bot' });
 });
 
 it('captures only the finished turn, in one POST under the eve turn id', async () => {
@@ -116,7 +116,7 @@ it('gives the slot recall and pack tools bound to the caller', async () => {
   expect(recall).toEqual(CONTEXT);
   const pack = await (tools.get_context_pack as any).execute({ context_pack_id: 'Nope', params: '{}' }, {});
   expect(pack).toMatchObject({ status: 'invalid_pack', valid_pack_ids: ['PlanRules'] });
-  expect(fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context').at(-1)!.query).toMatchObject({ owner_id: 'alice' });
+  expect(fake.seen.filter(isContextRead).at(-1)!.body).toMatchObject({ owner_id: 'alice' });
 });
 
 it('does nothing for a session without an Agent Memory auth', async () => {

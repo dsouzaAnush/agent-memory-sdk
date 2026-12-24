@@ -4,8 +4,9 @@
 
 import type { Caller, ContextClient } from './client.ts';
 import type { Channel, OwnerType, Participant } from './api-types.ts';
-import { checkLineageRecord, toAceTimestamp, toEntries, type AceRecord } from './models.ts';
-import { IngestionError, MAX_RETRIES, backoffMs, isRetryable } from './retry.ts';
+import { checkLineageRecord, toAceTimestamp, toEntries, type AceRecord, type WireEntry } from './models.ts';
+import { pyJsonDumps, pyRepr } from './py-json.ts';
+import { IngestionError, MAX_RETRIES, isRetryable, retryDelayMs } from './retry.ts';
 
 /** Optional observability hooks. Best-effort: exceptions they throw are swallowed. */
 export interface IngestionCallbacks {
@@ -52,6 +53,35 @@ function buildAgentParticipant(agentId: string, startTime: string, variable?: Re
 
 const MAX_PENDING = 1000;
 const CLOSE_BUDGET_MS = 30_000;
+/** Beacon rejects a request over 200 KB; Python's `_MAX_PAYLOAD_BYTES` leaves room for the wrapper. */
+export const MAX_PAYLOAD_BYTES = 180 * 1024;
+
+/**
+ * Port of Python `_chunk_entries`: greedy runs of entries whose compact JSON
+ * stays under `maxBytes`, measured as Python measures it
+ * (`len(json.dumps(entry, separators=(",", ":")))`: ensure_ascii escapes, and
+ * Python's float text). An entry larger than the limit goes alone.
+ */
+export function chunkEntries<T>(entries: T[], maxBytes: number = MAX_PAYLOAD_BYTES): T[][] {
+  // One entry always goes alone, so only a batch needs measuring (most turns are a single record).
+  if (entries.length <= 1) return entries.length ? [entries] : [];
+  const chunks: T[][] = [];
+  let current: T[] = [];
+  let size = 0;
+  for (const entry of entries) {
+    const entrySize = pyJsonDumps(entry, { compact: true }).length;
+    if (current.length && size + entrySize > maxBytes) {
+      chunks.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(entry);
+    size += entrySize;
+  }
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -113,7 +143,14 @@ export class SessionManager {
   ingest(records: AceRecord[]): void {
     if (this.closed) throw new Error('Session already closed');
     if (records.length === 0) return;
-    const sessionId = this._sessionId ?? records[0]!.session_id;
+    // Bound to one session (Python AsyncSessionManager.ingest): a record from another is refused, not mis-routed.
+    const first = records[0]!.session_id;
+    if (this._sessionId && first && first !== this._sessionId) {
+      throw new Error(
+        `Record session_id=${pyRepr(first)} does not match this manager's session_id=${pyRepr(this._sessionId)}; managers are bound to a single session.`,
+      );
+    }
+    const sessionId = this._sessionId ?? first;
     for (const record of records) {
       if (!record.lineage) continue;
       checkLineageRecord(record);
@@ -169,23 +206,29 @@ export class SessionManager {
   }
 
   private async deliver(records: AceRecord[]): Promise<void> {
+    let status = 0;
+    for (const chunk of chunkEntries(toEntries(records, this.ownerId))) {
+      const sent = await this.deliverChunk(records, chunk);
+      if (sent === undefined) return; // reported through onError
+      status = sent;
+    }
+    this.safe('onSuccess', records, status);
+  }
+
+  /** One request's worth of entries, with the retry policy; the HTTP status, or undefined once onError has fired. */
+  private async deliverChunk(records: AceRecord[], entries: WireEntry[]): Promise<number | undefined> {
     for (let attempt = 0; ; attempt++) {
       try {
         await this.start();
         const sessionId = this._sessionId!;
-        const { status } = await this.client.addEntries(this.caller, sessionId, {
-          sessionId,
-          conversationOwnerId: this.ownerId,
-          entries: toEntries(records, this.ownerId),
-        });
-        this.safe('onSuccess', records, status);
-        return;
+        const { status } = await this.client.addEntries(this.caller, sessionId, { sessionId, conversationOwnerId: this.ownerId, entries });
+        return status;
       } catch (error) {
         if (!isRetryable(error) || attempt >= MAX_RETRIES) {
           this.safe('onError', records, error, attempt + 1);
-          return;
+          return undefined;
         }
-        const delay = backoffMs(attempt);
+        const delay = retryDelayMs(attempt, error);
         this.safe('onRetry', records, error, attempt, delay);
         await sleep(delay);
       }

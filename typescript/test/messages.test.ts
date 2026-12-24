@@ -30,7 +30,7 @@ import {
   type AceRecord,
   type AdapterOptions,
 } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 import { CONTEXT_PACK_TOOL_PARAMETERS, RECALL_TOOL_PARAMETERS } from '../src/tool-specs.ts';
 
 const ALICE = testAuth('alice');
@@ -46,7 +46,7 @@ async function setup(opts: Partial<AdapterOptions> = {}, context: Record<string,
   const fake = await startFakeBeacon({ context });
   stop = fake.close;
   const ace = new MessagesAdapter({ agentId: 'bot', fetch: fake.fetch, logger: quietLogger, ...opts });
-  return { fake, ace, reads: () => fake.seen.filter((s) => s.path === '/api/v1/agentic/context') };
+  return { fake, ace, reads: () => fake.seen.filter(isContextRead) };
 }
 
 const ids = (records: AceRecord[]) => records.map((r) => [r.event_id, r.interaction_id]);
@@ -506,7 +506,7 @@ describe('tools', () => {
     expect(other).toBeNull();
     expect(pack?.status).toBe('invalid_pack');
     expect(reads()).toHaveLength(2);
-    expect(reads().map((r) => r.query)).toMatchObject([
+    expect(reads().map((r) => r.body)).toMatchObject([
       { conversation_id: 'ses-1', owner_id: 'alice' },
       { conversation_id: 'ses-1', owner_id: 'alice' },
     ]);

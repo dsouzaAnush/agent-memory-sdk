@@ -50,7 +50,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { AceRecord } from '../models.ts';
 import { RecordTransformer } from '../openai/transformer.ts';
-import { pyJsonDumps } from '../py-json.ts';
+import { pyJsonDumps, pyStrip } from '../py-json.ts';
 import { RuntimeAdapter, defaultContextFormatter, describe, type AdapterOptions, type CallOptions, type ContextFormatter } from '../runtime.ts';
 import { CONTEXT_PACK_TIMEOUT_MS } from '../tool-specs.ts';
 
@@ -183,12 +183,6 @@ function decodeCharref(_match: string, ref: string): string {
     if (prefix !== undefined) return prefix + ref.slice(x);
   }
   return `&${ref}`;
-}
-
-/** Python's str.strip(): its whitespace set has \x1c-\x1f and \x85, and not ﻿. */
-function pyStrip(text: string): string {
-  const ws = '[\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
-  return text.replace(new RegExp(`^${ws}+|${ws}+$`, 'g'), '');
 }
 
 /** Intercom part body as text (it is HTML unless fetched as plaintext). */
