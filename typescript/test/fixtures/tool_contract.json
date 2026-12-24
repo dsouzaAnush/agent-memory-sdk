@@ -158,6 +158,22 @@
       }
     },
     {
+      "name": "large floats",
+      "raw_params": {
+        "big": 1e+23,
+        "nested": [
+          2.5e+20,
+          -3e+16
+        ]
+      },
+      "query": "",
+      "defaults": {},
+      "expected": {
+        "big": "1e+23",
+        "nested": "[2.5e+20, -3e+16]"
+      }
+    },
+    {
       "name": "big ints from json string",
       "raw_params": "{\"account\": 12345678901234567890, \"neg\": -9007199254740993, \"nested\": [9007199254740993]}",
       "query": "",

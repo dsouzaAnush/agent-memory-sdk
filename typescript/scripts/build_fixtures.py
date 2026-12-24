@@ -167,6 +167,7 @@ PACK_PARAM_CASES: list[tuple[str, Any, str, dict[str, Any]]] = [
     ("nested from json string", '{"filter": {"a": [1, false, null, 0.5]}, "ids": []}', "", {}),
     ("floats", {"half": 0.5, "tiny": 1e-05, "small": 0.0001, "neg": -3.75}, "", {}),
     ("floats from json string", '{"half": 0.5, "tiny": 1e-05, "big": 2.5e+20, "one": 1.0, "e": 1e5, "nested": [2.0, 3e16]}', "", {}),
+    ("large floats", {"big": 1e23, "nested": [2.5e20, -3e16]}, "", {}),
     ("big ints from json string", '{"account": 12345678901234567890, "neg": -9007199254740993, "nested": [9007199254740993]}', "", {}),
     ("non-printable characters", {"nested": ["a\u200bb", "\u2028", "\ufeff", "\u3000x", "\U000f0000", "\u00ad", "\x00"]}, "", {}),
     ("strings with quotes", {"single": "it's", "double": 'say "hi"', "both": "it's \"x\"",

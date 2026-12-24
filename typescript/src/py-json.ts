@@ -121,8 +121,8 @@ function reprString(value: string): string {
 export function pyRepr(value: unknown): string {
   if (value === null || value === undefined) return 'None';
   if (typeof value === 'boolean') return value ? 'True' : 'False';
-  // A JavaScript number that is integral was a JSON int (pyJsonParse marks integral floats).
-  if (typeof value === 'number') return Number.isInteger(value) && !Number.isSafeInteger(value) ? BigInt(value).toString() : pyNumber(value, 'nan', 'inf');
+  // An integral number past 2^53 can't have come from a JSON int (pyJsonParse makes those BigInt), so it is a float.
+  if (typeof value === 'number') return Number.isInteger(value) && !Number.isSafeInteger(value) ? pyIntegralFloat(value) : pyNumber(value, 'nan', 'inf');
   if (value instanceof PyFloat) return pyIntegralFloat(value.value);
   if (typeof value === 'bigint') return String(value);
   if (typeof value === 'string') return reprString(value);
