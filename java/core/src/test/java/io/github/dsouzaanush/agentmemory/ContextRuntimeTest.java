@@ -46,6 +46,32 @@ class ContextRuntimeTest {
   }
 
   @Test
+  void twoOwnersRacingOnANewSessionCannotBothWrite() {
+    // Both resolve before either has written: the owner check is repeated where the owner is recorded.
+    Resolved forAlice = runtime.resolve("ses-1", CallOptions.of(alice));
+    Resolved forBob = runtime.resolve("ses-1", CallOptions.of(bob));
+    runtime.deliver("ses-1", List.of(user("u1", "Hi")), forAlice);
+    assertThrows(IllegalArgumentException.class, () -> runtime.deliver("ses-1", List.of(user("u2", "Hi")), forBob));
+  }
+
+  @Test
+  void concurrentReSendsDeliverEachRecordOnce() throws Exception {
+    List<AceRecord> turn = List.of(user("u1", "Hi"), user("u2", "Again"));
+    ExecutorService pool = Executors.newFixedThreadPool(8);
+    try {
+      List<Future<Integer>> sends = new java.util.ArrayList<>();
+      for (int i = 0; i < 32; i++) sends.add(pool.submit(() -> runtime.ingest("ses-1", turn, CallOptions.of(alice)).size()));
+      int total = 0;
+      for (Future<Integer> send : sends) total += send.get();
+      assertEquals(2, total);
+    } finally {
+      pool.shutdown();
+    }
+    runtime.endSession("ses-1"); // drains
+    assertEquals(2, beacon.entries().size());
+  }
+
+  @Test
   void aCallWithoutASessionGoesToTheOwnersLastSession() {
     runtime.ingest("ses-1", List.of(user("u1", "Hi")), CallOptions.of(alice));
     assertEquals("ses-1", runtime.resolve(null, CallOptions.of(alice)).sessionId());
@@ -93,8 +119,9 @@ class ContextRuntimeTest {
   @Test
   void aFailingFormatterDoesNotWedgeTheSeed() {
     Resolved resolved = runtime.resolve("ses-1", CallOptions.of(alice));
-    assertThrows(IllegalStateException.class, () -> runtime.seededContext(resolved, context -> { throw new IllegalStateException("bad formatter"); }));
-    assertEquals("", runtime.seededContext(resolved, null));
+    assertEquals("", runtime.seededContext(resolved, context -> { throw new IllegalStateException("bad formatter"); }));
+    // The failure isn't cached: the next turn reads and formats again.
+    assertEquals("formatted", runtime.seededContext(resolved, context -> "formatted"));
   }
 
   @Test
