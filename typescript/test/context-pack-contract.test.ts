@@ -10,7 +10,7 @@ import { Agent, RunContext, setTracingDisabled } from '@openai/agents';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CONTEXT_PACK_INSTRUCTION } from '../src/index.ts';
 import { OpenAIAdapter } from '../src/openai/index.ts';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { isPackRead, quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
 
 beforeAll(() => setTracingDisabled(true));
 
@@ -28,17 +28,16 @@ async function harness() {
   const fake = await startFakeBeacon({
     packs,
     pack,
-    script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' ? packStatus : 200),
+    script: (req) => (isPackRead(req) ? packStatus : 200),
   });
   stop = fake.close;
   // TTL 0: every instructions call refetches the catalog, as load_catalog does in Python.
   const adapter = new OpenAIAdapter({ agentId: 'test-agent', fetch: fake.fetch, logger: quietLogger, contextPackCatalogTtlMs: 0 });
   const auth = testAuth('alice', 'test-agent');
-  const packReads = () => fake.seen.filter((s) => s.method === 'POST' && s.path === '/api/v1/agentic/context');
   const listReads = () => fake.seen.filter((s) => s.path === '/api/v1/agentic/runtime-context-packs');
   return {
     adapter,
-    packReads,
+    packReads: fake.packReads,
     listReads,
     setPack(value: Record<string, unknown>, status = 200) {
       for (const key of Object.keys(pack)) delete pack[key];

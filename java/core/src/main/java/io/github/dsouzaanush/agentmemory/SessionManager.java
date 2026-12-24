@@ -263,16 +263,17 @@ public final class SessionManager implements AutoCloseable {
 
   /**
    * Port of Python's {@code _chunk_entries}: greedy runs of entries whose
-   * compact JSON stays under {@code maxBytes}, measured as Python measures it
-   * ({@code ensure_ascii}: a non-ASCII UTF-16 unit counts as its six-character
-   * escape). An entry larger than the limit goes alone.
+   * compact {@code json.dumps} (with {@code ensure_ascii}, and Python's float
+   * text) stays under {@code maxBytes}. An entry larger than the limit goes alone.
    */
-  static List<List<Entry>> chunk(List<Entry> entries, int maxBytes) {
-    List<List<Entry>> chunks = new ArrayList<>();
-    List<Entry> current = new ArrayList<>();
+  static <T> List<List<T>> chunk(List<T> entries, int maxBytes) {
+    // One entry always goes alone, so only a batch needs measuring (most turns are a single record).
+    if (entries.size() <= 1) return entries.isEmpty() ? List.of() : List.of(entries);
+    List<List<T>> chunks = new ArrayList<>();
+    List<T> current = new ArrayList<>();
     long size = 0;
-    for (Entry entry : entries) {
-      long entrySize = asciiJsonLength(Json.write(entry));
+    for (T entry : entries) {
+      long entrySize = payloadSize(entry);
       if (!current.isEmpty() && size + entrySize > maxBytes) {
         chunks.add(current);
         current = new ArrayList<>();
@@ -288,10 +289,13 @@ public final class SessionManager implements AutoCloseable {
     return chunks;
   }
 
-  private static long asciiJsonLength(String json) {
-    long length = 0;
-    for (int i = 0; i < json.length(); i++) length += json.charAt(i) < 0x80 ? 1 : 6;
-    return length;
+  /**
+   * Python's {@code len(json.dumps(entry, separators=(",", ":")))} for an entry.
+   * The text round trip (not {@code convertValue}) is deliberate: it turns a
+   * {@code Float} into the double Python would see ({@code 0.1}, not {@code 0.10000000149011612}).
+   */
+  static long payloadSize(Object entry) {
+    return PyJson.dumpsCompact(Json.read(Json.write(entry), Object.class)).length();
   }
 
   private void ensureLifecycle(String sid) {

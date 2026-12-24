@@ -311,10 +311,10 @@ public final class ToolSpecs {
     merged.forEach(
         (key, value) -> {
           if (value == null) return;
-          String text = PyJson.str(value).trim();
+          String text = PyJson.strip(PyJson.str(value));
           if (!text.isEmpty()) params.put(key, text);
         });
-    String q = query == null ? "" : query.trim();
+    String q = query == null ? "" : PyJson.strip(query);
     if (!q.isEmpty() && !params.containsKey("query")) params.put("query", q);
     return params;
   }

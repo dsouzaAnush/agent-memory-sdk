@@ -8,7 +8,7 @@ import { ACTION_GROUP, BedrockAgentsAdapter, CONTEXT_ATTRIBUTE, recordsFromInvoc
 import { pyBytesRepr, pyDatetimeStr } from '../src/py-json.ts';
 import type { AceRecord } from '../src/models.ts';
 import { afterEach } from 'vitest';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
 // Generated from the Python adapter by scripts/build_fixtures.py.
 const FIXTURE: {
@@ -127,8 +127,8 @@ describe('BedrockAgentsAdapter.invoke', () => {
     // The pack catalog rides in the same attribute, as in Python.
     expect(t.requests[0].sessionState.promptSessionAttributes.agent_context).toContain('[Available context packs]');
     expect(t.recall).toHaveBeenCalledWith('s1', { auth: alice, ownerId: undefined }, 'orders', { onMiss: 'empty' });
-    const reads = t.fake.seen.filter((r) => r.method === 'GET' && r.path === '/api/v1/agentic/context');
-    expect(reads.map((r) => r.query.owner_id)).toEqual(['alice', 'alice']);
+    const reads = t.fake.seen.filter(isContextRead);
+    expect(reads.map((r) => r.body.owner_id)).toEqual(['alice', 'alice']);
     expect(t.requests[1].inputText).toBeUndefined();
     expect(t.requests[1].sessionState).toMatchObject({
       invocationId: 'inv-1',

@@ -20,14 +20,27 @@ interface Seen {
 export interface FakeBeaconOptions {
   /** Status per request; default 200. */
   script?: (req: Seen, n: number) => number;
-  /** GET /context payload. */
+  /** Context read payload: POST /context without a `context_pack`, or GET /context. */
   context?: Record<string, unknown>;
-  /** POST /context (pack) payload. */
+  /** POST /context with a `context_pack` (pack read) payload. */
   pack?: Record<string, unknown>;
   /** GET /runtime-context-packs payload. */
   packs?: Array<Record<string, unknown>>;
   /** GET /prompts/system/{type} text; 404 when unset. */
   systemPrompt?: string;
+}
+
+/** A pack read: `POST /context` naming a `context_pack`. */
+export function isPackRead(s: Seen): boolean {
+  return s.method === 'POST' && s.path === '/api/v1/agentic/context' && s.body?.context_pack !== undefined;
+}
+
+/**
+ * A context read: `POST /context` without a `context_pack`, as the SDK sends
+ * it, or the published `GET /context` (sent when mode or query is set).
+ */
+export function isContextRead(s: Seen): boolean {
+  return s.path === '/api/v1/agentic/context' && (s.method === 'GET' || (s.method === 'POST' && !isPackRead(s)));
 }
 
 /** Minimal Context Service stand-in on a real local port. Mirrors agentic_context/_testing.py. */
@@ -59,7 +72,7 @@ export async function startFakeBeacon(opts: FakeBeaconOptions | FakeBeaconOption
         status >= 300
           ? { error: `status ${status}` }
           : url.pathname === '/api/v1/agentic/context'
-            ? req.method === 'POST'
+            ? isPackRead(entry)
               ? pack
               : context
             : url.pathname === '/api/v1/agentic/runtime-context-packs'
@@ -76,6 +89,10 @@ export async function startFakeBeacon(opts: FakeBeaconOptions | FakeBeaconOption
     seen,
     entries: () => seen.filter((s) => s.method === 'POST' && s.path.endsWith('/entries')).flatMap((s) => s.body.entries),
     entryPosts: () => seen.filter((s) => s.method === 'POST' && s.path.endsWith('/entries')),
+    /** Context reads (`isContextRead`), not pack reads. */
+    contextReads: () => seen.filter(isContextRead),
+    /** Pack reads (`isPackRead`). */
+    packReads: () => seen.filter(isPackRead),
     close: () => new Promise<void>((r) => server.close(() => r())),
     /** For an adapter's `fetch`: sends the test auths' Beacon host to this server. */
     fetch: beaconFetch(`http://127.0.0.1:${port}`),

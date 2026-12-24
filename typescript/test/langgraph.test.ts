@@ -12,7 +12,7 @@ import { ToolNode, toolsCondition } from '@langchain/langgraph/prebuilt';
 import { afterEach, expect, it } from 'vitest';
 import { LangGraphAdapter } from '../src/langgraph/index.ts';
 import type { AceRecord, AdapterOptions } from '../src/index.ts';
-import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions } from './fake-beacon.ts';
+import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions, isContextRead } from './fake-beacon.ts';
 
 const CONTEXT = { userContext: [{ sourceType: 'ProfileFact', entry: 'Gold tier' }] };
 
@@ -261,9 +261,9 @@ it('runs the recall tool for the thread it is called on, with seeded instruction
   expect(prompts[1]).toBe(prompts[0]);
   const toolMessage = out.messages.find((m: BaseMessage) => m.type === 'tool')!;
   expect(JSON.parse(toolMessage.text)).toEqual(CONTEXT);
-  const reads = fake.seen.filter((s) => s.path === '/api/v1/agentic/context');
+  const reads = fake.seen.filter(isContextRead);
   expect(reads).toHaveLength(2); // one seed + one recall
-  expect(reads.at(-1)!.query).toMatchObject({ conversation_id: 'th-6', owner_id: 'carol' });
+  expect(reads.at(-1)!.body).toMatchObject({ conversation_id: 'th-6', owner_id: 'carol' });
   expect(fake.entries().map((e: any) => e.type)).toEqual(['user_message', 'tool_call', 'tool_result', 'agent_response']);
 });
 

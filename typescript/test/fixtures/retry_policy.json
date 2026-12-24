@@ -1,5 +1,5 @@
 {
-  "description": "The fixed retry policy (agentic_context._retry): which HTTP statuses retry, how many retries, and the full-jitter backoff window per attempt (uniform(0, window)).",
+  "description": "The fixed retry policy (agentic_context._retry): which HTTP statuses retry, how many retries, and the full-jitter backoff window per attempt (uniform(0, window)). retry_after: a Retry-After header as client._parse_retry_after reads it, and _retry.retry_delay(0, error) for a 503 carrying it (backoff jitter pinned to the window's top).",
   "max_retries": 3,
   "status_codes": {
     "retryable": [
@@ -53,6 +53,63 @@
     {
       "attempt": 6,
       "window": 30.0
+    }
+  ],
+  "retry_after": [
+    {
+      "header": "5",
+      "retry_after": 5,
+      "delay_seconds": 5
+    },
+    {
+      "header": " 7 ",
+      "retry_after": 7,
+      "delay_seconds": 7
+    },
+    {
+      "header": "120",
+      "retry_after": 120,
+      "delay_seconds": 30.0
+    },
+    {
+      "header": "-3",
+      "retry_after": 0.0,
+      "delay_seconds": 0.0
+    },
+    {
+      "header": "+4",
+      "retry_after": 4,
+      "delay_seconds": 4
+    },
+    {
+      "header": "1_0",
+      "retry_after": 10,
+      "delay_seconds": 10
+    },
+    {
+      "header": "1.5",
+      "retry_after": null,
+      "delay_seconds": 1.0
+    },
+    {
+      "header": "abc",
+      "retry_after": null,
+      "delay_seconds": 1.0
+    },
+    {
+      "header": "",
+      "retry_after": null,
+      "delay_seconds": 1.0
+    },
+    {
+      "header": "0",
+      "retry_after": 0,
+      "delay_seconds": 0
+    },
+    {
+      "header": "Wed, 21 Oct 2026 07:28:00 GMT",
+      "retry_after": null,
+      "delay_seconds": 1.0
     }
   ]
 }

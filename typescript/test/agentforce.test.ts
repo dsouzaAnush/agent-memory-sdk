@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentforceAdapter, AgentforceError, recordsFromAgentApi, replyText, type AgentforceAdapterOptions } from '../src/agentforce/index.ts';
 import { toEntries, type AceRecord } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 import { stubFetch, type Reply, type Sent } from './stub-fetch.ts';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/frameworks/agentforce.json', import.meta.url), 'utf8'));
@@ -109,9 +109,9 @@ it('start, send and end: seeds context, delivers each turn, ends the session', a
   expect(api.sent[0]!.url.pathname).toBe('/einstein/ai-agent/v1/agents/0Xxao000000q03xCAA/sessions');
   expect(api.sent[0]!.headers.get('authorization')).toBe('Bearer core-1');
   expect(api.sent[0]!.redirect).toBe('error');
-  const reads = fake.seen.filter((s) => s.path === '/api/v1/agentic/context');
+  const reads = fake.seen.filter(isContextRead);
   expect(reads).toHaveLength(1);
-  expect(reads[0]!.query.conversation_id).toBe(session.externalSessionKey);
+  expect(reads[0]!.body.conversation_id).toBe(session.externalSessionKey);
   expect(fake.entryPosts()).toHaveLength(0);
 
   const reply = await ace.sendMessage(session, 'What drink do I prefer?');
@@ -155,7 +155,7 @@ it("uses the caller's session id as the Agent Memory session id", async () => {
   await ace.sendMessage(session, 'hi');
   await ace.close();
   expect(session.sessionId).toBe('my-conversation');
-  expect(fake.seen.find((s) => s.path === '/api/v1/agentic/context')!.query.conversation_id).toBe('my-conversation');
+  expect(fake.seen.find(isContextRead)!.body.conversation_id).toBe('my-conversation');
   for (const p of fake.entryPosts()) expect(p.path).toContain('my-conversation');
 });
 

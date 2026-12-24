@@ -21,7 +21,7 @@ import {
   type SavedParts,
 } from '../src/fin/index.ts';
 import { toAceTimestamp } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 const PY = read('fin_adapter.json') as {
@@ -251,8 +251,8 @@ describe('context (the data connector)', () => {
     const answer = await fin.context(CONVERSATION.id, { auth: USER });
     await fin.close();
     expect(answer).toEqual({ status: 'ok', context: '[Context from prior conversations]\n- [Preference] Prefers text updates' });
-    const readCall = fake.seen.find((s) => s.method === 'GET' && s.path.endsWith('/context'));
-    expect(readCall?.query).toMatchObject({ conversation_id: SID, owner_id: PY.owner_id, agent_id: PY.agent_id });
+    const readCall = fake.seen.find(isContextRead);
+    expect(readCall?.body).toMatchObject({ conversation_id: SID, owner_id: PY.owner_id, agent_id: PY.agent_id });
     const [lookup, result] = fake.entries();
     expect(lookup).toMatchObject({ type: 'tool_call', variable: { Name: LOOKUP_TOOL, InputValueText: '{}' } });
     expect(JSON.parse(result.variable.OutputValueText)).toEqual(answer);
@@ -270,7 +270,7 @@ describe('context (the data connector)', () => {
     const answer = await fin.context(CONVERSATION.id, { auth: USER, contextPack: 'orders', params: { region: 'EU' } });
     await fin.close();
     expect(answer).toEqual({ status: 'ok', context: pack });
-    const post = fake.seen.find((s) => s.method === 'POST' && s.path.endsWith('/context'));
+    const post = fake.packReads()[0];
     expect(post?.body).toMatchObject({ context_pack: 'orders', params: { region: 'EU' } });
     expect(fake.entryPosts()).toHaveLength(0);
   });

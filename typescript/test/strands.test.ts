@@ -16,7 +16,7 @@ import {
 } from '@strands-agents/sdk';
 import { afterEach, expect, it } from 'vitest';
 import { recordsFromMessages, StrandsAdapter } from '../src/strands/index.ts';
-import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
 const ALICE = testAuth('alice');
 
@@ -126,9 +126,9 @@ it('lets the model call the bound recall tool and seeds context once across invo
   await ace.close();
 
   // One FAST read for the seed + one for the tool; the seed stays in every call's prompt, once.
-  const reads = fake.seen.filter((s) => s.path === '/api/v1/agentic/context');
+  const reads = fake.seen.filter(isContextRead);
   expect(reads).toHaveLength(2);
-  expect(reads.at(-1)!.query).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
+  expect(reads.at(-1)!.body).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
   expect(model.systemPrompts).toHaveLength(3);
   for (const prompt of model.systemPrompts) {
     expect(prompt).toMatch(/^Be brief\./);

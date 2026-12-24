@@ -64,7 +64,8 @@ it.skipIf(!liveEnabled())('Intercom webhooks land in Agent Memory once each, and
   expect(posts.map((p) => p.status).every((s) => s >= 200 && s < 300)).toBe(true);
   expect(posts).toHaveLength(3); // two webhooks, one lookup
   expect(calls.some((c) => c.path.endsWith('/close'))).toBe(false);
-  const read = calls.find((c) => c.method === 'GET' && c.path.endsWith('/context'));
+  // The context read: POST without a pack, as Python sends it.
+  const read = calls.find((c) => c.method === 'POST' && c.path.endsWith('/context'));
   expect(read?.status).toBe(200);
   expect(['ok', 'no_context']).toContain(answer.status);
 

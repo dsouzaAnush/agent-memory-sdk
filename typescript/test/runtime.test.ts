@@ -6,7 +6,7 @@
 // session, lifecycle, dedupe, context modes and the pack tool's statuses.
 import { afterEach, describe, expect, it } from 'vitest';
 import { ContextRuntime, type AceRecord, type AdapterOptions } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions, isContextRead, isPackRead } from './fake-beacon.ts';
 
 const CONTEXT = { userContext: [{ sourceType: 'ProfileFact', entry: 'Prefers email' }] };
 const record: AceRecord = {
@@ -57,14 +57,15 @@ describe('per-call auth', () => {
     const { rt } = await setup();
     const alice = testAuth('alice');
     await expect(rt.ingest(undefined, [record], { auth: alice })).rejects.toThrow(/no session yet/);
-    await rt.ingest('ses-a', [record], { auth: alice });
-    await rt.ingest('ses-b', [record], { auth: alice });
+    // A manager is bound to one session, so each record names the session it is sent to.
+    await rt.ingest('ses-a', [{ ...record, session_id: 'ses-a' }], { auth: alice });
+    await rt.ingest('ses-b', [{ ...record, session_id: 'ses-b' }], { auth: alice });
     expect((await rt.resolve(undefined, { auth: testAuth('alice') })).sessionId).toBe('ses-b');
     expect((await rt.resolve(undefined, { auth: testAuth('bob') })).sessionId).toBeUndefined();
     // endSession forgets it as the owner's last session and frees the id for another owner.
     await rt.endSession('ses-b');
     expect((await rt.resolve(undefined, { auth: alice })).sessionId).toBeUndefined();
-    await rt.ingest('ses-b', [record], { auth: testAuth('bob') });
+    await rt.ingest('ses-b', [{ ...record, session_id: 'ses-b' }], { auth: testAuth('bob') });
     await rt.close();
   });
 });
@@ -147,7 +148,7 @@ describe('context modes', () => {
     expect(await rt.recall(undefined, { auth: alice }, 'tier', { onMiss: 'empty' })).toEqual({ userContext: [] });
     expect(await rt.recall('ses-1', { auth: alice }, 'tier')).toEqual(CONTEXT);
     await rt.close();
-    expect(fake.seen.find((s) => s.path === '/api/v1/agentic/context')!.query).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice', agent_id: 'bot' });
+    expect(fake.seen.find(isContextRead)!.body).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice', agent_id: 'bot' });
   });
 });
 
@@ -165,13 +166,13 @@ describe('context packs', () => {
     expect(await rt.getContextPack('ses-1', call, 'PlanRules', { version: 1.5 })).toMatchObject({ status: 'invalid_version' });
     expect(await rt.getContextPack('ses-1', {}, 'PlanRules')).toMatchObject({ status: 'not_ready', detail: 'no open connection for this turn' });
     await rt.close();
-    const post = fake.seen.find((s) => s.method === 'POST' && s.path === '/api/v1/agentic/context')!;
+    const post = fake.packReads()[0]!;
     expect(post.body).toMatchObject({ context_pack: 'PlanRules', params: { plan: 'gold', owner_id: 'alice' } });
     expect(post.body.params).not.toHaveProperty('blank');
   });
 
   it('a pack request failure is not_ready with only the error type', async () => {
-    const { rt } = await setup({ script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' ? 500 : 200) });
+    const { rt } = await setup({ script: (req) => (isPackRead(req) ? 500 : 200) });
     rt.pinPacks(['PlanRules'], 'Test');
     const result = await rt.getContextPack('ses-1', { auth: testAuth('alice') }, 'PlanRules', { timeoutMs: 1000 });
     expect(result).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: \w+$/) });

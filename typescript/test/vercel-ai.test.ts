@@ -7,7 +7,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, expect, it } from 'vitest';
 import { VercelAiAdapter } from '../src/vercel-ai/index.ts';
 import { RECALL_TOOL_NAME } from '../src/index.ts';
-import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -100,8 +100,8 @@ it('lets the model call the bound recall tool and returns the one seed read ever
   });
   const result = await generateText({ model, prompt: 'What tier am I?', stopWhen: stepCountIs(3), tools: ace.tools('ses-1', { auth: alice }) });
   expect(result.steps[0]!.toolResults[0]!.output).toEqual(context);
-  const reads = fake.seen.filter((s) => s.path === '/api/v1/agentic/context');
-  expect(reads.at(-1)!.query).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
+  const reads = fake.seen.filter(isContextRead);
+  expect(reads.at(-1)!.body).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
 });
 
 it('offers the context-pack tool by default, and needs auth per turn', async () => {

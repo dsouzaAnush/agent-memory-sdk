@@ -18,6 +18,7 @@ import {
   RECALL_TOOL_NAME,
   RECALL_TOOL_PARAMETERS,
   SYSTEM_PROMPT_TYPE_CONTEXT_PACK,
+  contextPackParams,
   memorySystemPromptGuidance,
   patchPackVersionInCatalog,
   versionMismatchEntry,
@@ -47,6 +48,19 @@ describe('tool contract', () => {
     expect(CONTEXT_PACK_VERSION_GUIDANCE).toBe(contract.context_pack_version_guidance);
     expect(CONTEXT_PACK_LIST_MARKER).toBe(contract.context_pack_list_marker);
     expect(SYSTEM_PROMPT_TYPE_CONTEXT_PACK).toBe(contract.system_prompt_type_context_pack);
+  });
+
+  // Values are sent as Python str() gives them: nested dicts and lists as their repr.
+  it.each(
+    contract.context_pack_params as Array<{
+      name: string;
+      raw_params: unknown;
+      query: string;
+      defaults: Record<string, unknown>;
+      expected: Record<string, string>;
+    }>,
+  )('contextPackParams: $name', ({ raw_params, query, defaults, expected }) => {
+    expect(contextPackParams(raw_params, query, defaults)).toEqual(expected);
   });
 });
 

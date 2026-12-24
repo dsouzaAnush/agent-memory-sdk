@@ -98,6 +98,58 @@ class SharedFixturesTest {
         ToolSpecs.toolSpecs(true).stream().map(ToolSpecs.ToolSpec::name).toList());
   }
 
+  @TestFactory
+  Stream<DynamicTest> retryAfter() {
+    return Fixtures.cases(Fixtures.fixture("retry_policy.json"), "retry_after").stream()
+        .map(c -> DynamicTest.dynamicTest(
+            "Retry-After " + c.get("header"),
+            () -> {
+              Duration parsed = Retry.parseRetryAfter((String) c.get("header"));
+              Object want = c.get("retry_after");
+              assertEquals(want == null ? null : seconds((Number) want), parsed);
+              double delay = ((Number) c.get("delay_seconds")).doubleValue();
+              if (parsed == null) {
+                // Without a Retry-After the delay is backoff(0): the fixture pins jitter to the window's top.
+                assertEquals(delay, Retry.backoffWindowSeconds(0));
+              } else {
+                assertEquals(seconds(delay), Retry.delay(0, new IngestionError(503, "x", parsed)));
+              }
+            }));
+  }
+
+  private static Duration seconds(Number s) {
+    return Duration.ofMillis(Math.round(s.doubleValue() * 1000));
+  }
+
+  @TestFactory
+  @SuppressWarnings("unchecked")
+  Stream<DynamicTest> contextPackParams() {
+    return Fixtures.cases(Fixtures.fixture("tool_contract.json"), "context_pack_params").stream()
+        .map(c -> DynamicTest.dynamicTest(
+            (String) c.get("name"),
+            () ->
+                assertEquals(
+                    c.get("expected"),
+                    ToolSpecs.contextPackParams(c.get("raw_params"), (String) c.get("query"), (Map<String, Object>) c.get("defaults")))));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> chunkEntries() {
+    Map<String, Object> fixture = Fixtures.fixture("chunk_entries.json");
+    int maxBytes = ((Number) fixture.get("max_bytes")).intValue();
+    assertEquals(((Number) fixture.get("max_payload_bytes")).intValue(), SessionManager.MAX_PAYLOAD_BYTES);
+    return Fixtures.cases(fixture, "cases").stream()
+        .map(c -> DynamicTest.dynamicTest(
+            (String) c.get("name"),
+            () -> {
+              List<Map<String, Object>> entries = Fixtures.cases(c, "entries");
+              assertEquals(
+                  c.get("entry_sizes"),
+                  entries.stream().map(e -> (int) SessionManager.payloadSize(e)).toList());
+              assertEquals(c.get("chunk_sizes"), SessionManager.chunk(entries, maxBytes).stream().map(List::size).toList());
+            }));
+  }
+
   /** Round-trip through JSON so the constant compares as plain maps and lists. */
   private static Object plain(Object value) {
     return Json.read(Json.write(value), Object.class);
@@ -136,7 +188,7 @@ class SharedFixturesTest {
   void fixturesAreNotEmpty() {
     // Guards the fixture reader itself: an empty case list would pass every factory above.
     List<String> sizes = new ArrayList<>();
-    for (String name : List.of("record_to_entry.json", "pack_versions.json")) {
+    for (String name : List.of("record_to_entry.json", "pack_versions.json", "chunk_entries.json")) {
       Map<String, Object> f = new LinkedHashMap<>(Fixtures.fixture(name));
       f.remove("description");
       f.values().forEach(v -> { if (v instanceof List<?> l) sizes.add(name + ":" + l.size()); });

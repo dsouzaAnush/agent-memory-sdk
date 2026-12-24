@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextClient, ContextRuntime, IngestionError } from '../src/index.ts';
 import { quietLogger, testAuth } from './fake-beacon.ts';
+import { RETRY_AFTER_CASES } from './retry-after-cases.ts';
 import { stubFetch, type Reply, type Sent } from './stub-fetch.ts';
 
 const BASE = 'https://beacon.example.com';
@@ -237,5 +238,81 @@ describe('getContextPackList', () => {
     ]);
     expect(sf.sent[0]!.headers.get('agent_id')).toBe('bot');
     expect(sf.sent[0]!.headers.get('ctx-dataspace-ds_name')).toBe('default');
+  });
+});
+
+describe('getContext', () => {
+  const query = { conversation_id: 'ses-1', agent_id: 'bot', owner_id: 'alice' };
+
+  it('POSTs the four identifier fields, as Python get_context does', async () => {
+    const { client: c, sent } = client(() => ({ body: { userContext: [] } }));
+    expect(await c.getContext(query)).toEqual({ userContext: [] });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.method).toBe('POST');
+    expect(sent[0]!.url.pathname).toBe('/api/v1/agentic/context');
+    expect(sent[0]!.url.search).toBe('');
+    expect(sent[0]!.body).toEqual({ conversation_id: 'ses-1', owner_id: 'alice', agent_id: 'bot', owner_type: 'individual' });
+    await c.getContext({ ...query, owner_type: 'employee' });
+    expect(sent[1]!.body).toEqual({ conversation_id: 'ses-1', owner_id: 'alice', agent_id: 'bot', owner_type: 'employee' });
+  });
+
+  it.each([
+    ['mode', { mode: 'deep' as const }, { mode: 'deep' }],
+    ['query', { query: 'late orders' }, { query: 'late orders' }],
+  ])('sends the published GET when %s is set', async (_name, extra, params) => {
+    const { client: c, sent } = client();
+    await c.getContext({ ...query, ...extra });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.method).toBe('GET');
+    expect(sent[0]!.body).toBeUndefined();
+    expect(Object.fromEntries(sent[0]!.url.searchParams)).toMatchObject({ conversation_id: 'ses-1', agent_id: 'bot', owner_id: 'alice', ...params });
+  });
+});
+
+describe('Retry-After on reads', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each(RETRY_AFTER_CASES)('a %i waits its Retry-After (%s) before the retry', async (status, header, waitMs) => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.spyOn(Math, 'random').mockReturnValue(0); // the plain backoff would retry at once
+    const { client: c, sent } = client((_r, n) => (n === 0 ? { status, body: { error: 'busy' }, headers: { 'retry-after': header } } : { body: { ok: 1 } }));
+    const read = c.getContext({ conversation_id: 'ses-1', agent_id: 'bot' });
+    await vi.advanceTimersByTimeAsync(waitMs - 1);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await read).toEqual({ ok: 1 });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('IngestionError carries the parsed Retry-After', async () => {
+    const { client: c } = client(() => ({ status: 409, body: {}, headers: { 'retry-after': ' 3 ' } }));
+    const error = await c.getContext({ conversation_id: 'ses-1', agent_id: 'bot' }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(IngestionError);
+    expect((error as IngestionError).retryAfter).toBe(3);
+  });
+});
+
+describe('getContextPack retries', () => {
+  const body = { agent_id: 'bot', conversation_id: 'ses-1', owner_id: 'alice', context_pack: 'PlanRules', params: {} };
+
+  it('does not retry a read that timed out (Python retry_read_timeout=False)', async () => {
+    let calls = 0;
+    // Never answers: the request ends only when its timeout aborts it.
+    const hang = ((input: RequestInfo | URL, init?: RequestInit) => {
+      calls++;
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      return new Promise<Response>((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason as Error)));
+    }) as typeof fetch;
+    const c = new ContextClient({ auth: 'tok', baseUrl: BASE, fetch: hang });
+    await expect(c.getContextPack(body, 50)).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(calls).toBe(1);
+  });
+
+  it('still retries a 503', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
+    const { client: c, sent } = client((_r, n) => (n === 0 ? { status: 503, body: {} } : { body: { orders: [] } }));
+    expect(await c.getContextPack(body)).toEqual({ orders: [] });
+    expect(sent).toHaveLength(2);
+    expect(sent.map((s) => s.body.context_pack)).toEqual(['PlanRules', 'PlanRules']);
   });
 });

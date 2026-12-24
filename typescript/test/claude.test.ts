@@ -202,7 +202,7 @@ describe('tools', () => {
       context: { rules: ['30 days'] },
     });
     await adapter.close();
-    const post = fake.seen.find((s) => s.method === 'POST' && s.path === '/api/v1/agentic/context')!;
+    const post = fake.packReads()[0]!;
     expect(post.body).toMatchObject({ owner_id: '005ALICE', context_pack_version: 3, params: { plan: 'gold' } });
   });
 

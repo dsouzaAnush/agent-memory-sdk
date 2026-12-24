@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, expect, it } from 'vitest';
 import { ClaudeManagedAgentsAdapter, recordsFromEvents, type ManagedAgentsClient } from '../src/claude-managed-agents/index.ts';
 import { toEntries } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
 const ALICE = testAuth('alice');
 
@@ -189,7 +189,7 @@ it('answers our custom tool calls and ignores everything else', async () => {
   expect(sessionId).toBe('sesn_1');
   expect(events[0]).toMatchObject({ type: 'user.custom_tool_result', custom_tool_use_id: 'sevt_c1', is_error: false });
   expect(JSON.parse((events[0] as any).content[0].text)).toEqual(context);
-  expect(fake.seen.find((s) => s.path === '/api/v1/agentic/context')!.query.owner_id).toBe('alice');
+  expect(fake.seen.find(isContextRead)!.body.owner_id).toBe('alice');
 });
 
 it('offers the context-pack tool by default, as the official adapters do', async () => {

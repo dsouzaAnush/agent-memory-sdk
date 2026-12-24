@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexAdapter, pyJsonDumps, recordsFromTurn } from '../src/codex/index.ts';
 import { toAceTimestamp, type AceRecord } from '../src/models.ts';
-import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, isContextRead } from './fake-beacon.ts';
 
 // Pinned mapping (originally generated from a Python implementation).
 const FIXTURE: {
@@ -56,7 +56,7 @@ describe('CodexAdapter', () => {
     const fake = await startFakeBeacon({ context: CONTEXT });
     stop = fake.close;
     const ace = new CodexAdapter({ agentId: 'support-bot', fetch: fake.fetch, logger: quietLogger });
-    const reads = () => fake.seen.filter((r) => r.method === 'GET' && r.path === '/api/v1/agentic/context');
+    const reads = () => fake.seen.filter(isContextRead);
     return { ace, fake, reads };
   }
 

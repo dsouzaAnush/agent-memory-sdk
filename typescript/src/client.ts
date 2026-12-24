@@ -15,8 +15,9 @@ import type {
   SessionSummary,
 } from './api-types.ts';
 import type { TokenProvider } from './auth.ts';
-import { ApiError, createClient, type Client, type RequestOptions } from './generated/index.ts';
-import { IngestionError, MAX_RETRIES, backoffMs, isRetryable } from './retry.ts';
+import { ApiError, type Operation, type RequestOptions, Transport } from './generated/_/index.ts';
+import { bind, type Client } from './generated/client.ts';
+import { IngestionError, MAX_RETRIES, isRetryable, isTimeout, retryDelayMs, statusError } from './retry.ts';
 
 /** A bearer token: a fixed string or a provider (e.g. `ContextAuth`) that can refresh after a 401. */
 export type AceAuth = string | TokenProvider;
@@ -213,21 +214,40 @@ export class ContextClient {
 
   // ── Reads (transient failures retried with the shared backoff) ──
 
+  /**
+   * The conversation's live context. `POST /context` with the four identifier
+   * fields, as the Python SDK sends it (`GetContextRequest`). The published
+   * `GET /context` takes the optional `mode`, `query`, `latency_sensitivity`
+   * and `token_budget`, which the POST body does not allow, so a query that
+   * sets any of them is sent as that GET.
+   */
   async getContext(query: ContextQuery): Promise<ContextResponse> {
-    const data = await this.read(this.contextHeaders(query.agent_id), (api, o) =>
-      api.context.get(
-        {
-          conversationId: query.conversation_id,
-          agentId: query.agent_id,
-          ownerId: query.owner_id,
-          ownerType: query.owner_type,
-          mode: query.mode,
-          query: query.query,
-          latencySensitivity: query.latency_sensitivity,
-          tokenBudget: query.token_budget,
-        },
-        o,
-      ),
+    const published = [query.mode, query.query, query.latency_sensitivity, query.token_budget].some((v) => v !== undefined);
+    const data = await this.read(this.contextHeaders(query.agent_id), (api, o, transport) =>
+      published
+        ? api.context.get(
+            {
+              conversationId: query.conversation_id,
+              agentId: query.agent_id,
+              ownerId: query.owner_id,
+              ownerType: query.owner_type,
+              mode: query.mode,
+              query: query.query,
+              latencySensitivity: query.latency_sensitivity,
+              tokenBudget: query.token_budget,
+            },
+            o,
+          )
+        : transport.send<ContextResponse>(
+            CONTEXT_POST,
+            {
+              conversation_id: query.conversation_id,
+              owner_id: query.owner_id,
+              agent_id: query.agent_id,
+              owner_type: query.owner_type ?? 'individual',
+            },
+            o,
+          ),
     );
     return data ?? {};
   }
@@ -252,6 +272,7 @@ export class ContextClient {
           o,
         ),
       timeoutMs,
+      { retryTimeout: false },
     );
     return data ?? {};
   }
@@ -285,7 +306,7 @@ export class ContextClient {
           continue;
         }
         const text = await res.text();
-        if (!res.ok) throw new IngestionError(res.status, text);
+        if (!res.ok) throw statusError(res, text);
         if ((res.headers.get('content-type') ?? '').toLowerCase().includes('text/html')) {
           throw new IngestionError(502, 'system prompt endpoint returned an HTML page');
         }
@@ -294,7 +315,7 @@ export class ContextClient {
         // 400/403/405/415 are transient here too: misrouted traffic, deploy skew, policy propagation.
         const transient = error instanceof IngestionError && [400, 403, 405, 415].includes(error.statusCode);
         if ((!transient && !isRetryable(error)) || attempt >= MAX_RETRIES) throw error;
-        await new Promise((r) => setTimeout(r, backoffMs(attempt)));
+        await new Promise((r) => setTimeout(r, retryDelayMs(attempt, error)));
         attempt++;
       }
     }
@@ -445,17 +466,24 @@ export class ContextClient {
   /** A lifecycle write: one attempt (plus the 401 re-auth), with the HTTP status for callbacks. */
   private async write<T>(headers: Headers, fn: Call<T>): Promise<WriteResult<T>> {
     let status = 0;
-    const data = await this.call(headers, (api, o) => fn(api, { ...o, onResponse: (r) => (status = r.status) }));
+    const data = await this.call(headers, (api, o, transport) => fn(api, { ...o, onResponse: (r) => (status = r.status) }, transport));
     return { data, status };
   }
 
-  private async read<T>(headers: Headers, fn: Call<T>, timeoutMs?: number): Promise<T> {
+  /**
+   * A read with the shared retry policy. `retryTimeout: false` (the deep pack
+   * read, as Python's `retry_read_timeout=False`): a request that timed out
+   * waiting for the answer is not retried, since a retry would wait the whole
+   * long timeout again; other transient failures still are.
+   */
+  private async read<T>(headers: Headers, fn: Call<T>, timeoutMs?: number, opts: { retryTimeout?: boolean } = {}): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.call(headers, fn, timeoutMs);
       } catch (error) {
         if (!isRetryable(error) || attempt >= MAX_RETRIES) throw error;
-        await new Promise((r) => setTimeout(r, backoffMs(attempt)));
+        if (opts.retryTimeout === false && isTimeout(error)) throw error;
+        await new Promise((r) => setTimeout(r, retryDelayMs(attempt, error)));
       }
     }
   }
@@ -465,9 +493,9 @@ export class ContextClient {
     const baseUrl = await this.baseUrlOnce();
     for (let attempt = 0; ; attempt++) {
       const token = typeof this.auth === 'string' ? this.auth : await this.auth.getToken();
-      const api = createClient({ baseUrl, token, fetch: this.fetchImpl });
+      const transport = new Transport({ baseUrl, token, fetch: this.fetchImpl });
       try {
-        return await fn(api, { headers, signal: AbortSignal.timeout(timeoutMs) });
+        return await fn(bind(transport), { headers, signal: AbortSignal.timeout(timeoutMs) }, transport);
       } catch (error) {
         if (!(error instanceof ApiError)) throw error; // network failure / timeout
         if (error.status === 401 && attempt === 0 && typeof this.auth !== 'string' && this.auth.invalidate) {
@@ -508,12 +536,26 @@ export interface WriteResult<T> {
   data: T;
   status: number;
 }
-type Call<T> = (api: Client, options: RequestOptions) => Promise<T>;
+/** One generated-client call; `transport` sends an operation the spec doesn't model (see {@link CONTEXT_POST}). */
+type Call<T> = (api: Client, options: RequestOptions, transport: Transport) => Promise<T>;
+
+/**
+ * `POST /context` without a `context_pack`: the context read the Python SDK
+ * sends. The spec models POST as the pack read (`context_pack` required), so
+ * the operation is declared here; the body is already in wire names.
+ */
+const CONTEXT_POST: Operation = {
+  method: 'POST',
+  route: '/api/v1/agentic/context',
+  body: 'flat',
+  response: null,
+  errors: { default: true },
+};
 
 /** Forge's `ApiError` → the SDK's `IngestionError(status, body text)`. */
 function toIngestionError(error: ApiError): IngestionError {
   const { details } = error;
-  return new IngestionError(error.status, typeof details === 'string' ? details : JSON.stringify(details ?? ''));
+  return statusError(error.response, typeof details === 'string' ? details : JSON.stringify(details ?? ''));
 }
 
 function nextToken(data: unknown): string | undefined {
