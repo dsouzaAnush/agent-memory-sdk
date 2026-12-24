@@ -104,8 +104,11 @@
           "kind": "class",
           "methods": [
             "action_group",
+            "close",
+            "end_session",
             "invoke",
             "push_invocations",
+            "release",
             "snapshot"
           ]
         },
@@ -587,8 +590,11 @@
           "kind": "class",
           "methods": [
             "action_group",
+            "close",
+            "end_session",
             "invoke",
             "push_invocations",
+            "release",
             "snapshot"
           ]
         },
