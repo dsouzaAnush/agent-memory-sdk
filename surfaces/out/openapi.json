@@ -4248,8 +4248,16 @@
         "additionalProperties": true,
         "properties": {
           "entry": {
-            "type": "string",
-            "description": "Context text. Absent for a failed data need or one trimmed by the latency budget.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": true
+              }
+            ],
+            "description": "Context text, or a structured object for some Context Pack data needs. Absent for a failed data need or one trimmed by the latency budget.",
             "example": "Prefers email for support updates.",
             "x-agent-memory-example": "Prefers email for support updates."
           },

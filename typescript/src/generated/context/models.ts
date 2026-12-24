@@ -6,10 +6,10 @@ import type { OwnerType } from "../models.js";
 
 export interface ContextEntry {
   /**
-   * Context text. Absent for a failed data need or one trimmed by the latency
-   * budget.
+   * Context text, or a structured object for some Context Pack data needs.
+   * Absent for a failed data need or one trimmed by the latency budget.
    */
-  entry?: string;
+  entry?: string | { [key: string]: unknown };
   /**
    * Why a need was trimmed: `ITEM_COUNT` when results were capped,
    * `LATENCY_BUDGET` when the need ran past `latency_budget` and returned no

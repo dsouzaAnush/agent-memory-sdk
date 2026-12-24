@@ -9,7 +9,14 @@ import type { JSONObject } from "@modelcontextprotocol/server";
 export const ContextEntry: JSONObject = {
   "properties": {
     "entry": {
-      "type": "string"
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object"
+        }
+      ]
     },
     "reason": {
       "type": "string"

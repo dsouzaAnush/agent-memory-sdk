@@ -252,8 +252,8 @@ When the context was assembled (ISO 8601), when returned.
 Context entries; for a pack read, one per data need.
 
 <Expandable title="userContext item fields">
-<ResponseField name="userContext[].entry" type="string">
-Context text. Absent for a failed data need or one trimmed by the latency budget.
+<ResponseField name="userContext[].entry" type="string | map">
+Context text, or a structured object for some Context Pack data needs. Absent for a failed data need or one trimmed by the latency budget.
 </ResponseField>
 
 <ResponseField name="userContext[].sourceType" type="string">
