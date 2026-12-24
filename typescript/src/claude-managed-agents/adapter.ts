@@ -35,7 +35,7 @@ import type { PerCallAuth } from '../connections.ts';
 import { toText, toolResultText } from '../mappers/responses-items.ts';
 import type { AceRecord } from '../models.ts';
 import { RuntimeAdapter, type AdapterOptions, type CallOptions, type ContextPackToolOptions } from '../runtime.ts';
-import { toolSpecs, type ToolParametersSchema } from '../tool-specs.ts';
+import { CONTEXT_PACK_TOOL_NAME, toolSpecs, type ToolParametersSchema } from '../tool-specs.ts';
 
 /** A session event as listed or streamed; plain objects work too. */
 export type ManagedAgentsEvent = { type: string; id: string; processed_at?: string | null; [key: string]: any };
@@ -238,6 +238,15 @@ export class ClaudeManagedAgentsAdapter extends RuntimeAdapter {
     { contextPacks, ...call }: CallOptions & { contextPacks?: ContextPackToolOptions },
   ): Promise<boolean> {
     if (event.type !== 'agent.custom_tool_use') return false;
+    if (event.name === CONTEXT_PACK_TOOL_NAME) {
+      // No per-turn hook loads the catalog here (the hosted prompt is fixed), so
+      // load it before a pack call, on the runtime's usual first-call/TTL schedule.
+      try {
+        await this.runtime.refreshCatalog(await this.runtime.resolve(sessionId, call));
+      } catch {
+        // No connection: callTool answers with a status.
+      }
+    }
     const payload = await this.runtime.callTool(event.name ?? '', event.input ?? {}, sessionId, call, contextPacks);
     if (!payload) return false;
     const client = await this.getClient();

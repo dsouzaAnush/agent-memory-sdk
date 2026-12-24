@@ -175,6 +175,8 @@ export class VercelAiAdapter extends RuntimeAdapter {
   tools(sessionId: string, { auth, ownerId, validPackIds, paramDefaults, timeoutMs, contextPackTool = true }: VercelToolOptions = {}): ToolSet {
     const runtime = this.runtime;
     const call = { auth, ownerId };
+    // Pinned so the prompt's catalog (`seedContext`) lists the same fallback ids the tool accepts.
+    if (contextPackTool && validPackIds?.length) runtime.pinPacks(validPackIds, 'VercelAiAdapter');
     const tools: ToolSet = {
       [RECALL_TOOL_NAME]: tool({
         description: RECALL_TOOL_DESCRIPTION,

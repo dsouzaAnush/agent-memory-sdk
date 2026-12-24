@@ -165,6 +165,8 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
     const { conversationId } = opts;
     const contextPacks: ContextPackToolOptions | undefined = (opts.contextPackTool ?? true) ? { validPackIds: [], ...opts.contextPacks } : undefined;
     const call: CallOptions = { auth: opts.auth, ownerId: opts.ownerId };
+    // Pinned so the prompt's catalog lists the same fallback ids the tool accepts.
+    if (contextPacks?.validPackIds.length) this.runtime.pinPacks(contextPacks.validPackIds, 'AzureFoundryAdapter');
     const resolved = await this.runtime.resolve(conversationId, call);
     const turnId = opts.turnId ?? newTurnId();
     const items: Item[] = [...(this.pendingOutputs.get(conversationId) ?? []), ...asItems(input)];
@@ -172,8 +174,8 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
     let packBlock = contextPacks ? await this.runtime.contextPackBlock(resolved) : '';
     // The official adapters put the catalog in every turn's run instructions;
     // here it persists in the conversation, so send it again only when it changed.
+    const newCatalog = packBlock;
     if (packBlock && this.sentCatalogs.get(conversationId) === packBlock) packBlock = '';
-    else if (packBlock) this.sentCatalogs.set(conversationId, packBlock);
     const seeded = [await this.runtime.seedContext(resolved, opts.formatter), packBlock].filter(Boolean).join('\n\n');
     let requestInput: Item[] = seeded ? [{ role: 'developer', content: seeded }, ...items] : items;
     const owned = new Set([RECALL_TOOL_NAME, ...(contextPacks ? [CONTEXT_PACK_TOOL_NAME] : [])]);
@@ -196,6 +198,8 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
         agent,
       };
       const response = await openai.responses.create(body);
+      // Recorded only once Foundry has the message, so a failed request resends it.
+      if (responses.length === 0 && packBlock) this.sentCatalogs.set(conversationId, newCatalog);
       responses.push(response);
       const calls = response.output.filter((i): i is ResponseFunctionToolCall => i.type === 'function_call');
       if (!calls.length) break;

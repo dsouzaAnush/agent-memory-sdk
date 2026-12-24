@@ -115,3 +115,13 @@ it('offers the context-pack tool by default, and needs auth per turn', async () 
   expect(out).toMatchObject({ status: 'not_ready', detail: 'no open connection for this turn' });
   await expect(ace.seedContext('ses-1')).rejects.toThrow(/auth is required/);
 });
+
+it('lists the tool’s fallback pack ids in the prompt catalog until the server’s loads', async () => {
+  const fake = await startFakeBeacon({ script: (req) => (req.path.endsWith('/runtime-context-packs') ? 500 : 200) });
+  stop = fake.close;
+  const ace = new VercelAiAdapter({ agentId: 'support-bot', fetch: fake.fetch, logger: quietLogger });
+  const auth = testAuth('alice');
+  ace.tools('ses-1', { auth, validPackIds: ['PlanRules'] });
+  expect(await ace.seedContext('ses-1', { auth })).toMatch(/\[Available context packs\]\n\{"PlanRules"/);
+  await ace.close();
+});

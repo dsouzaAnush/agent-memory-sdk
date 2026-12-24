@@ -45,6 +45,7 @@ function fakeOpenAI(script: any[], items: any[] = []) {
       create: async (body: any) => {
         requests.push(body);
         const response = script.shift();
+        if (response instanceof Error) throw response;
         // Foundry stores the request input with server-assigned item ids.
         stored.set(
           response.id,
@@ -236,4 +237,15 @@ it('answers parallel memory calls in order, and a mapping failure never fails th
   expect(JSON.parse(outputs[0].output).status).toBe('ok');
   expect(JSON.parse(outputs[1].output)).toEqual(CONTEXT);
   expect(fake.entryPosts()).toHaveLength(0);
+});
+
+it('resends the pack catalog after a request that failed', async () => {
+  const { openai, requests } = fakeOpenAI([new Error('foundry down'), response('resp_1', T0, message('msg_1', 'Hi'))]);
+  const { ace } = await setup(openai, { contextMode: 'manual' });
+  const opts = { conversationId: 'conv_1', agentName: 'support', auth: ALICE };
+  await expect(ace.respond('Hello', opts)).rejects.toThrow(/foundry down/);
+  await ace.respond('Hello', opts);
+  await ace.close();
+  expect(requests.map((r) => r.input[0].role)).toEqual(['developer', 'developer']);
+  expect(requests[1].input[0].content).toContain('[Available context packs]');
 });

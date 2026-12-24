@@ -174,6 +174,8 @@ export class StrandsAdapter extends RuntimeAdapter {
   plugin(sessionId: string, { auth, ownerId, contextPacks, contextPackTool = true, formatter = defaultContextFormatter }: StrandsPluginOptions = {}): Plugin {
     const call: CallOptions = { auth, ownerId };
     const packs: ContextPackToolOptions | undefined = contextPackTool ? { validPackIds: [], ...contextPacks } : undefined;
+    // Pinned so the prompt's catalog lists the same fallback ids the tool accepts.
+    if (packs?.validPackIds.length) this.runtime.pinPacks(packs.validPackIds, 'StrandsAdapter');
     // trackingId → message and when it was added. A continuation can
     // re-announce a merged message under the same id; the latest wins.
     let turn = new Map<string, { message: Message; at: Date }>();

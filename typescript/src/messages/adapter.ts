@@ -215,13 +215,18 @@ export class MessagesAdapter extends RuntimeAdapter {
    */
   tools<F extends ToolFormat = 'openai_chat'>(
     format?: F,
-    opts: { /** @deprecated the pack tool is included by default; pass ids to `callTool` */ contextPacks?: string[]; contextPackTool?: boolean } = {},
+    opts: {
+      /** Fallback pack ids, listed in `instructions()` until the server's catalog loads; pass the same to `callTool`. */ contextPacks?: string[];
+      contextPackTool?: boolean;
+    } = {},
   ): Array<ToolDefinitions[F]> {
     const fmt = format ?? 'openai_chat';
     if (!(TOOL_FORMATS as readonly string[]).includes(fmt)) {
       throw new Error(`Unknown tool format '${fmt}'; expected one of ${TOOL_FORMATS.join(', ')}.`);
     }
     const specs = toolSpecs(opts.contextPackTool ?? true);
+    // Pinned so `instructions()`'s catalog lists the same fallback ids the tool accepts.
+    if (specs.length > 1 && opts.contextPacks?.length) this.runtime.pinPacks(opts.contextPacks, 'MessagesAdapter');
     if (fmt === 'gemini') {
       const functionDeclarations = specs.flatMap((s) => toolDefinition('gemini', s.name, s.description, s.parameters).functionDeclarations);
       return [{ functionDeclarations }] as Array<ToolDefinitions[F]>;
