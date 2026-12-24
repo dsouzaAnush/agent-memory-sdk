@@ -9,9 +9,9 @@ It welcomes pull requests that add or improve **framework adapters** (Python in
   belong upstream; this fork takes them when it syncs a release.
 - A new adapter comes with its tests, a guide in `docs/adapters/`, a row in the
   README table and a CHANGELOG entry.
-- Run the checks before you open a pull request: `pytest` and the adapter's
-  suite for Python; `npm run typecheck && npm test && npm run parity` in
-  `typescript/`.
+- Run the checks in [AGENTS.md](AGENTS.md) before you open a pull request:
+  `npm run check` in `typescript/`, and for Python changes the fixture,
+  model and upstream checks listed there plus the adapter's own suite.
 
 Upstream's own governance follows, unchanged.
 

@@ -117,7 +117,7 @@ it('offers the context-pack tool by default, and needs auth per turn', async () 
 });
 
 it('lists the tool’s fallback pack ids in the prompt catalog until the server’s loads', async () => {
-  const fake = await startFakeBeacon({ script: (req) => (req.path.endsWith('/runtime-context-packs') ? 500 : 200) });
+  const fake = await startFakeBeacon({ script: (req) => (req.path.endsWith('/runtime-context-packs') ? 403 : 200) });
   stop = fake.close;
   const ace = new VercelAiAdapter({ agentId: 'support-bot', fetch: fake.fetch, logger: quietLogger });
   const auth = testAuth('alice');
