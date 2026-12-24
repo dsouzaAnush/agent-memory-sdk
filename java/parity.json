@@ -114,6 +114,9 @@
         "LangGraphAdapter": {
           "na": "re-exported Python framework adapter; see its package entry below"
         },
+        "LlamaIndexAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
         "LoginStateStore": {
           "java": "LoginStateStore"
         },
@@ -217,6 +220,9 @@
     },
     "agentic_context_langgraph": {
       "na": "LangGraph has no official Java SDK"
+    },
+    "agentic_context_llamaindex": {
+      "na": "LlamaIndex has no Java SDK"
     },
     "agentic_context_openai": {
       "na": "the OpenAI Agents SDK has no Java edition; Spring AI and LangChain4j cover OpenAI models"
