@@ -260,3 +260,60 @@ it('close() ends live Agentforce sessions', async () => {
   expect(api.sent.map((s) => s.method)).toEqual(['POST', 'DELETE']);
   await expect(ace.sendMessage(AF_ID, 'hi')).rejects.toThrow(/no live Agentforce session/);
 });
+
+describe('Python-shaped API (send / start / end / pushMessages)', () => {
+  it('send opens one session per (conversation, auth), reuses it, and end closes it', async () => {
+    const { fake, ace, api, auth } = await setup();
+    const turn = await ace.send('What drink do I prefer?', { sessionId: 'conv-1', auth });
+    expect(turn).toMatchObject({ text: replyText(TURN1), sessionId: 'conv-1', agentforceSessionId: AF_ID, ended: false, escalated: false });
+    expect(ace.agentforceSessionId('conv-1', { auth })).toBe(AF_ID);
+    expect(await ace.start('conv-1', { auth })).toBe(AF_ID);
+    await ace.send('And my postal code?', { sessionId: 'conv-1', auth });
+    expect(api.sent.filter((s) => s.url.pathname.endsWith('/sessions') && s.method === 'POST')).toHaveLength(1);
+    await ace.end('conv-1', { auth, reason: 'Transfer' });
+    expect(api.sent.at(-1)!.headers.get('x-session-end-reason')).toBe('Transfer');
+    expect(ace.agentforceSessionId('conv-1', { auth })).toBeUndefined();
+    await ace.end('conv-1', { auth }); // nothing open: no request
+    expect(api.sent.filter((s) => s.method === 'DELETE')).toHaveLength(1);
+    await ace.close();
+    expect(fake.entryPosts().every((p) => p.path.includes('conv-1'))).toBe(true);
+  });
+
+  it('a per-call agentforceToken is used and not re-sent on 401', async () => {
+    const { ace, api, auth } = await setup({}, agentApi([TURN1], { message: [401] }));
+    await expect(ace.send('hi', { sessionId: 'conv-1', auth, agentforceToken: 'turn-token' })).rejects.toThrow(AgentforceError);
+    expect(api.sent.map((s) => s.headers.get('authorization'))).toEqual(['Bearer turn-token', 'Bearer turn-token']);
+    expect(auth.state.invalidations).toBe(0);
+  });
+
+  it('send needs text; SessionEnded forgets the session', async () => {
+    const { ace, auth } = await setup({}, agentApi([{ messages: [{ type: 'SessionEnded', id: 'e1' }] }]));
+    await expect(ace.send('  ', { sessionId: 'conv-1', auth })).rejects.toThrow(/needs text/);
+    const turn = await ace.send('bye', { sessionId: 'conv-1', auth });
+    expect(turn.ended).toBe(true);
+    expect(ace.agentforceSessionId('conv-1', { auth })).toBeUndefined();
+    expect(ace.liveSessions()).toEqual([]);
+  });
+
+  it('snapshot is pure and pushMessages posts an exchange you ran yourself', async () => {
+    const { fake, ace, auth } = await setup();
+    const records = ace.snapshot('conv-9', TURN1.messages, { userText: 'hi', turnId: 't1', ownerId: 'u@x.com' });
+    expect(records.map((r) => [r.event_type, r.interaction_id])).toEqual([
+      ['user_message', 't1-seq-0'],
+      ['agent_response', 't1-seq-0'],
+    ]);
+    expect(fake.entryPosts()).toHaveLength(0);
+    await ace.pushMessages('conv-9', TURN1.messages, { userText: 'hi', turnId: 't1', auth });
+    await ace.close();
+    expect(fake.entries().map((e: any) => e.type)).toEqual(['user_message', 'agent_response']);
+  });
+
+  it('release forgets that user’s sessions without ending them', async () => {
+    const { ace, api, auth } = await setup();
+    await ace.start('conv-1', { auth });
+    await ace.release(auth);
+    expect(ace.agentforceSessionId('conv-1', { auth })).toBeUndefined();
+    await ace.close();
+    expect(api.sent.filter((s) => s.method === 'DELETE')).toHaveLength(0);
+  });
+});

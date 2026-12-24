@@ -341,11 +341,66 @@
     },
     "agentic_context_agentforce": {
       "entry": "./agentforce",
-      "pending": "@anushdsouza/agent-memory-sdk/agentforce has its own API (openSession, sendMessage); align with Python send/start/end/push_messages"
+      "symbols": {
+        "AGENT_API": {
+          "ts": "AGENT_API"
+        },
+        "AgentforceAdapter": {
+          "ts": "AgentforceAdapter",
+          "methods": {
+            "client": {
+              "na": "TypeScript calls the Agent API with fetch; pass `fetch` in the adapter options"
+            }
+          }
+        },
+        "AgentforceTurn": {
+          "ts": "AgentforceTurn"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "ts": "CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "ts": "CONTEXT_PACK_TIMEOUT_MS"
+        },
+        "CONTEXT_VARIABLE": {
+          "ts": "CONTEXT_VARIABLE"
+        },
+        "items_from_messages": {
+          "na": "TypeScript has no Responses-items layer (ItemsAdapterBase); messages map straight to records with recordsFromAgentApi"
+        },
+        "reply_text": {
+          "ts": "replyText"
+        }
+      }
     },
     "agentic_context_bedrock_agents": {
       "entry": "./bedrock-agents",
-      "pending": "@anushdsouza/agent-memory-sdk/bedrock-agents has its own API (invoke, ingestInvocation); add action_group and push_invocations"
+      "symbols": {
+        "ACTION_GROUP": {
+          "ts": "ACTION_GROUP"
+        },
+        "BedrockAgentTurn": {
+          "ts": "BedrockAgentTurn"
+        },
+        "BedrockAgentsAdapter": {
+          "ts": "BedrockAgentsAdapter"
+        },
+        "CONTEXT_ATTRIBUTE": {
+          "ts": "CONTEXT_ATTRIBUTE"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "ts": "CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "ts": "CONTEXT_PACK_TIMEOUT_MS"
+        },
+        "items_from_invocations": {
+          "na": "TypeScript has no Responses-items layer (ItemsAdapterBase); invocations map straight to records with recordsFromInvocations"
+        },
+        "turn_key": {
+          "ts": "turnKey"
+        }
+      }
     },
     "agentic_context_fin": {
       "entry": "./fin",

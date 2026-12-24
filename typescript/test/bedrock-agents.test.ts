@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { BedrockAgentsAdapter, MEMORY_ACTION_GROUP, recordsFromInvocations, turnKey } from '../src/bedrock-agents/index.ts';
+import { ACTION_GROUP, BedrockAgentsAdapter, CONTEXT_ATTRIBUTE, recordsFromInvocations, turnKey } from '../src/bedrock-agents/index.ts';
 import { pyBytesRepr, pyDatetimeStr } from '../src/py-json.ts';
 import type { AceRecord } from '../src/models.ts';
 import { afterEach } from 'vitest';
@@ -76,7 +76,7 @@ describe('BedrockAgentsAdapter.invoke', () => {
   const chunk = (text: string) => ({ chunk: { bytes: new TextEncoder().encode(text) } });
   const memoryCall = (topic: string) => ({
     functionInvocationInput: {
-      actionGroup: MEMORY_ACTION_GROUP,
+      actionGroup: ACTION_GROUP,
       function: 'recall_customer_context',
       parameters: [{ name: 'topic', type: 'string', value: topic }],
     },
@@ -85,7 +85,7 @@ describe('BedrockAgentsAdapter.invoke', () => {
   let stop: (() => Promise<void>) | undefined;
   afterEach(() => stop?.());
 
-  async function setup(script: any[][]) {
+  async function setup(script: any[][], extra: Record<string, unknown> = {}) {
     const fake = await startFakeBeacon({ context: { userContext: [{ sourceType: 'memory', entry: 'Prefers email' }] } });
     stop = fake.close;
     const requests: any[] = [];
@@ -107,6 +107,7 @@ describe('BedrockAgentsAdapter.invoke', () => {
       client: client,
       bedrockAgentId: 'AG',
       bedrockAgentAliasId: 'AL',
+      ...extra,
     });
     const recall = vi.spyOn(ace.runtime, 'recall');
     return { ace, fake, requests, recall };
@@ -121,7 +122,9 @@ describe('BedrockAgentsAdapter.invoke', () => {
     expect(turn.text).toBe('It is late.');
     expect(turn.returnControl).toBeUndefined();
     expect(t.requests[0]).toMatchObject({ agentId: 'AG', agentAliasId: 'AL', sessionId: 's1', enableTrace: true, inputText: 'Where is 1042?' });
-    expect(t.requests[0].sessionState.promptSessionAttributes.agent_memory_context).toContain('Prefers email');
+    expect(t.requests[0].sessionState.promptSessionAttributes.agent_context).toContain('Prefers email');
+    // The pack catalog rides in the same attribute, as in Python.
+    expect(t.requests[0].sessionState.promptSessionAttributes.agent_context).toContain('[Available context packs]');
     expect(t.recall).toHaveBeenCalledWith('s1', { auth: alice, ownerId: undefined }, 'orders', { onMiss: 'empty' });
     const reads = t.fake.seen.filter((r) => r.method === 'GET' && r.path === '/api/v1/agentic/context');
     expect(reads.map((r) => r.query.owner_id)).toEqual(['alice', 'alice']);
@@ -131,7 +134,7 @@ describe('BedrockAgentsAdapter.invoke', () => {
       returnControlInvocationResults: [
         {
           functionResult: {
-            actionGroup: MEMORY_ACTION_GROUP,
+            actionGroup: ACTION_GROUP,
             function: 'recall_customer_context',
             responseBody: { TEXT: { body: '{"userContext":[{"sourceType":"memory","entry":"Prefers email"}]}' } },
           },
@@ -168,9 +171,82 @@ describe('BedrockAgentsAdapter.invoke', () => {
     });
   });
 
-  it('action group schema', () => {
-    const group = BedrockAgentsAdapter.actionGroup({ contextPacks: true });
+  it('action group schema matches Python: both tools by default, the pack version param, under 1200 chars', () => {
+    expect(ACTION_GROUP).toBe('agent_context');
+    expect(CONTEXT_ATTRIBUTE).toBe('agent_context');
+    const group = BedrockAgentsAdapter.actionGroup();
+    expect(group.actionGroupName).toBe('agent_context');
     expect(group.actionGroupExecutor).toEqual({ customControl: 'RETURN_CONTROL' });
     expect(group.functionSchema.functions.map((f) => f.name)).toEqual(['recall_customer_context', 'get_context_pack']);
+    const pack = group.functionSchema.functions[1]!;
+    expect(Object.keys(pack.parameters)).toEqual(['context_pack_id', 'params', 'context_pack_version']);
+    expect(pack.parameters.context_pack_version).toMatchObject({ type: 'integer', required: false });
+    expect(pack.description.length).toBeLessThanOrEqual(1200);
+    expect(pack.description).toMatch(/Versioning rules are in the context-pack instruction\.$/);
+    expect(BedrockAgentsAdapter.actionGroup({ contextPackTool: false }).functionSchema.functions).toHaveLength(1);
+    expect(BedrockAgentsAdapter.actionGroup({ contextPacks: false }).functionSchema.functions).toHaveLength(1);
+  });
+
+  it('answers get_context_pack with the string version Bedrock sends as an integer', async () => {
+    const packCall = {
+      functionInvocationInput: {
+        actionGroup: ACTION_GROUP,
+        function: 'get_context_pack',
+        parameters: [
+          { name: 'context_pack_id', type: 'string', value: 'Orders' },
+          { name: 'context_pack_version', type: 'integer', value: '7' },
+        ],
+      },
+    };
+    const t = await setup([[{ returnControl: { invocationId: 'inv-5', invocationInputs: [packCall] } }], [chunk('ok')]]);
+    const getPack = vi.spyOn(t.ace.runtime, 'getContextPack');
+    await t.ace.invoke('orders?', { sessionId: 's1', auth: testAuth(), validPackIds: ['Orders'] });
+    expect(getPack).toHaveBeenCalledWith('s1', expect.anything(), 'Orders', expect.objectContaining({ version: 7 }));
+    expect(t.requests[0].sessionState.promptSessionAttributes.agent_context).toContain('"Orders"');
+  });
+
+  it('with contextPackTool false, get_context_pack is an unknown tool and no catalog is sent', async () => {
+    const packCall = { functionInvocationInput: { actionGroup: ACTION_GROUP, function: 'get_context_pack', parameters: [] } };
+    const t = await setup([[{ returnControl: { invocationId: 'inv-6', invocationInputs: [packCall] } }], [chunk('ok')]]);
+    await t.ace.invoke('hi', { sessionId: 's1', auth: testAuth(), contextPackTool: false });
+    expect(t.requests[0].sessionState.promptSessionAttributes.agent_context).not.toContain('[Available context packs]');
+    expect(t.requests[1].sessionState.returnControlInvocationResults[0].functionResult).toMatchObject({
+      responseState: 'FAILURE',
+      responseBody: { TEXT: { body: '{"status":"unknown_tool","name":"get_context_pack"}' } },
+    });
+  });
+
+  it('agents made with the old names keep working through actionGroupName and contextAttribute', async () => {
+    const old = { functionInvocationInput: { actionGroup: 'agent_memory', function: 'recall_customer_context', parameters: [] } };
+    const t = await setup([[{ returnControl: { invocationId: 'inv-7', invocationInputs: [old] } }], [chunk('ok')]], {
+      actionGroupName: 'agent_memory',
+      contextAttribute: 'agent_memory_context',
+    });
+    const turn = await t.ace.invoke('hi', { sessionId: 's1', auth: testAuth() });
+    expect(turn.returnControl).toBeUndefined();
+    expect(t.requests[0].sessionState.promptSessionAttributes.agent_memory_context).toContain('Prefers email');
+    expect(t.requests[1].sessionState.returnControlInvocationResults[0].functionResult.actionGroup).toBe('agent_memory');
+  });
+
+  it('held results are per auth object, as in Python: a second auth for the same user does not get them', async () => {
+    const own = { functionInvocationInput: { actionGroup: 'orders', function: 'refund', parameters: [] } };
+    const t = await setup([[{ returnControl: { invocationId: 'inv-8', invocationInputs: [memoryCall('r'), own] } }], [chunk('x')]]);
+    await t.ace.invoke('Refund', { sessionId: 's1', auth: testAuth('bob') });
+    const mine = { functionResult: { actionGroup: 'orders', function: 'refund', responseBody: { TEXT: { body: 'done' } } } };
+    await t.ace.invoke(undefined, { sessionId: 's1', auth: testAuth('bob'), returnControlResults: [mine] });
+    expect(t.requests[1].sessionState.returnControlInvocationResults.map((r: any) => r.functionResult.function)).toEqual(['refund']);
+  });
+
+  it('snapshot is pure; pushInvocations posts calls you ran yourself', async () => {
+    const t = await setup([]);
+    const invocation = { inputText: 'hi', sessionState: {}, events: [chunk('hello')] };
+    const records = t.ace.snapshot('s9', [invocation], { ownerId: 'alice', turnId: 'turn-x' });
+    expect(records.map((r) => [r.event_type, r.interaction_id])).toEqual([
+      ['user_message', 'turn-x'],
+      ['agent_response', 'turn-x'],
+    ]);
+    await t.ace.pushInvocations('s9', [invocation], { auth: testAuth('alice'), turnId: 'turn-x' });
+    await t.ace.close();
+    expect(t.fake.entries().map((e: any) => e.type)).toEqual(['user_message', 'agent_response']);
   });
 });

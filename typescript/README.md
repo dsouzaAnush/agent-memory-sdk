@@ -155,11 +155,11 @@ export default defineMemory({
 | `./messages` | Any LLM API: Chat Completions and look-alikes, Anthropic, Gemini, Bedrock Converse, Responses, Realtime, Assistants, batches | `tools(format)`, `callTool`, `ingestMessages` |
 | `./otel` | Anything emitting OpenTelemetry GenAI spans | `spanProcessor()`; `auth` resolves each conversation's user |
 | `./strands` | AWS Strands Agents | `plugin(sessionId, { auth })` |
-| `./bedrock-agents` | Amazon Bedrock Agents (`InvokeAgent`) | `invoke(text, { sessionId, auth })` |
+| `./bedrock-agents` | Amazon Bedrock Agents (`InvokeAgent`) | `actionGroup()`, `invoke(text, { sessionId, auth })`, `pushInvocations` |
 | `./azure` | Azure AI Foundry Agent Service (Responses API) | `respond(input, { conversationId, agentName, auth })` |
 | `./claude-managed-agents` | Claude Managed Agents | `answerToolUse`, `ingestSession`, `handleWebhook` |
 | `./codex` | OpenAI Codex SDK and `codex exec --json` | `run(thread, prompt, { auth })` |
-| `./agentforce` | Salesforce Agent API | `openSession({ auth })`, `sendMessage` |
+| `./agentforce` | Salesforce Agent API | `send(text, { sessionId, auth })`, `start` / `end`, `pushMessages` |
 | `./elevenlabs` | ElevenLabs Agents | `handleWebhook(body, signature, secret, { auth })` |
 | `./fin` | Fin (Intercom) | `context(conversationId, { auth })` for a data connector, `handleWebhook(body, signature, secret, { auth })`; pass `store` to remember posted parts across restarts; starter server in [`examples/fin-server.ts`](examples/fin-server.ts) |
 
@@ -182,9 +182,7 @@ Three checks keep this SDK from drifting:
   `spec/sdk-surface.json`; CI fails if that file is stale. `npm run parity`
   fails unless each one is ported or marked not applicable, with the reason, in
   `parity.json`. A port that exists but is behind Python is marked `pending`
-  and listed on every run: today lineage (`ingestLineage`) and the Agentforce
-  and Bedrock Agents adapters, whose TypeScript APIs predate the Python
-  community adapters.
+  and listed on every run (none today).
 - **Behavior**: `scripts/build_fixtures.py` runs the Python SDK to write
   `test/fixtures/*.json` (record → entry, tool contract, pack versions, retry
   policy, OpenAI and Claude transcript mapping, the Fin adapter). The TypeScript tests must match
