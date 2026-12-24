@@ -4,8 +4,9 @@
 
 """Amazon Bedrock Agents adapter for agent-context-sdk (``InvokeAgent``).
 
-Add the recall tool to your Bedrock agent once, as a ``RETURN_CONTROL``
-action group (no Lambda: the adapter answers it in your process)::
+Add the memory tools every adapter offers (``recall_customer_context`` and
+``get_context_pack``) to your Bedrock agent once, as a ``RETURN_CONTROL``
+action group (no Lambda: the adapter answers them in your process)::
 
     boto3.client("bedrock-agent").create_agent_action_group(
         agentId=BEDROCK_AGENT_ID, agentVersion="DRAFT", **BedrockAgentsAdapter.action_group(),
@@ -25,10 +26,10 @@ Then run each turn through ``invoke()``::
     await adapter.release(auth)   # when this user is done
     await adapter.close()         # at app shutdown
 
-``invoke()`` passes the conversation's context as the ``agent_context``
-prompt session attribute (the default orchestration template includes
-``$prompt_session_attributes$``), answers ``recall_customer_context`` calls
-and re-invokes, and posts the turn with traces: rationale, model reasoning,
+``invoke()`` passes the conversation's context and the context-pack catalog
+as the ``agent_context`` prompt session attribute (the default orchestration
+template includes ``$prompt_session_attributes$``), answers
+``recall_customer_context`` and ``get_context_pack`` calls and re-invokes, and posts the turn with traces: rationale, model reasoning,
 action group, knowledge base, code interpreter and collaborator calls with
 their results, then the answer. A ``returnControl`` for your own action
 groups ends the turn with ``turn.return_control`` set; send the results back
@@ -52,9 +53,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from agentic_context import Record
+from agentic_context import CONTEXT_PACK_VERSION_GUIDANCE, Record
 from agentic_context._connections import PerCallAuth
 from agentic_context_openai.items_adapter import (
+    CONTEXT_PACK_ID_DESCRIPTION,
+    CONTEXT_PACK_PARAMS_DESCRIPTION,
+    CONTEXT_PACK_VERSION_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_NAME,
     RECALL_TOOL_DESCRIPTION,
     RECALL_TOOL_NAME,
     RECALL_TOPIC_DESCRIPTION,
@@ -64,6 +70,14 @@ from agentic_context_openai.items_adapter import (
 
 ACTION_GROUP = "agent_context"
 CONTEXT_ATTRIBUTE = "agent_context"
+
+# Bedrock caps a function description at 1200 characters. The versioning
+# rules the full description ends with also reach the model through the
+# context-pack instruction in CONTEXT_ATTRIBUTE, so they are left out here.
+_PACK_DESCRIPTION = (
+    GET_CONTEXT_PACK_TOOL_DESCRIPTION.removesuffix(CONTEXT_PACK_VERSION_GUIDANCE).strip()
+    + "\n\nVersioning rules are in the context-pack instruction."
+)
 
 # Trace invocation types that are not tool use.
 _NOT_TOOLS = {"FINISH", "ASK_USER"}
@@ -85,6 +99,20 @@ def _name(invocation: dict[str, Any]) -> str:
 
 def _params(parameters: Iterable[dict[str, Any]] | None) -> dict[str, Any]:
     return {p.get("name", ""): p.get("value") for p in parameters or []}
+
+
+def _version(value: Any) -> Any:
+    """Bedrock sends every parameter value as a string: ``"7"`` -> ``7``.
+    Anything else is passed on, for the pack tool to refuse."""
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return int(text)
+        except ValueError:
+            return value
+    return value
 
 
 def _call_ids(invocation_id: str, invocations: Sequence[dict[str, Any]]) -> list[str]:
@@ -332,20 +360,35 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
     # ─── Agent setup ──────────────────────────────────────────────
 
     @staticmethod
-    def action_group(*, name: str = ACTION_GROUP) -> dict[str, Any]:
+    def action_group(*, name: str = ACTION_GROUP, context_pack_tool: bool = True) -> dict[str, Any]:
         """Keyword arguments for ``bedrock-agent`` ``create_agent_action_group``
-        (add ``agentId`` and ``agentVersion``): ``recall_customer_context`` as
-        a ``RETURN_CONTROL`` function schema."""
+        (add ``agentId`` and ``agentVersion``): ``recall_customer_context``
+        and ``get_context_pack`` as a ``RETURN_CONTROL`` function schema.
+        Pass the same ``context_pack_tool`` to :meth:`invoke`."""
+        functions: list[dict[str, Any]] = [{
+            "name": RECALL_TOOL_NAME,
+            "description": RECALL_TOOL_DESCRIPTION[:1200],
+            "parameters": {
+                "topic": {"type": "string", "description": RECALL_TOPIC_DESCRIPTION, "required": False},
+            },
+        }]
+        if context_pack_tool:
+            functions.append({
+                "name": GET_CONTEXT_PACK_TOOL_NAME,
+                "description": _PACK_DESCRIPTION,
+                "parameters": {
+                    "context_pack_id": {"type": "string", "description": CONTEXT_PACK_ID_DESCRIPTION,
+                                        "required": True},
+                    "params": {"type": "string", "description": CONTEXT_PACK_PARAMS_DESCRIPTION,
+                               "required": False},
+                    "context_pack_version": {"type": "integer", "description": CONTEXT_PACK_VERSION_DESCRIPTION,
+                                             "required": False},
+                },
+            })
         return {
             "actionGroupName": name,
             "actionGroupExecutor": {"customControl": "RETURN_CONTROL"},
-            "functionSchema": {"functions": [{
-                "name": RECALL_TOOL_NAME,
-                "description": RECALL_TOOL_DESCRIPTION[:1200],
-                "parameters": {
-                    "topic": {"type": "string", "description": RECALL_TOPIC_DESCRIPTION, "required": False},
-                },
-            }]},
+            "functionSchema": {"functions": functions},
             "actionGroupState": "ENABLED",
         }
 
@@ -364,11 +407,17 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
         return_control_results: list[dict[str, Any]] | None = None,
         invocation_id: str | None = None,
         formatter: ContextFormatter | None = None,
+        context_pack_tool: bool = True,
+        valid_pack_ids: list[str] | None = None,
         max_round_trips: int = 5,
         **invoke_kwargs: Any,
     ) -> BedrockAgentTurn:
         """Run one turn: add context, ``InvokeAgent`` with traces, answer
-        recall calls (up to ``max_round_trips``), post the turn.
+        recall and pack calls (up to ``max_round_trips``), post the turn.
+
+        ``context_pack_tool`` must match the :meth:`action_group` your agent
+        was created with; ``valid_pack_ids`` pins the pack ids this agent
+        advertises (the catalog until the server's loads).
 
         To continue after ``turn.return_control``, pass ``input_text=None``,
         your ``return_control_results`` (``functionResult`` / ``apiResult``
@@ -381,6 +430,10 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
         user = self.check_auth(auth)
         base_state = dict(session_state or {})
         seeded = await self.seeded_context(session_id, owner_id, user, formatter)
+        if context_pack_tool:
+            self.pin_context_packs(valid_pack_ids)
+            packs = await self.context_pack_block(session_id, owner_id, user)
+            seeded = "\n\n".join(part for part in (seeded, packs) if part)
         if seeded:
             base_state["promptSessionAttributes"] = {
                 **(base_state.get("promptSessionAttributes") or {}), CONTEXT_ATTRIBUTE: seeded,
@@ -460,6 +513,12 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
         if name == RECALL_TOOL_NAME:
             topic = _params(invocation.get("parameters")).get("topic") or ""
             body = await self.recall(session_id, owner_id, auth, str(topic))
+        elif name == GET_CONTEXT_PACK_TOOL_NAME:
+            params = _params(invocation.get("parameters"))
+            body = await self.answer_context_pack(
+                session_id, owner_id, auth, str(params.get("context_pack_id") or ""),
+                params.get("params") or "", _version(params.get("context_pack_version")),
+            )
         else:
             body = _to_text({"status": "unknown_tool", "name": name})
             function_result["responseState"] = "FAILURE"

@@ -29,5 +29,9 @@ history += turn.messages
 
 The context goes in the system message, and the turn is posted with each tool
 call and result. `chat()` calls `/v1/chat/completions` instead and runs the
-tool loop in your process: it answers `recall_customer_context` and calls your
-`tool_handlers={"name": fn}`.
+tool loop in your process: it offers and answers `recall_customer_context` and
+`get_context_pack` (with the context-pack catalog in the system message) and
+calls your `tool_handlers={"name": fn}`. Pass `valid_pack_ids=[...]` to pin the
+packs this agent advertises until the server's catalog loads, or
+`context_pack_tool=False` to leave the pack tool out. `run()` has no pack tool,
+because Heroku runs that agent's tools.

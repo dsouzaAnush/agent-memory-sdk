@@ -9,8 +9,9 @@ Community adapter: in this repository, not in the upstream
 | Import | `from agentic_context import BedrockAgentsAdapter` |
 | You need | A Beacon-registered `agent_id` and a per-user auth ([AUTH.md](../AUTH.md)) |
 
-Add the recall tool to your Bedrock agent once, as a `RETURN_CONTROL` action
-group (no Lambda), then prepare the agent:
+Add the memory tools (`recall_customer_context` and `get_context_pack`) to your
+Bedrock agent once, as a `RETURN_CONTROL` action group (no Lambda), then prepare
+the agent:
 
 ```python
 import boto3
@@ -34,8 +35,10 @@ turn = await adapter.invoke(user_input, session_id=session_id, auth=user_auth)
 print(turn.text)
 ```
 
-`invoke()` passes the context as the `agent_context` prompt session attribute,
-answers `recall_customer_context` in your process, and posts the turn with its
+`invoke()` passes the context, the context-pack instruction and the
+`[Available context packs]` catalog as the `agent_context` prompt session
+attribute, answers `recall_customer_context` and `get_context_pack` in your
+process, and posts the turn with its
 traces: rationale, reasoning, action group, knowledge base, code interpreter
 and collaborator calls with their results. When the agent calls one of your own
 `RETURN_CONTROL` action groups, `turn.return_control` is set; answer with
@@ -43,3 +46,9 @@ and collaborator calls with their results. When the agent calls one of your own
 invocation_id=turn.return_control["invocationId"], auth=user_auth)`.
 For AgentCore-hosted agents, use the adapter of the framework you host there
 (Strands has none yet).
+
+Pass `valid_pack_ids=[...]` to `invoke()` to pin the packs this agent advertises
+until the server's catalog loads. An agent whose action group was created
+without the pack tool (`action_group(context_pack_tool=False)`, or before it
+existed) needs `invoke(..., context_pack_tool=False)` so the model isn't shown a
+catalog for a tool it doesn't have.

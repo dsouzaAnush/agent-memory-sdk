@@ -23,11 +23,18 @@ result = await agent.run(
 )
 ```
 
-The capability adds `recall_customer_context`, adds the conversation's FAST
-context to the instructions (read once per `session_id`; `context_mode="manual"`
-turns that off), and posts the run's new messages when it finishes: the user
+The capability adds the two tools every adapter offers, `recall_customer_context`
+and `get_context_pack`, adds the conversation's FAST context to the instructions
+(read once per `session_id`; `context_mode="manual"` turns that off) followed by
+the context-pack instruction and `[Available context packs]` catalog, and posts the run's new messages when it finishes: the user
 prompt, thinking, tool calls and results, and the answer (a structured output
 is the answer). Works with `run`, `run_stream` and `iter`. To post messages
 yourself, `await adapter.push(session_id, result.new_messages(), auth=user_auth)`;
 stored histories (`ModelMessagesTypeAdapter` JSON) map the same way. Needs
 Python 3.11+.
+
+Pass `valid_pack_ids=[...]` to `capability()` to pin the packs this agent
+advertises until the server's catalog loads, as with `make_get_context_pack_tool`
+on the other adapters. The tools are also available alone, with the same names
+as on the official adapters: `default_tools()`, `make_context_retrieval_tool()`
+and `make_get_context_pack_tool(valid_pack_ids, ...)`.

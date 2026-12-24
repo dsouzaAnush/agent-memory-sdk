@@ -140,8 +140,11 @@ async def test_chat_runs_recall_and_your_tools_locally(mock_async_clients) -> No
     assert scaled == [{"app": "acme-api", "web": 2}]
     first, second = api.body(0), api.body(1)
     assert first["tool_choice"] == "auto"  # Heroku's default is "required"
-    assert [t["function"]["name"] for t in first["tools"]] == ["scale_app", "recall_customer_context"]
-    assert first["messages"] == [{"role": "user", "content": "Scale my API to 2"}]  # manual: no context
+    assert [t["function"]["name"] for t in first["tools"]] == [
+        "scale_app", "recall_customer_context", "get_context_pack"]
+    # manual: no FAST context, only the (here empty) context-pack catalog
+    assert first["messages"] == [{"role": "system", "content": "[Available context packs]\n{}"},
+                                 {"role": "user", "content": "Scale my API to 2"}]
     results = [m for m in second["messages"] if m["role"] == "tool"]
     assert json.loads(results[0]["content"]) == CONTEXT
     assert json.loads(results[1]["content"]) == {"ok": True}
