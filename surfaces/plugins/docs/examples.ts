@@ -6,19 +6,11 @@
 // so values are synthesized from the type: defaults and enum values first,
 // then a fixed placeholder per scalar kind. Output is deterministic.
 import type { Field, Model, Type } from '@cloudflare/forge/plugin';
-import { objectsOf, resolve, unwrap } from './fields.js';
+import { objectsOf, resolve, unwrap } from '../shared/types.js';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-function kebab(wire: string): string {
-  return wire
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/[^A-Za-z0-9]+/g, '-')
-    .toLowerCase()
-    .replace(/^-|-$/g, '');
-}
-
-/** An example value of `type`; `request` keeps only required fields when any are required. */
+/** An example value of `type`; `request` keeps only required fields when any are required. `hint` names string placeholders. */
 export function example(type: Type, request: boolean, hint = 'value', seen: ReadonlySet<Model> = new Set(), depth = 0): Json {
   const raw = unwrap(type);
   const nextSeen = raw.kind === 'model' ? new Set([...seen, raw.model]) : seen;
@@ -40,7 +32,7 @@ export function example(type: Type, request: boolean, hint = 'value', seen: Read
         case 'null':
           return null;
         default:
-          return `example-${kebab(hint)}`;
+          return `example-${hint}`;
       }
     case 'enum':
       return t.values[0];
@@ -61,7 +53,7 @@ export function example(type: Type, request: boolean, hint = 'value', seen: Read
 
 function fieldValue(f: Field, request: boolean, seen: ReadonlySet<Model>, depth: number): Json {
   if (f.default !== undefined) return f.default as Json;
-  return example(f.type, request, f.wireName, seen, depth + 1);
+  return example(f.type, request, f.name.kebab(), seen, depth + 1);
 }
 
 function objectExample(fields: readonly Field[], request: boolean, seen: ReadonlySet<Model>, depth: number): Json {
@@ -85,32 +77,32 @@ export interface Wire {
   body: Json | undefined;
 }
 
-const ENV: Record<string, string> = {
-  agent_id: 'AGENT_API_NAME',
-  'ctx-agent-id': 'AGENT_API_NAME',
-  agentIdOrApiName: 'AGENT_API_NAME',
-  dataspace: 'ACE_DATASPACE',
-  'x-sfdc-dataspace': 'ACE_DATASPACE',
-  'ctx-dataspace-ds_name': 'ACE_DATASPACE',
-  version: 'SF_API_VERSION',
-};
-
-/** The environment variable a parameter's value comes from in examples. */
-export function envName(wire: string): string {
-  return ENV[wire] ?? kebab(wire).replace(/-/g, '_').toUpperCase();
-}
-
-export function parsePath(template: string): Wire['path'] {
-  const parts: Wire['path'] = [];
-  for (const piece of template.split(/(\{[^}]+\})/)) {
-    if (!piece) continue;
-    const m = /^\{([^}]+)\}$/.exec(piece);
-    parts.push(m ? { env: envName(m[1]) } : { text: piece });
-  }
-  return parts;
+/** Splits a path template into text and variables, naming each variable's environment variable with `env`. */
+export function parsePath(template: string, env: (placeholder: string) => string): Wire['path'] {
+  return template
+    .split(/(\{[^}]+\})/)
+    .filter(Boolean)
+    .map((piece) => {
+      const m = /^\{([^}]+)\}$/.exec(piece);
+      return m ? { env: env(m[1]) } : { text: piece };
+    });
 }
 
 const q = JSON.stringify;
+
+/**
+ * The URL path as one expression: `encode` reads a variable that fills a whole
+ * segment (and URL-encodes it), `read` one inside a segment (v{version}).
+ */
+function pathExpression(path: Wire['path'], encode: (env: string) => string, read: (env: string) => string): string {
+  return path
+    .map((p, i) => {
+      if ('text' in p) return q(p.text);
+      const prev = path[i - 1];
+      return prev && 'text' in prev && prev.text.endsWith('/') ? encode(p.env) : read(p.env);
+    })
+    .join(' + ');
+}
 
 export function curl(w: Wire): string {
   const get = w.method === 'GET';
@@ -127,18 +119,16 @@ function indent(text: string, by: string): string {
 }
 
 export function javascript(w: Wire, write: boolean): string {
-  const segs = w.path.map((p, i) => {
-    if ('text' in p) return q(p.text);
-    // A path variable that fills a whole segment is encoded; one inside a segment (v{version}) is not.
-    const prev = w.path[i - 1];
-    const whole = prev && 'text' in prev && prev.text.endsWith('/');
-    return whole ? `encodeURIComponent(process.env.${p.env})` : `process.env.${p.env}`;
-  });
   const out = [
     write ? '// Write request: run only after authorization and confirmation.' : '// Read from your authorized connection.',
     'const url = new URL(',
     `  process.env.${w.origin} +`,
-    '  ' + segs.join(' + '),
+    '  ' +
+      pathExpression(
+        w.path,
+        (env) => `encodeURIComponent(process.env.${env})`,
+        (env) => `process.env.${env}`,
+      ),
     ');',
   ];
   for (const p of w.query) out.push(`url.searchParams.append(${q(p.name)}, process.env.${p.env});`);
@@ -163,12 +153,6 @@ function py(value: Json, pad = ''): string {
 }
 
 export function python(w: Wire, write: boolean): string {
-  const segs = w.path.map((p, i) => {
-    if ('text' in p) return q(p.text);
-    const prev = w.path[i - 1];
-    const whole = prev && 'text' in prev && prev.text.endsWith('/');
-    return whole ? `quote(os.environ[${q(p.env)}], safe="")` : `os.environ[${q(p.env)}]`;
-  });
   const out = [
     'import os',
     'from urllib.parse import quote',
@@ -177,7 +161,12 @@ export function python(w: Wire, write: boolean): string {
     write ? '# Write request: run only after authorization and confirmation.' : '# Read from your authorized connection.',
     'url = (',
     `    os.environ[${q(w.origin)}] +`,
-    '    ' + segs.join(' + '),
+    '    ' +
+      pathExpression(
+        w.path,
+        (env) => `quote(os.environ[${q(env)}], safe="")`,
+        (env) => `os.environ[${q(env)}]`,
+      ),
     ')',
     'response = requests.request(',
     `    ${q(w.method)}, url,`,

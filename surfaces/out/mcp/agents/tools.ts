@@ -79,16 +79,14 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/agent`,
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "agent",
-          "warning": "warnings.registration"
-        },
-        "x-agent-memory-docs": {
-          "order": 3,
-          "page": "agents/create",
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration",
-          "title": "Create agent"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -156,12 +154,14 @@ export const tools: readonly Tool[] = [
       path: "/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/agent/${"agentIdOrApiName"}`,
       extensions: {
-        "x-agent-memory-docs": {
-          "order": 4,
-          "page": "agents/delete",
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration",
-          "title": "Delete agent"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -230,12 +230,14 @@ export const tools: readonly Tool[] = [
       path: "/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/agent/${"agentIdOrApiName"}`,
       extensions: {
-        "x-agent-memory-docs": {
-          "order": 2,
-          "page": "agents/get",
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration",
-          "title": "Get agent"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -336,25 +338,14 @@ export const tools: readonly Tool[] = [
         { name: "orderBy", explode: true },
       ],
       extensions: {
-        "x-agent-memory-cli": {
-          "order": [
-            "limit",
-            "offset",
-            "filters",
-            "order-by"
-          ],
-          "pageStyle": {
-            "items": "agents",
-            "max": 200,
-            "style": "offset"
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
           }
-        },
-        "x-agent-memory-docs": {
-          "order": 1,
-          "page": "agents/list",
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration",
-          "title": "List agents"
-        }
+        ]
       },
       responses: {
         schemas: {

@@ -4,22 +4,13 @@
 
 // The generated MCP server, end to end in-process: a real MCP client over an
 // in-memory transport, a stubbed auth and a stubbed fetch. No network.
-import { readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type Binding, type Credentials } from '../mcp/server.ts';
+import { operation, tools as generatedTools } from '../out/mcp/index.js';
 
-const spec = JSON.parse(readFileSync(new URL('../out/openapi.json', import.meta.url), 'utf8')) as {
-  paths: Record<string, Record<string, { deprecated?: boolean; 'x-forge-skip'?: unknown; 'x-forge-require-confirmation'?: unknown }>>;
-};
-const METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options'];
-const operations = Object.values(spec.paths).flatMap((item) =>
-  Object.entries(item)
-    .filter(([method, op]) => METHODS.includes(method) && !op.deprecated && !op['x-forge-skip'])
-    .map(([method, op]) => ({ method, op })),
-);
-const readOperations = operations.filter(({ method, op }) => ['get', 'head', 'options'].includes(method) && !op['x-forge-require-confirmation']);
+const readTools = generatedTools.filter((tool) => tool.annotations?.readOnlyHint === true || operation(tool).extensions?.['x-agent-memory-read-only'] === true);
 
 const BEACON = 'https://beacon.test.example';
 const INSTANCE = 'https://acme.my.salesforce.com';
@@ -60,7 +51,7 @@ async function connect(opts: { allowWrites?: boolean; respond?: (req: Sent) => R
     fetch: async (input, init) => {
       const request = new Request(input, init);
       const req: Sent = { url: new URL(request.url), method: request.method, headers: request.headers };
-      if (init?.body) req.body = String(init.body);
+      if (request.body) req.body = await request.text();
       sent.push(req);
       return respond(req);
     },
@@ -77,20 +68,21 @@ describe('generated MCP server', () => {
   it('lists one tool per read operation when writes are gated', async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(readOperations.length);
+    expect(tools.map((t) => t.name).sort()).toEqual(readTools.map((t) => t.name).sort());
     for (const tool of tools) {
       expect(tool.name).toMatch(/^[A-Za-z0-9_]{1,128}$/);
       expect(tool.annotations?.readOnlyHint).toBe(true);
       expect(tool.annotations?.destructiveHint).toBe(false);
-      expect(tool.description).toMatch(/\n(GET|HEAD|OPTIONS) \//);
     }
     expect(tools.map((t) => t.name)).not.toContain('memory_write');
+    // A read-only POST the spec marks with x-agent-memory-read-only.
+    expect(tools.map((t) => t.name)).toContain('context_getPack');
   });
 
   it('lists every operation, writes annotated, when writes are enabled', async () => {
     const { client } = await connect({ allowWrites: true });
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(operations.length);
+    expect(tools).toHaveLength(generatedTools.length);
     expect(new Set(tools.map((t) => t.name)).size).toBe(tools.length);
     const del = tools.find((t) => t.name === 'memory_delete')!;
     expect(del.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
@@ -145,6 +137,17 @@ describe('generated MCP server', () => {
     expect(req.url.searchParams.get('owner_id')).toBe('owner-1');
     expect(req.headers.get('ctx-dataspace-ds_name')).toBe('ds1');
     expect(req.headers.get('agent_id')).toBe('agent-1');
+    expect(req.headers.get('ctx-agent-id')).toBe('agent-1');
+  });
+
+  it('context_getPack is a read, sends ctx-agent-id and binds the body identity', async () => {
+    const { client, sent } = await connect({ respond: () => Response.json({ context: [] }) });
+    const result = await client.callTool({ name: 'context_getPack', arguments: { body: { conversation_id: 'c1', context_pack: 'p1' } } });
+    expect(result.isError).toBeFalsy();
+    const req = sent[0]!;
+    expect(req.method).toBe('POST');
+    expect(req.headers.get('ctx-agent-id')).toBe('agent-1');
+    expect(JSON.parse(req.body!)).toMatchObject({ conversation_id: 'c1', context_pack: 'p1', agent_id: 'agent-1', owner_id: 'owner-1' });
   });
 
   it('rejects a model-supplied identity parameter', async () => {

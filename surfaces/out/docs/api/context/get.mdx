@@ -24,7 +24,8 @@ curl --fail-with-body --get \
   --data-urlencode "agent_id=$AGENT_API_NAME" \
   --data-urlencode "owner_type=$OWNER_TYPE" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN" \
-  -H "agent_id: $AGENT_API_NAME"
+  -H "agent_id: $AGENT_API_NAME" \
+  -H "ctx-agent-id: $AGENT_API_NAME"
 ```
 
 ```js JavaScript
@@ -43,7 +44,8 @@ const response = await fetch(url, {
   redirect: "error",
   headers: {
     "Authorization": "Bearer " + process.env.ACE_RUNTIME_TOKEN,
-    "agent_id": process.env.AGENT_API_NAME
+    "agent_id": process.env.AGENT_API_NAME,
+    "ctx-agent-id": process.env.AGENT_API_NAME
   }
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -64,7 +66,8 @@ response = requests.request(
     "GET", url,
     headers={
         "Authorization": "Bearer " + os.environ["ACE_RUNTIME_TOKEN"],
-        "agent_id": os.environ["AGENT_API_NAME"]
+        "agent_id": os.environ["AGENT_API_NAME"],
+        "ctx-agent-id": os.environ["AGENT_API_NAME"]
     },
     params=[
         ("conversation_id", os.environ["CONVERSATION_ID"]),
@@ -167,6 +170,10 @@ SDK extension: The fast-mode guide asks for it; the reference resolves the data 
 Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.
 
 SDK extension: Beacon uses it for authz and telemetry on context reads; absent from the published page.
+</ParamField>
+
+<ParamField header="ctx-agent-id" type="string" required>
+The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.
 </ParamField>
 
 </Expandable>

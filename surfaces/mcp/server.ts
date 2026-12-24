@@ -5,43 +5,34 @@
 // A runnable stdio MCP server built only from Forge's generated tools
 // (../out/mcp) plus three things Forge leaves to the server:
 //
-//   1. Routing and auth. Every tool's HTTP operation is looked up in the same
-//      overlaid spec Forge generated from (../out/openapi.json). Its security
-//      scheme picks the host and the token: `bearerAuth` -> the Beacon (a360)
-//      host with the exchanged Data Cloud bearer, `salesforceOAuth` -> the org
-//      instance URL with the core OAuth token. Both come from the SDK's auth
+//   1. Routing and auth. Each tool's operation carries the spec's
+//      `x-agent-memory-auth` (derived from its security scheme), which picks the
+//      host and the token: `beacon` -> the Beacon (a360) host with the exchanged
+//      Data Cloud bearer, `instance` -> the org instance URL with the core OAuth
+//      token. Both come from the SDK's auth
 //      (ContextAuth / ApiKeyAuth), which runs the exchange and allowlists hosts.
 //   2. Identity binding. One trusted binding per server instance, as in the
-//      hosted app's agent runtime: agent id, owner, owner type, dataspace and API
-//      version come from the environment, are removed from the tools' input
-//      schemas, and are set on every call. Model input never selects identity.
-//   3. Write gating. Tools that are not read-only are registered only with
+//      hosted app's agent runtime: every parameter the spec's
+//      `x-agent-memory-bindings` names (agent id, owner, owner type, dataspace,
+//      API version) comes from the environment, is removed from the tools' input
+//      schemas, and is set on every call. Model input never selects identity.
+//   3. Write gating. Tools that are not read-only (`readOnlyHint`, or the
+//      spec's `x-agent-memory-read-only` for a read-only POST) are registered only with
 //      AGENT_MEMORY_ALLOW_WRITES=1 (the hosted app's writesEnabled()).
 //
 // Run: AGENT_MEMORY_AGENT_ID=... AGENT_MEMORY_OWNER_ID=... AGENT_MEMORY_API_KEY=... \
 //      AGENTIC_CONTEXT_SECRET_SERVER_URL=https://... npx tsx mcp/server.ts
 // Or the connected-app JWT flow: SF_CONSUMER_KEY, SF_SUBJECT, SF_LOGIN_URL, SF_PRIVATE_KEY_PATH.
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
-import { ApiKeyAuth, ContextAuth } from '../../typescript/src/auth.ts';
+import { ApiKeyAuth, ContextAuth, type CoreCredentialsProvider, type TokenProvider } from '../../typescript/src/auth.ts';
 import type { Tool } from '../out/mcp/_/tool.js';
 import { api, operation, registerTools, tools as generatedTools } from '../out/mcp/index.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const SPEC = resolve(HERE, '../out/openapi.json');
-
 /** What the server needs from an auth: the SDK's ContextAuth, ApiKeyAuth and UserContextAuth all fit. */
-export interface Credentials {
-  getToken(): string | Promise<string>;
-  /** The Beacon base URL the exchange discovered (`https://{host}`). */
-  getBaseUrl(): Promise<string>;
-  /** Leg 1 of the exchange: the core token and the org instance URL it is valid on. */
-  getCoreCreds(): Promise<{ accessToken: string; instanceUrl: string }>;
-  invalidate?(): void;
-}
+export type Credentials = TokenProvider & CoreCredentialsProvider & { getBaseUrl(): Promise<string> };
 
 /** The identity every call is made with. Never taken from model input. */
 export interface Binding {
@@ -64,123 +55,112 @@ export interface ServerOptions {
   fetch?: typeof globalThis.fetch;
   /** Defaults to the generated tools; tests may pass a subset. */
   tools?: readonly Tool[];
-  /** The overlaid OpenAPI document the tools were generated from. Defaults to ../out/openapi.json. */
-  spec?: OpenApiDocument;
 }
 
 type Route = 'beacon' | 'instance';
-
-/** The security schemes of the spec (typescript/spec/openapi.yaml), by the host and token they mean. */
-const ROUTES: Record<string, Route> = { bearerAuth: 'beacon', salesforceOAuth: 'instance' };
-
-interface OpenApiDocument {
-  security?: Record<string, unknown>[];
-  paths: Record<string, Record<string, { security?: Record<string, unknown>[] } | unknown>>;
-}
-
-/**
- * The route of each operation, `METHOD /path/template`, from its security
- * requirement (the operation's own, else the document's). Fails on a scheme
- * this server doesn't know, so a new auth in the spec can't fall through to
- * the wrong host.
- */
-export function routesOf(spec: OpenApiDocument): Map<string, Route> {
-  const routes = new Map<string, Route>();
-  for (const [path, item] of Object.entries(spec.paths)) {
-    for (const [method, op] of Object.entries(item)) {
-      if (!['get', 'put', 'post', 'delete', 'patch', 'head', 'options'].includes(method)) continue;
-      const security = (op as { security?: Record<string, unknown>[] }).security ?? spec.security ?? [];
-      const schemes = new Set(security.flatMap((requirement) => Object.keys(requirement)));
-      const kinds = new Set<Route | 'unknown'>([...schemes].map((scheme) => (Object.hasOwn(ROUTES, scheme) ? ROUTES[scheme]! : 'unknown')));
-      const [kind] = kinds;
-      if (kinds.size !== 1 || kind === undefined || kind === 'unknown') {
-        throw new Error(`${method.toUpperCase()} ${path}: no single known security scheme (${[...schemes].join(', ') || 'none'})`);
-      }
-      routes.set(`${method.toUpperCase()} ${path}`, kind);
-    }
-  }
-  return routes;
-}
-
-/** Whether a tool only reads: Forge derives `readOnlyHint` from the HTTP method (GET/HEAD/OPTIONS). */
-export function isReadOnly(tool: Tool): boolean {
-  return tool.annotations?.readOnlyHint === true;
-}
-
-type Location = 'path' | 'query' | 'headers';
-type Bound = Record<Location, Record<string, string>>;
-
-/** The parameters the server sets from the binding, by where they go. Names are the spec's wire names. */
-function boundParams(binding: Binding): Bound {
-  return {
-    path: { version: binding.apiVersion },
-    query: {
-      agent_id: binding.agentId,
-      owner_id: binding.ownerId,
-      owner_type: binding.ownerType,
-      profile_id: binding.ownerId,
-      profile_type: binding.ownerType,
-    },
-    headers: {
-      agent_id: binding.agentId,
-      owner_id: binding.ownerId,
-      dataspace: binding.dataspace,
-      'x-sfdc-dataspace': binding.dataspace,
-      'ctx-dataspace-ds_name': binding.dataspace,
-    },
-  };
-}
-
-/** Request-body fields that carry identity: overwritten on every call (their schemas are $refs, so they stay listed). */
-const BOUND_BODY_FIELDS = { agent_id: 'agentId', owner_id: 'ownerId' } as const;
-
+type Location = 'path' | 'query' | 'headers' | 'body';
 type JsonObject = Record<string, unknown>;
+type Args = Readonly<JsonObject>;
+/** The values the server sets on a tool's calls, by argument and wire name. */
+type Bound = Partial<Record<Location, Record<string, string>>>;
+
+/** The values of the spec's `x-agent-memory-bindings` names. Profile and owner are the same identity. */
+const BINDINGS: Record<string, (binding: Binding) => string> = {
+  agentId: (b) => b.agentId,
+  ownerId: (b) => b.ownerId,
+  ownerType: (b) => b.ownerType,
+  profileId: (b) => b.ownerId,
+  profileType: (b) => b.ownerType,
+  dataspace: (b) => b.dataspace,
+  apiVersion: (b) => b.apiVersion,
+};
+
+/** The route of a tool, from the spec's `x-agent-memory-auth`. Fails on a missing or unknown value. */
+function routeOf(tool: Tool): Route {
+  const auth = operation(tool).extensions?.['x-agent-memory-auth'];
+  if (auth !== 'beacon' && auth !== 'instance')
+    throw new Error(`${tool.name}: x-agent-memory-auth is ${JSON.stringify(auth)}, not beacon or instance; regenerate out/`);
+  return auth;
+}
+
+/** Whether a tool only reads: Forge's `readOnlyHint` (GET/HEAD/OPTIONS), or a read-only POST the spec marks. */
+function readsOnly(tool: Tool): boolean {
+  return tool.annotations?.readOnlyHint === true || operation(tool).extensions?.['x-agent-memory-read-only'] === true;
+}
+
+/** The argument that holds a parameter, by the binding's `location` (OpenAPI's `in`, or `body`). */
+const ARGUMENTS: Record<string, Location> = { path: 'path', query: 'query', header: 'headers', body: 'body' };
+
+/** The values the binding sets on `tool`'s calls, from the spec's `x-agent-memory-bindings`. Fails on a name it doesn't know. */
+function boundOf(tool: Tool, binding: Binding): Bound {
+  const refs = (operation(tool).extensions?.['x-agent-memory-bindings'] ?? []) as { location: string; wire: string; binding: string }[];
+  const bound: Bound = {};
+  for (const ref of refs) {
+    const location = Object.hasOwn(ARGUMENTS, ref.location) ? ARGUMENTS[ref.location] : undefined;
+    const value = Object.hasOwn(BINDINGS, ref.binding) ? BINDINGS[ref.binding]!(binding) : undefined;
+    if (location === undefined || value === undefined) throw new Error(`${tool.name}: unknown binding ${ref.binding} in ${ref.location} ${ref.wire}`);
+    (bound[location] ??= {})[ref.wire] = value;
+  }
+  return bound;
+}
+
+type ObjectSchema = JsonObject & { properties?: JsonObject; required?: string[]; $defs?: JsonObject; $ref?: string };
+
+/** `schema` without the `names` properties, or undefined when none are left. */
+function without(schema: ObjectSchema, names: string[]): ObjectSchema | undefined {
+  if (!schema.properties) return schema;
+  const properties = Object.fromEntries(Object.entries(schema.properties).filter(([name]) => !names.includes(name)));
+  if (Object.keys(properties).length === 0) return undefined;
+  return { ...schema, properties, ...(schema.required && { required: schema.required.filter((name) => !names.includes(name)) }) };
+}
 
 /**
  * The tool with the bound parameters taken out of its input schema, so a
  * model can neither see nor send them (`additionalProperties: false` rejects
- * them). Spreading keeps the hidden operation symbol.
+ * them). A `$ref` body is inlined from `$defs` to drop its bound fields.
+ * Spreading keeps the hidden operation symbol.
  */
-function withoutBound(tool: Tool, bound: Bound): Tool {
-  const schema = tool.inputSchema as JsonObject & { properties?: JsonObject; required?: string[] };
+function withoutBound(tool: Tool, bound: Bound, readOnly: boolean): Tool {
+  const schema = tool.inputSchema as ObjectSchema;
   const properties: JsonObject = { ...schema.properties };
   let required = [...(schema.required ?? [])];
-  for (const location of ['path', 'query', 'headers'] as const) {
-    const part = properties[location] as (JsonObject & { properties?: JsonObject; required?: string[] }) | undefined;
-    if (!part?.properties) continue;
-    const names = Object.keys(bound[location]);
-    const kept = Object.fromEntries(Object.entries(part.properties).filter(([name]) => !names.includes(name)));
-    const keptRequired = (part.required ?? []).filter((name) => !names.includes(name));
-    if (Object.keys(kept).length === 0) {
-      delete properties[location];
-    } else {
-      properties[location] = { ...part, properties: kept, ...(part.required && { required: keptRequired }) };
-    }
-    if (keptRequired.length === 0) required = required.filter((name) => name !== location);
+  for (const [location, values] of Object.entries(bound) as [Location, Record<string, string>][]) {
+    let part = properties[location] as ObjectSchema | undefined;
+    if (!part) continue;
+    const ref = part.$ref?.match(/^#\/\$defs\/(.+)$/)?.[1];
+    if (ref && schema.$defs?.[ref]) part = schema.$defs[ref] as ObjectSchema;
+    const kept = without(part, Object.keys(values));
+    if (kept) properties[location] = kept;
+    else delete properties[location];
+    if (!kept?.required?.length && location !== 'body') required = required.filter((name) => name !== location);
   }
-  return { ...tool, inputSchema: { ...schema, properties, required } as Tool['inputSchema'] };
+  // A read-only POST (x-agent-memory-read-only) is listed as the read it is.
+  const annotations = readOnly && !tool.annotations?.readOnlyHint ? { ...tool.annotations, readOnlyHint: true, destructiveHint: false } : tool.annotations;
+  return { ...tool, inputSchema: { ...schema, properties, required } as Tool['inputSchema'], ...(annotations && { annotations }) };
 }
 
 /** The call's arguments with the binding set: bound values win over anything passed. */
-function bindArgs(tool: Tool, args: JsonObject, bound: Bound, binding: Binding): JsonObject {
-  const op = operation(tool);
+function bindArgs(args: Args, bound: Bound): Args {
   const out: JsonObject = { ...args };
-  const pathNames = [...op.path.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]!);
-  const wanted: Record<Location, string[]> = {
-    path: pathNames,
-    query: (op.query ?? []).map((q) => q.name),
-    headers: [...(op.headers ?? [])],
-  };
-  for (const location of ['path', 'query', 'headers'] as const) {
-    const values = Object.fromEntries(Object.entries(bound[location]).filter(([name]) => wanted[location].includes(name)));
-    if (Object.keys(values).length) out[location] = { ...(args[location] as JsonObject | undefined), ...values };
-  }
-  const body = args['body'];
-  if (op.body && body && typeof body === 'object' && !Array.isArray(body)) {
-    const fields = Object.entries(BOUND_BODY_FIELDS).filter(([field]) => field in body);
-    if (fields.length) out['body'] = { ...body, ...Object.fromEntries(fields.map(([field, key]) => [field, binding[key]])) };
+  for (const [location, values] of Object.entries(bound)) {
+    const given = args[location];
+    if (location === 'body' && (typeof given !== 'object' || given === null || Array.isArray(given))) continue;
+    out[location] = { ...(given as JsonObject | undefined), ...values };
   }
   return out;
+}
+
+/**
+ * Registers `tool` on `server` with its calls' arguments bound before the
+ * generated callback builds the request. registerTools only calls
+ * `registerTool`, so this adapter stands in for the server.
+ */
+function registerTool(server: McpServer, tool: Tool, bound: Bound, options: Parameters<typeof registerTools>[2]): void {
+  const adapter = {
+    registerTool: (name: string, config: never, callback: (args: Args) => unknown) =>
+      server.registerTool(name, config, (args: Args) => callback(bindArgs(args, bound)) as never),
+  };
+  registerTools(adapter as McpServer, [tool], options);
 }
 
 /** Placeholder origin the generated runtime builds URLs on; the routed fetch swaps in the real host. */
@@ -194,63 +174,41 @@ const PLACEHOLDER = 'https://route.forge.invalid';
  */
 function routedFetch(route: Route, opts: ServerOptions): typeof globalThis.fetch {
   const send = opts.fetch ?? globalThis.fetch;
+  const target = async (): Promise<[token: string, base: string]> => {
+    if (route === 'beacon') return Promise.all([opts.auth.getToken(), opts.beaconBaseUrl ?? opts.auth.getBaseUrl()]);
+    const core = await opts.auth.getCoreCreds();
+    return [core.accessToken, core.instanceUrl];
+  };
+  const attempt = async (request: Request, url: URL): Promise<Response> => {
+    const [token, base] = await target();
+    const headers = new Headers(request.headers);
+    headers.set('authorization', `Bearer ${token}`);
+    // The body streams through (Node's fetch needs `duplex` for that; lib.dom's RequestInit lacks it).
+    const init: RequestInit & { duplex: 'half' } = { method: request.method, headers, body: request.body, redirect: 'error', duplex: 'half' };
+    return send(new Request(base.replace(/\/+$/, '') + url.pathname + url.search, init));
+  };
   return async (input, init) => {
-    const request = new Request(input, init);
+    const request = input instanceof Request && !init ? input : new Request(input, init);
     const url = new URL(request.url);
     if (url.origin !== PLACEHOLDER) throw new Error('refusing a request outside the routed origin');
-    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.text();
-    for (let attempt = 0; ; attempt++) {
-      let base: string;
-      let token: string;
-      if (route === 'beacon') {
-        token = await opts.auth.getToken();
-        base = opts.beaconBaseUrl ?? (await opts.auth.getBaseUrl());
-      } else {
-        const core = await opts.auth.getCoreCreds();
-        token = core.accessToken;
-        base = core.instanceUrl;
-      }
-      const headers = new Headers(request.headers);
-      headers.set('authorization', `Bearer ${token}`);
-      const response = await send(base.replace(/\/+$/, '') + url.pathname + url.search, {
-        method: request.method,
-        headers,
-        redirect: 'error',
-        ...(body ? { body } : {}),
-      });
-      if (response.status !== 401 || attempt > 0 || !opts.auth.invalidate) return response;
-      opts.auth.invalidate();
-    }
+    const retry = opts.auth.invalidate ? request.clone() : undefined;
+    const response = await attempt(request, url);
+    if (response.status !== 401 || !retry) return response;
+    opts.auth.invalidate!();
+    return attempt(retry, url);
   };
 }
 
 /** Builds the MCP server: the generated tools, routed, bound and gated. Not connected to a transport. */
 export function createServer(opts: ServerOptions): McpServer {
-  const spec = opts.spec ?? (JSON.parse(readFileSync(SPEC, 'utf8')) as OpenApiDocument);
-  const routes = routesOf(spec);
-  const bound = boundParams(opts.binding);
   const server = new McpServer({ name: 'agent-memory-generated', version: api.version });
-
-  // registerTools only calls server.registerTool; this shim sets the binding on
-  // each call's arguments before the generated callback builds the request.
-  const register = server.registerTool.bind(server) as unknown as (
-    name: string,
-    config: unknown,
-    callback: (args: JsonObject, ctx: unknown) => unknown,
-  ) => unknown;
-  const toolsByName = new Map<string, Tool>();
-  const binder = {
-    registerTool: (name: string, config: unknown, callback: (args: JsonObject, ctx: unknown) => unknown) =>
-      register(name, config, (args, ctx) => callback(bindArgs(toolsByName.get(name)!, args, bound, opts.binding), ctx)),
-  } as unknown as McpServer;
-
+  const fetches: Record<Route, typeof globalThis.fetch> = { beacon: routedFetch('beacon', opts), instance: routedFetch('instance', opts) };
   for (const tool of opts.tools ?? generatedTools) {
-    const op = operation(tool);
-    const route = routes.get(`${op.method} ${op.path}`);
-    if (!route) throw new Error(`${tool.name}: ${op.method} ${op.path} is not in the spec; regenerate out/`);
-    if (!isReadOnly(tool) && !opts.allowWrites) continue;
-    toolsByName.set(tool.name, tool);
-    registerTools(binder, [withoutBound(tool, bound)], { baseUrl: PLACEHOLDER, fetch: routedFetch(route, opts) });
+    const route = routeOf(tool);
+    const bound = boundOf(tool, opts.binding);
+    const readOnly = readsOnly(tool);
+    if (!readOnly && !opts.allowWrites) continue;
+    registerTool(server, withoutBound(tool, bound, readOnly), bound, { baseUrl: PLACEHOLDER, fetch: fetches[route] });
   }
   return server;
 }
@@ -291,6 +249,7 @@ export function optionsFromEnv(env: NodeJS.ProcessEnv = process.env): ServerOpti
       agentId: auth.aid,
       ownerId: auth.xid,
       ownerType: auth.defaultOwnerType,
+      // The SDK's default dataspace (AgentContextClient, typescript/src/client.ts).
       dataspace: env.CDP_DATASPACE || 'default',
       apiVersion: env.AGENT_MEMORY_API_VERSION || '66.0',
     },

@@ -101,16 +101,24 @@ export const tools: readonly Tool[] = [
       headers: ["dataspace", "owner_id", "agent_id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "participants",
-          "command": "ace participant add"
-        },
-        "x-agent-memory-docs": {
-          "order": 3,
-          "page": "conversations/add-participants",
-          "source": "sf-api:add-participants.html",
-          "title": "Add participants"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "dataspace"
+          },
+          {
+            "binding": "ownerId",
+            "location": "header",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -199,12 +207,24 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/api/v1/agentic/conversations/${"conversationId"}/sessions/${"sessionId"}/close`,
       headers: ["dataspace", "owner_id", "agent_id"],
       extensions: {
-        "x-agent-memory-docs": {
-          "order": 5,
-          "page": "conversations/close-session",
-          "source": "sf-api:close-session.html",
-          "title": "Close session"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "dataspace"
+          },
+          {
+            "binding": "ownerId",
+            "location": "header",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -297,15 +317,24 @@ export const tools: readonly Tool[] = [
       headers: ["dataspace", "owner_id", "agent_id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "session"
-        },
-        "x-agent-memory-docs": {
-          "order": 2,
-          "page": "conversations/create-session",
-          "source": "sf-api:create-session.html",
-          "title": "Create session"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "dataspace"
+          },
+          {
+            "binding": "ownerId",
+            "location": "header",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -445,26 +474,29 @@ export const tools: readonly Tool[] = [
       ],
       headers: ["x-sfdc-dataspace", "agent_id"],
       extensions: {
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "status",
-            "time-range",
-            "fields",
-            "participant-id",
-            "page-size",
-            "page-token"
-          ]
-        },
-        "x-agent-memory-docs": {
-          "order": 9,
-          "page": "conversations/list-sessions",
-          "source": "sf-api:list-sessions.html",
-          "title": "List sessions"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "x-sfdc-dataspace"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "query",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "ownerType",
+            "location": "query",
+            "wire": "owner_type"
+          }
+        ]
       },
       responses: {
         schemas: {

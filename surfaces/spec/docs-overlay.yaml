@@ -1,7 +1,8 @@
 # OpenAPI Overlay: docs hints (x-agent-memory-docs) for plugins/docs.
 # Only what the spec cannot say: where each page lives on the ace-docs site
-# (so existing /api/... links keep working), its nav title and order, and
-# group titles. Everything else on a page comes from the spec.
+# (so existing /api/... links keep working; `page` only where it differs from
+# <group>/<method>), its nav title and order, and group titles. Everything
+# else on a page comes from the spec.
 overlay: 1.0.0
 info:
   title: Agent Memory docs hints
@@ -11,8 +12,10 @@ actions:
     update:
       x-agent-memory-docs:
         # `sf-api:<slug>` expands to the Salesforce Agentic Memory API reference page <slug>.
+        # `connect-api:<tag>` expands to that tag of the Salesforce Connect REST API reference.
         sourcePrefixes:
           sf-api: https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-
+          connect-api: https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/
         # index: the site's hand-written overview; handPages: hand-written pages kept
         # in the nav between generated ones (memory/update documents the same POST as create).
         groups:
@@ -27,7 +30,7 @@ actions:
 
   # Conversations & sessions: one ace-docs group for two SDK groups.
   - target: "$.paths['/api/v1/agentic/conversations'].post"
-    update: { x-agent-memory-docs: { page: conversations/create, title: Create conversation, order: 1, source: 'sf-api:create-conversation.html' } }
+    update: { x-agent-memory-docs: { title: Create conversation, order: 1, source: 'sf-api:create-conversation.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].post"
     update: { x-agent-memory-docs: { page: conversations/create-session, title: Create session, order: 2, source: 'sf-api:create-session.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants'].post"
@@ -37,32 +40,31 @@ actions:
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close'].post"
     update: { x-agent-memory-docs: { page: conversations/close-session, title: Close session, order: 5, source: 'sf-api:close-session.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/close'].post"
-    update: { x-agent-memory-docs: { page: conversations/close, title: Close conversation, order: 6, source: 'sf-api:close-conversation.html' } }
+    update: { x-agent-memory-docs: { title: Close conversation, order: 6, source: 'sf-api:close-conversation.html' } }
   - target: "$.paths['/api/v1/agentic/conversations'].get"
-    update: { x-agent-memory-docs: { page: conversations/list, title: List conversations, order: 7, source: 'sf-api:list-conversations.html' } }
+    update: { x-agent-memory-docs: { title: List conversations, order: 7, source: 'sf-api:list-conversations.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get"
-    update: { x-agent-memory-docs: { page: conversations/get, title: Get conversation graph, order: 8, source: 'sf-api:get-conversation-data-graph.html' } }
+    update: { x-agent-memory-docs: { title: Get conversation graph, order: 8, source: 'sf-api:get-conversation-data-graph.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
     update: { x-agent-memory-docs: { page: conversations/list-sessions, title: List sessions, order: 9, source: 'sf-api:list-sessions.html' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].delete"
-    update: { x-agent-memory-docs: { page: conversations/delete, title: Delete conversation, order: 10, source: 'sf-api:delete-conversation.html' } }
+    update: { x-agent-memory-docs: { title: Delete conversation, order: 10, source: 'sf-api:delete-conversation.html' } }
 
   # Memory. The one POST serves both create and update; ace-docs has a page
   # for each, and the generated page sits at create.
   - target: "$.paths['/api/v1/agentic/memory'].get"
     update: { x-agent-memory-docs: { page: memory/read, title: Read memories, order: 1, source: 'sf-api:read-memories.html' } }
   - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
-    update: { x-agent-memory-docs: { page: memory/get, title: Get memory by ID, order: 2, source: 'sf-api:get-memory.html' } }
+    update: { x-agent-memory-docs: { title: Get memory by ID, order: 2, source: 'sf-api:get-memory.html' } }
   - target: "$.paths['/api/v1/agentic/memory'].post"
     update: { x-agent-memory-docs: { page: memory/create, title: Create or update memories, order: 4, source: 'sf-api:create-memories.html' } }
   - target: "$.paths['/api/v1/agentic/memory'].delete"
-    update: { x-agent-memory-docs: { page: memory/delete, title: Delete memories, order: 6, source: 'sf-api:delete-memories.html' } }
+    update: { x-agent-memory-docs: { title: Delete memories, order: 6, source: 'sf-api:delete-memories.html' } }
 
   # Context.
   - target: "$.paths['/api/v1/agentic/context'].get"
     # The site's copied GET must bind the authorized owner (some runtimes 400 without it).
-    update:
-      { x-agent-memory-docs: { page: context/get, title: Get context, order: 1, exampleParams: [owner_id, owner_type], source: 'sf-api:get-context.html' } }
+    update: { x-agent-memory-docs: { title: Get context, order: 1, exampleParams: [owner_id, owner_type], source: 'sf-api:get-context.html' } }
   - target: "$.paths['/api/v1/agentic/context'].post"
     update: { x-agent-memory-docs: { page: context/post, title: Get context and Context Packs (POST), order: 2, source: '/api/context-packs/runtime-list' } }
   - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get"
@@ -72,46 +74,10 @@ actions:
 
   # Agent Configuration (Salesforce Connect API).
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agents'].get"
-    update:
-      {
-        x-agent-memory-docs:
-          {
-            page: agents/list,
-            title: List agents,
-            order: 1,
-            source: 'https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration',
-          },
-      }
+    update: { x-agent-memory-docs: { title: List agents, order: 1, source: 'connect-api:Agent-Configuration' } }
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].get"
-    update:
-      {
-        x-agent-memory-docs:
-          {
-            page: agents/get,
-            title: Get agent,
-            order: 2,
-            source: 'https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration',
-          },
-      }
+    update: { x-agent-memory-docs: { title: Get agent, order: 2, source: 'connect-api:Agent-Configuration' } }
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agent'].post"
-    update:
-      {
-        x-agent-memory-docs:
-          {
-            page: agents/create,
-            title: Create agent,
-            order: 3,
-            source: 'https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration',
-          },
-      }
+    update: { x-agent-memory-docs: { title: Create agent, order: 3, source: 'connect-api:Agent-Configuration' } }
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
-    update:
-      {
-        x-agent-memory-docs:
-          {
-            page: agents/delete,
-            title: Delete agent,
-            order: 4,
-            source: 'https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration',
-          },
-      }
+    update: { x-agent-memory-docs: { title: Delete agent, order: 4, source: 'connect-api:Agent-Configuration' } }

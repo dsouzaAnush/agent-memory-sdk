@@ -63,10 +63,14 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category`,
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "categoryCreate",
-          "warning": "warnings.category"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -132,6 +136,16 @@ export const tools: readonly Tool[] = [
       method: "DELETE",
       path: "/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/${"memoryCategoryName"}`,
+      extensions: {
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
+      },
       responses: {
         schemas: {
           "2XX": {
@@ -196,6 +210,16 @@ export const tools: readonly Tool[] = [
       method: "GET",
       path: "/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/${"memoryCategoryName"}`,
+      extensions: {
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
+      },
       responses: {
         schemas: {
           "200": {
@@ -274,13 +298,14 @@ export const tools: readonly Tool[] = [
         { name: "offset", explode: true },
       ],
       extensions: {
-        "x-agent-memory-cli": {
-          "pageStyle": {
-            "items": "categoriesList",
-            "max": 200,
-            "style": "offset"
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
           }
-        }
+        ]
       },
       responses: {
         schemas: {
@@ -356,9 +381,14 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/${"memoryCategoryName"}`,
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "categoryUpdate"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {

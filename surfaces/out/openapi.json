@@ -7,15 +7,7 @@
       "name": "Proprietary",
       "url": "https://www.salesforce.com"
     },
-    "description": "Wire contract for the agentic-context SDKs. Derived from the Python\nclients (src/agentic_context/client.py, retrieval.py) and the bugbash\nPostman collection. This file is the single source of truth that the\nper-language low-level clients are generated from (see\ndocs/MULTI_LANGUAGE.md). Hand-written layers (auth, retry, lifecycle,\nframework adapters) sit on top of the generated client.\n\nThree header conventions coexist on this API and are modelled per\noperation, not globally:\n  ingestion POSTs   -> dataspace, owner_id, agent_id\n  conversation GETs -> x-sfdc-dataspace, agent_id\n  context GET/POST  -> ctx-dataspace-ds_name, agent_id\n  memory writes     -> agent_id only (dataspace resolved server-side)\n\nAgent Configuration (tag `agentConfiguration`) is a different API surface:\nthe Salesforce Connect REST API on the org instance URL\n(https://{instance}.my.salesforce.com), authorised with the Salesforce core\nOAuth token, not the a360 bearer. Its paths carry their own `servers`.\n",
-    "x-agent-memory-cli": {
-      "package": "@anushdsouza/sf-plugin-ace",
-      "topic": "ace",
-      "bases": {
-        "runtime": "/api/v1/agentic",
-        "configuration": "/services/data/v{version}/ssot/agentic"
-      }
-    }
+    "description": "Wire contract for the agentic-context SDKs. Derived from the Python\nclients (src/agentic_context/client.py, retrieval.py) and the bugbash\nPostman collection. This file is the single source of truth that the\nper-language low-level clients are generated from (see\ndocs/MULTI_LANGUAGE.md). Hand-written layers (auth, retry, lifecycle,\nframework adapters) sit on top of the generated client.\n\nThree header conventions coexist on this API and are modelled per\noperation, not globally:\n  ingestion POSTs   -> dataspace, owner_id, agent_id\n  conversation GETs -> x-sfdc-dataspace, agent_id\n  context GET/POST  -> ctx-dataspace-ds_name, agent_id\n  memory writes     -> agent_id only (dataspace resolved server-side)\n\nAgent Configuration (tag `agentConfiguration`) is a different API surface:\nthe Salesforce Connect REST API on the org instance URL\n(https://{instance}.my.salesforce.com), authorised with the Salesforce core\nOAuth token, not the a360 bearer. Its paths carry their own `servers`.\n"
   },
   "servers": [
     {
@@ -97,15 +89,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "conversation"
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/create",
-          "title": "Create conversation",
-          "order": 1,
-          "source": "sf-api:create-conversation.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       },
       "get": {
         "operationId": "conversations.list",
@@ -150,9 +151,9 @@
               "minimum": 1,
               "maximum": 200
             },
-            "x-agent-memory-cli": {
-              "min": 1,
-              "max": 200
+            "x-agent-memory-bounds": {
+              "minimum": 1,
+              "maximum": 200
             }
           }
         ],
@@ -171,25 +172,29 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "owner-id",
-            "owner-type",
-            "status",
-            "time-range",
-            "fields",
-            "participant-id",
-            "page-size",
-            "page-token"
-          ]
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/list",
-          "title": "List conversations",
-          "order": 7,
-          "source": "sf-api:list-conversations.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "x-sfdc-dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_type",
+            "binding": "ownerType"
+          }
+        ]
       }
     },
     "/api/v1/agentic/conversations/{conversationId}": {
@@ -228,13 +233,6 @@
                 "TRACES"
               ],
               "default": "all"
-            },
-            "x-agent-memory-cli": {
-              "options": [
-                "messages",
-                "traces",
-                "all"
-              ]
             }
           },
           {
@@ -262,13 +260,13 @@
           {
             "name": "page_size",
             "in": "query",
-            "description": "Results per page. The CLI sets no upper bound here, unlike the list operations.",
+            "description": "Results per page.",
             "schema": {
               "type": "integer",
               "minimum": 1
             },
-            "x-agent-memory-cli": {
-              "min": 1
+            "x-agent-memory-bounds": {
+              "minimum": 1
             }
           }
         ],
@@ -287,26 +285,29 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "session-id",
-            "participant-id",
-            "scope",
-            "type",
-            "page-size",
-            "page-token"
-          ]
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/get",
-          "title": "Get conversation graph",
-          "order": 8,
-          "source": "sf-api:get-conversation-data-graph.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "x-sfdc-dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_type",
+            "binding": "ownerType"
+          }
+        ]
       },
       "patch": {
         "operationId": "conversations.update",
@@ -339,7 +340,15 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       },
       "delete": {
         "operationId": "conversations.delete",
@@ -347,7 +356,7 @@
         "tags": [
           "ingestion"
         ],
-        "description": "Soft delete (verified live on CP, 2026-12-16). The success status is not recorded by the CLI.",
+        "description": "The success status is not yet documented.",
         "parameters": [
           {
             "$ref": "#/components/parameters/AgentIdHeader"
@@ -371,12 +380,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-docs": {
-          "page": "conversations/delete",
-          "title": "Delete conversation",
-          "order": 10,
-          "source": "sf-api:delete-conversation.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/conversations/{conversationId}/sessions": {
@@ -427,9 +438,9 @@
               "minimum": 1,
               "maximum": 200
             },
-            "x-agent-memory-cli": {
-              "min": 1,
-              "max": 200
+            "x-agent-memory-bounds": {
+              "minimum": 1,
+              "maximum": 200
             }
           }
         ],
@@ -448,26 +459,29 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "status",
-            "time-range",
-            "fields",
-            "participant-id",
-            "page-size",
-            "page-token"
-          ]
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/list-sessions",
-          "title": "List sessions",
-          "order": 9,
-          "source": "sf-api:list-sessions.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "x-sfdc-dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_type",
+            "binding": "ownerType"
+          }
+        ]
       },
       "post": {
         "operationId": "sessions.create",
@@ -513,15 +527,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "session"
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/create-session",
-          "title": "Create session",
-          "order": 2,
-          "source": "sf-api:create-session.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants": {
@@ -583,16 +606,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "command": "ace participant add",
-          "body": "participants"
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/add-participants",
-          "title": "Add participants",
-          "order": 3,
-          "source": "sf-api:add-participants.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/conversations/{conversationId}/entries": {
@@ -637,16 +668,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "command": "ace entry add",
-          "body": "entries"
-        },
-        "x-agent-memory-docs": {
-          "page": "conversations/add-entries",
-          "title": "Add entries",
-          "order": 4,
-          "source": "sf-api:add-entries.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close": {
@@ -684,12 +723,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-docs": {
-          "page": "conversations/close-session",
-          "title": "Close session",
-          "order": 5,
-          "source": "sf-api:close-session.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/conversations/{conversationId}/close": {
@@ -724,12 +775,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-docs": {
-          "page": "conversations/close",
-          "title": "Close conversation",
-          "order": 6,
-          "source": "sf-api:close-conversation.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/context": {
@@ -761,7 +824,8 @@
             "description": "Individual or User id; `owner_type` is required when it is set.",
             "schema": {
               "type": "string"
-            }
+            },
+            "x-agent-memory-binding": "ownerId"
           },
           {
             "name": "agent_id",
@@ -770,14 +834,7 @@
             "schema": {
               "type": "string"
             },
-            "x-agent-memory-cli": {
-              "also": [
-                {
-                  "location": "header",
-                  "wire": "ctx-agent-id"
-                }
-              ]
-            }
+            "x-agent-memory-binding": "agentId"
           },
           {
             "$ref": "#/components/parameters/OwnerTypeQuery"
@@ -792,11 +849,6 @@
                 "fast",
                 "deep"
               ]
-            },
-            "x-agent-memory-cli": {
-              "options": [
-                "fast"
-              ]
             }
           },
           {
@@ -806,9 +858,6 @@
             "x-ace-extension": "Deep-mode preview input; the published page says query does not apply to fast mode.",
             "schema": {
               "type": "string"
-            },
-            "x-agent-memory-cli": {
-              "hide": true
             }
           },
           {
@@ -829,10 +878,10 @@
             "in": "query",
             "schema": {
               "type": "integer"
-            },
-            "x-agent-memory-cli": {
-              "min": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/CtxAgentIdHeader"
           }
         ],
         "responses": {
@@ -850,35 +899,39 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "mode",
-            "latency-sensitivity",
-            "token-budget",
-            "dataspace"
-          ],
-          "requires": [
-            [
-              "owner-id",
-              "owner-type"
-            ]
-          ],
-          "warning": "warnings.fast-mode"
-        },
-        "x-agent-memory-docs": {
-          "page": "context/get",
-          "title": "Get context",
-          "order": 1,
-          "exampleParams": [
-            "owner_id",
-            "owner_type"
-          ],
-          "source": "sf-api:get-context.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "ctx-dataspace-ds_name",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "query",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "owner_type",
+            "binding": "ownerType"
+          },
+          {
+            "location": "header",
+            "wire": "ctx-agent-id",
+            "binding": "agentId"
+          }
+        ]
       },
       "post": {
         "operationId": "context.get_pack",
@@ -894,6 +947,9 @@
           },
           {
             "$ref": "#/components/parameters/ContextAgentIdHeader"
+          },
+          {
+            "$ref": "#/components/parameters/CtxAgentIdHeader"
           }
         ],
         "requestBody": {
@@ -922,42 +978,40 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "command": "ace context retrieve",
-          "readOnly": true,
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "context-pack",
-            "context-pack-version",
-            "param",
-            "latency-budget",
-            "dataspace"
-          ],
-          "requires": [
-            [
-              "owner-id",
-              "owner-type"
-            ],
-            [
-              "context-pack-version",
-              "context-pack"
-            ],
-            [
-              "param",
-              "context-pack"
-            ]
-          ],
-          "warning": "warnings.partial-context"
-        },
-        "x-agent-memory-docs": {
-          "page": "context/post",
-          "title": "Get context and Context Packs (POST)",
-          "order": 2,
-          "source": "/api/context-packs/runtime-list"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-read-only": true,
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "ctx-dataspace-ds_name",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "header",
+            "wire": "ctx-agent-id",
+            "binding": "agentId"
+          },
+          {
+            "location": "body",
+            "wire": "owner_id",
+            "binding": "ownerId"
+          },
+          {
+            "location": "body",
+            "wire": "owner_type",
+            "binding": "ownerType"
+          },
+          {
+            "location": "body",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/api/v1/agentic/prompts/system/{promptType}": {
@@ -994,14 +1048,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "skip": true
-        },
-        "x-agent-memory-docs": {
-          "page": "prompts/get-system",
-          "title": "Get system prompt",
-          "order": 1
-        }
+        "x-agent-memory-auth": "beacon"
       }
     },
     "/api/v1/agentic/runtime-context-packs": {
@@ -1028,19 +1075,7 @@
             "schema": {
               "type": "string"
             },
-            "x-agent-memory-cli": {
-              "flag": "agent-id",
-              "also": [
-                {
-                  "location": "header",
-                  "wire": "agent_id"
-                },
-                {
-                  "location": "header",
-                  "wire": "ctx-agent-id"
-                }
-              ]
-            }
+            "x-agent-memory-binding": "agentId"
           },
           {
             "name": "pageSize",
@@ -1049,9 +1084,8 @@
               "type": "integer",
               "minimum": 1
             },
-            "x-agent-memory-cli": {
-              "min": 1,
-              "max": 100
+            "x-agent-memory-bounds": {
+              "minimum": 1
             }
           },
           {
@@ -1062,9 +1096,12 @@
               "type": "integer",
               "minimum": 1
             },
-            "x-agent-memory-cli": {
-              "min": 1
+            "x-agent-memory-bounds": {
+              "minimum": 1
             }
+          },
+          {
+            "$ref": "#/components/parameters/CtxAgentIdHeader"
           }
         ],
         "responses": {
@@ -1082,25 +1119,29 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "command": "ace pack list",
-          "order": [
-            "agent-id",
-            "page",
-            "page-size",
-            "dataspace"
-          ],
-          "pageStyle": {
-            "style": "page",
-            "items": "contextPacks"
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "ctx-dataspace-ds_name",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "agentApiName",
+            "binding": "agentId"
+          },
+          {
+            "location": "header",
+            "wire": "ctx-agent-id",
+            "binding": "agentId"
           }
-        },
-        "x-agent-memory-docs": {
-          "page": "context-packs/runtime-list",
-          "title": "List runtime Context Packs",
-          "order": 1,
-          "source": "/api/context/post"
-        }
+        ]
       }
     },
     "/api/v1/agentic/memory": {
@@ -1133,10 +1174,6 @@
             "schema": {
               "type": "integer",
               "default": 200
-            },
-            "x-agent-memory-cli": {
-              "min": 1,
-              "max": 200
             }
           },
           {
@@ -1154,9 +1191,6 @@
             "schema": {
               "type": "boolean",
               "default": false
-            },
-            "x-agent-memory-cli": {
-              "hide": true
             }
           },
           {
@@ -1184,34 +1218,29 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "command": "ace memory read",
-          "order": [
-            "profile-id",
-            "profile-type",
-            "category",
-            "agent-id",
-            "page-size",
-            "page-token",
-            "include-metadata"
-          ],
-          "requires": [
-            [
-              "profile-id",
-              "profile-type"
-            ],
-            [
-              "profile-type",
-              "profile-id"
-            ]
-          ]
-        },
-        "x-agent-memory-docs": {
-          "page": "memory/read",
-          "title": "Read memories",
-          "order": 1,
-          "source": "sf-api:read-memories.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "x-sfdc-dataspace",
+            "binding": "dataspace"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "profile_id",
+            "binding": "profileId"
+          },
+          {
+            "location": "query",
+            "wire": "profile_type",
+            "binding": "profileType"
+          }
+        ]
       },
       "post": {
         "operationId": "memory.write",
@@ -1259,43 +1288,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": [
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
           {
-            "command": "ace memory create",
-            "body": "memoryCreate",
-            "requires": [
-              [
-                "profile-id",
-                "profile-type"
-              ],
-              [
-                "profile-type",
-                "profile-id"
-              ]
-            ]
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
           },
           {
-            "command": "ace memory update",
-            "body": "memoryUpdate",
-            "requires": [
-              [
-                "profile-id",
-                "profile-type"
-              ],
-              [
-                "profile-type",
-                "profile-id"
-              ]
-            ],
-            "warning": "warnings.memory-update"
+            "location": "query",
+            "wire": "profile_id",
+            "binding": "profileId"
+          },
+          {
+            "location": "query",
+            "wire": "profile_type",
+            "binding": "profileType"
           }
-        ],
-        "x-agent-memory-docs": {
-          "page": "memory/create",
-          "title": "Create or update memories",
-          "order": 4,
-          "source": "sf-api:create-memories.html"
-        }
+        ]
       },
       "delete": {
         "operationId": "memory.delete",
@@ -1363,25 +1373,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "memoryDelete",
-          "requires": [
-            [
-              "profile-id",
-              "profile-type"
-            ],
-            [
-              "profile-type",
-              "profile-id"
-            ]
-          ]
-        },
-        "x-agent-memory-docs": {
-          "page": "memory/delete",
-          "title": "Delete memories",
-          "order": 6,
-          "source": "sf-api:delete-memories.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          },
+          {
+            "location": "query",
+            "wire": "profile_id",
+            "binding": "profileId"
+          },
+          {
+            "location": "query",
+            "wire": "profile_type",
+            "binding": "profileType"
+          }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/agents": {
@@ -1426,9 +1435,9 @@
               "minimum": 1,
               "maximum": 200
             },
-            "x-agent-memory-cli": {
-              "min": 1,
-              "max": 200
+            "x-agent-memory-bounds": {
+              "minimum": 1,
+              "maximum": 200
             }
           },
           {
@@ -1439,8 +1448,8 @@
               "type": "integer",
               "minimum": 0
             },
-            "x-agent-memory-cli": {
-              "min": 0
+            "x-agent-memory-bounds": {
+              "minimum": 0
             }
           },
           {
@@ -1471,25 +1480,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "order": [
-            "limit",
-            "offset",
-            "filters",
-            "order-by"
-          ],
-          "pageStyle": {
-            "style": "offset",
-            "items": "agents",
-            "max": 200
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
           }
-        },
-        "x-agent-memory-docs": {
-          "page": "agents/list",
-          "title": "List agents",
-          "order": 1,
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
-        }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/agent": {
@@ -1556,16 +1554,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "agent",
-          "warning": "warnings.registration"
-        },
-        "x-agent-memory-docs": {
-          "page": "agents/create",
-          "title": "Create agent",
-          "order": 3,
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}": {
@@ -1614,12 +1610,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-docs": {
-          "page": "agents/get",
-          "title": "Get agent",
-          "order": 2,
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       },
       "delete": {
         "operationId": "agents.delete",
@@ -1652,12 +1650,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-docs": {
-          "page": "agents/delete",
-          "title": "Delete agent",
-          "order": 4,
-          "source": "https://developer.salesforce.com/docs/data/connectapi/references/spec#tag/Agent-Configuration"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       }
     },
     "/api/v1/agentic/memory/{memoryId}": {
@@ -1696,7 +1696,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The memory. Shape not modelled by the CLI, which passes upstream JSON through unchanged.",
+            "description": "The memory. Response shape not yet documented.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1709,32 +1709,24 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "order": [
-            "memory-id",
-            "profile-id",
-            "profile-type",
-            "category",
-            "agent-id",
-            "include-metadata"
-          ],
-          "requires": [
-            [
-              "profile-id",
-              "profile-type"
-            ],
-            [
-              "profile-type",
-              "profile-id"
-            ]
-          ]
-        },
-        "x-agent-memory-docs": {
-          "page": "memory/get",
-          "title": "Get memory by ID",
-          "order": 2,
-          "source": "sf-api:get-memory.html"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "location": "query",
+            "wire": "profile_id",
+            "binding": "profileId"
+          },
+          {
+            "location": "query",
+            "wire": "profile_type",
+            "binding": "profileType"
+          },
+          {
+            "location": "header",
+            "wire": "agent_id",
+            "binding": "agentId"
+          }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/memory-category": {
@@ -1773,9 +1765,9 @@
               "minimum": 1,
               "maximum": 200
             },
-            "x-agent-memory-cli": {
-              "min": 1,
-              "max": 200
+            "x-agent-memory-bounds": {
+              "minimum": 1,
+              "maximum": 200
             }
           },
           {
@@ -1786,8 +1778,8 @@
               "type": "integer",
               "minimum": 0
             },
-            "x-agent-memory-cli": {
-              "min": 0
+            "x-agent-memory-bounds": {
+              "minimum": 0
             }
           }
         ],
@@ -1806,13 +1798,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "pageStyle": {
-            "style": "offset",
-            "items": "categoriesList",
-            "max": 200
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
           }
-        }
+        ]
       },
       "post": {
         "operationId": "memory.categories.create",
@@ -1856,10 +1849,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "categoryCreate",
-          "warning": "warnings.category"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}": {
@@ -1907,7 +1904,15 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       },
       "put": {
         "operationId": "memory.categories.update",
@@ -1954,9 +1959,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "categoryUpdate"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       },
       "delete": {
         "operationId": "memory.categories.delete",
@@ -1992,7 +2002,15 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/memory-category/prompts": {
@@ -2025,7 +2043,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The prompts. Shape not modelled by the CLI, which passes upstream JSON through unchanged.",
+            "description": "The prompts. Response shape not yet documented.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2037,7 +2055,15 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       },
       "post": {
         "operationId": "memory.prompts.create",
@@ -2091,10 +2117,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "promptCreate",
-          "warning": "warnings.prompt"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       }
     },
     "/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}": {
@@ -2142,7 +2172,15 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       },
       "patch": {
         "operationId": "memory.prompts.update",
@@ -2189,9 +2227,14 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "x-agent-memory-cli": {
-          "body": "promptUpdate"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       },
       "delete": {
         "operationId": "memory.prompts.delete",
@@ -2223,7 +2266,15 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "location": "path",
+            "wire": "version",
+            "binding": "apiVersion"
+          }
+        ]
       }
     }
   },
@@ -2265,9 +2316,7 @@
           "type": "string",
           "default": "default"
         },
-        "x-agent-memory-cli": {
-          "hide": true
-        }
+        "x-agent-memory-binding": "dataspace"
       },
       "SfdcDataspaceHeader": {
         "name": "x-sfdc-dataspace",
@@ -2277,9 +2326,7 @@
           "type": "string",
           "default": "default"
         },
-        "x-agent-memory-cli": {
-          "hide": true
-        }
+        "x-agent-memory-binding": "dataspace"
       },
       "CtxDataspaceHeader": {
         "name": "ctx-dataspace-ds_name",
@@ -2289,9 +2336,7 @@
           "type": "string",
           "default": "default"
         },
-        "x-agent-memory-cli": {
-          "flag": "dataspace"
-        }
+        "x-agent-memory-binding": "dataspace"
       },
       "ContextAgentIdHeader": {
         "name": "agent_id",
@@ -2302,9 +2347,7 @@
         "schema": {
           "type": "string"
         },
-        "x-agent-memory-cli": {
-          "hide": true
-        }
+        "x-agent-memory-binding": "agentId"
       },
       "OwnerIdHeader": {
         "name": "owner_id",
@@ -2313,9 +2356,7 @@
         "schema": {
           "type": "string"
         },
-        "x-agent-memory-cli": {
-          "hide": true
-        }
+        "x-agent-memory-binding": "ownerId"
       },
       "AgentIdHeader": {
         "name": "agent_id",
@@ -2323,7 +2364,8 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "x-agent-memory-binding": "agentId"
       },
       "MemoryAgentIdHeader": {
         "name": "agent_id",
@@ -2331,7 +2373,8 @@
         "description": "Optional on the memory APIs; the SDKs always send it.",
         "schema": {
           "type": "string"
-        }
+        },
+        "x-agent-memory-binding": "agentId"
       },
       "OwnerIdQuery": {
         "name": "owner_id",
@@ -2339,14 +2382,16 @@
         "required": true,
         "schema": {
           "type": "string"
-        }
+        },
+        "x-agent-memory-binding": "ownerId"
       },
       "OwnerTypeQuery": {
         "name": "owner_type",
         "in": "query",
         "schema": {
           "$ref": "#/components/schemas/OwnerType"
-        }
+        },
+        "x-agent-memory-binding": "ownerType"
       },
       "OwnerTypeRequiredQuery": {
         "name": "owner_type",
@@ -2354,7 +2399,8 @@
         "required": true,
         "schema": {
           "$ref": "#/components/schemas/OwnerType"
-        }
+        },
+        "x-agent-memory-binding": "ownerType"
       },
       "ProfileIdQuery": {
         "name": "profile_id",
@@ -2363,9 +2409,7 @@
         "schema": {
           "type": "string"
         },
-        "x-agent-memory-cli": {
-          "required": false
-        }
+        "x-agent-memory-binding": "profileId"
       },
       "ProfileTypeQuery": {
         "name": "profile_type",
@@ -2374,9 +2418,7 @@
         "schema": {
           "$ref": "#/components/schemas/OwnerType"
         },
-        "x-agent-memory-cli": {
-          "required": false
-        }
+        "x-agent-memory-binding": "profileType"
       },
       "CategoryQuery": {
         "name": "category",
@@ -2440,7 +2482,8 @@
           "type": "string",
           "pattern": "^\\d+\\.0$",
           "default": "68.0"
-        }
+        },
+        "x-agent-memory-binding": "apiVersion"
       },
       "AgentIdOrApiNamePath": {
         "name": "agentIdOrApiName",
@@ -2449,11 +2492,17 @@
         "description": "Registration id or API name, encoded as one path segment.",
         "schema": {
           "type": "string"
-        },
-        "x-agent-memory-cli": {
-          "flag": "agent-id",
-          "wire": "agentId"
         }
+      },
+      "CtxAgentIdHeader": {
+        "name": "ctx-agent-id",
+        "in": "header",
+        "required": true,
+        "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+        "schema": {
+          "type": "string"
+        },
+        "x-agent-memory-binding": "agentId"
       },
       "MemoryIdPath": {
         "name": "memoryId",
@@ -2470,9 +2519,6 @@
         "description": "Custom memory category API name.",
         "schema": {
           "$ref": "#/components/schemas/MemoryCategoryName"
-        },
-        "x-agent-memory-cli": {
-          "flag": "category-name"
         }
       },
       "PromptIdPath": {
@@ -3058,43 +3104,26 @@
           },
           "owner_id": {
             "type": "string",
-            "x-agent-memory-cli": {
-              "required": false
-            }
+            "x-agent-memory-binding": "ownerId"
           },
           "owner_type": {
-            "$ref": "#/components/schemas/OwnerType"
+            "$ref": "#/components/schemas/OwnerType",
+            "x-agent-memory-binding": "ownerType"
           },
           "agent_id": {
             "type": "string",
-            "x-agent-memory-cli": {
-              "also": [
-                {
-                  "location": "header",
-                  "wire": "ctx-agent-id"
-                }
-              ]
-            }
+            "x-agent-memory-binding": "agentId"
           },
           "context_pack": {
-            "type": "string",
-            "x-agent-memory-cli": {
-              "required": false
-            }
+            "type": "string"
           },
           "params": {
             "type": "object",
-            "additionalProperties": true,
-            "x-agent-memory-cli": {
-              "flag": "param"
-            }
+            "additionalProperties": true
           },
           "context_pack_version": {
             "type": "integer",
-            "description": "Pins the call to this pack revision. When it is not the pack's\ncurrent revision, the response is one `userContext` entry with\n`sourceType` \"contextPack\" whose `entry` describes the latest\nrevision as TOON. Omit for an unpinned read.\n",
-            "x-agent-memory-cli": {
-              "min": 1
-            }
+            "description": "Pins the call to this pack revision. When it is not the pack's\ncurrent revision, the response is one `userContext` entry with\n`sourceType` \"contextPack\" whose `entry` describes the latest\nrevision as TOON. Omit for an unpinned read.\n"
           },
           "latency_budget": {
             "type": "string",
@@ -3510,7 +3539,10 @@
           },
           "decayDurationSeconds": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "x-agent-memory-bounds": {
+              "minimum": 0
+            }
           },
           "lifetime": {
             "$ref": "#/components/schemas/MemoryCategoryLifetime"
@@ -3540,7 +3572,10 @@
           },
           "decayDurationSeconds": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "x-agent-memory-bounds": {
+              "minimum": 0
+            }
           },
           "description": {
             "type": "string"
@@ -3560,12 +3595,12 @@
       "MemoryCategory": {
         "type": "object",
         "additionalProperties": true,
-        "description": "Response shape not modelled by the CLI, which passes upstream JSON through unchanged."
+        "description": "A memory category. Response shape not yet documented."
       },
       "MemoryCategoryCollection": {
         "type": "object",
         "additionalProperties": true,
-        "description": "One page of custom categories (system sys_ categories are not listed). Only\nthe fields the CLI reads for offset paging are modelled; the rest is passed through.\n",
+        "description": "One page of custom categories (system sys_ categories are not listed). Only the\npaging fields are documented; other fields may be present.\n",
         "properties": {
           "categoriesList": {
             "type": "array",
@@ -3636,60 +3671,12 @@
       "MemoryPrompt": {
         "type": "object",
         "additionalProperties": true,
-        "description": "Response shape not modelled by the CLI, which passes upstream JSON through unchanged."
+        "description": "A memory category prompt. Response shape not yet documented."
       },
       "PassThrough": {
         "type": "object",
         "additionalProperties": true,
-        "description": "Response shape not modelled by the CLI, which passes upstream JSON through unchanged."
-      }
-    }
-  },
-  "x-agent-memory-docs": {
-    "sourcePrefixes": {
-      "sf-api": "https://developer.salesforce.com/docs/data/agentic-memory-context/references/agentic-memory-context-api-ref/agentic-memory-api-"
-    },
-    "groups": {
-      "agents": {
-        "title": "Agent Configuration",
-        "order": 0,
-        "index": true
-      },
-      "conversations": {
-        "title": "Conversations & sessions",
-        "order": 1,
-        "index": true
-      },
-      "memory": {
-        "title": "Memory",
-        "order": 2,
-        "index": true,
-        "handPages": {
-          "categories": 3,
-          "update": 5
-        }
-      },
-      "context": {
-        "title": "Context",
-        "order": 3,
-        "index": true
-      },
-      "context-packs": {
-        "title": "Context Packs",
-        "order": 4,
-        "index": true
-      },
-      "prompts": {
-        "title": "Prompts",
-        "order": 5
-      },
-      "memory-categories": {
-        "title": "Memory categories",
-        "order": 6
-      },
-      "memory-prompts": {
-        "title": "Memory category prompts",
-        "order": 7
+        "description": "Response shape not yet documented."
       }
     }
   }

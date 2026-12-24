@@ -63,10 +63,14 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/prompts`,
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "promptCreate",
-          "warning": "warnings.prompt"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -129,6 +133,16 @@ export const tools: readonly Tool[] = [
       method: "DELETE",
       path: "/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/prompts/${"promptId"}`,
+      extensions: {
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
+      },
       responses: {
         schemas: {
           "200": {
@@ -191,6 +205,16 @@ export const tools: readonly Tool[] = [
       method: "GET",
       path: "/services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/prompts/${"promptId"}`,
+      extensions: {
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
+      },
       responses: {
         schemas: {
           "200": {
@@ -250,6 +274,16 @@ export const tools: readonly Tool[] = [
       method: "GET",
       path: "/services/data/v{version}/ssot/agentic/memory-category/prompts",
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/prompts`,
+      extensions: {
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
+      },
       responses: {
         schemas: {
           "200": {
@@ -323,9 +357,14 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/services/data/v${"version"}/ssot/agentic/memory-category/prompts/${"promptId"}`,
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "promptUpdate"
-        }
+        "x-agent-memory-auth": "instance",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "apiVersion",
+            "location": "path",
+            "wire": "version"
+          }
+        ]
       },
       responses: {
         schemas: {

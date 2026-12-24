@@ -5,7 +5,8 @@
 // Flattens a Forge type into the rows of an ace-docs field table. Nested
 // objects become dot paths (`owner.id`), array items `[]` paths
 // (`memories[].content`), the naming the hand-written reference uses.
-import type { Field, Model, ObjectType, Type } from '@cloudflare/forge/plugin';
+import type { Field, Model, Type } from '@cloudflare/forge/plugin';
+import { enumValues as values, objectsOf, resolve, unwrap } from '../shared/types.js';
 
 export interface Row {
   /** Wire path, such as `entries[].content`. */
@@ -16,44 +17,9 @@ export interface Row {
   values?: string[];
   default?: unknown;
   deprecated?: boolean;
-  readOnly?: boolean;
   /** `x-ace-extension`: present in the SDKs but not in the published reference. */
   extension?: string;
   children: Row[];
-}
-
-/** Strips `null` from a union, so nullability does not hide the real shape. */
-export function unwrap(type: Type): Type {
-  if (type.kind === 'union') {
-    const members = type.members.filter((m) => !(m.kind === 'scalar' && m.scalar === 'null'));
-    if (members.length === 1) return unwrap(members[0]);
-  }
-  return type;
-}
-
-/** Follows model references to the underlying structural type. */
-export function resolve(type: Type, seen: ReadonlySet<Model> = new Set()): Type {
-  const t = unwrap(type);
-  if (t.kind === 'model' && !seen.has(t.model)) return resolve(t.model.type, new Set([...seen, t.model]));
-  return t;
-}
-
-/** The object members a type carries fields from (an intersection merges, a union takes its first object). */
-export function objectsOf(type: Type, seen: ReadonlySet<Model> = new Set()): ObjectType[] {
-  const t = unwrap(type);
-  switch (t.kind) {
-    case 'object':
-      return [t];
-    case 'model':
-      return seen.has(t.model) ? [] : objectsOf(t.model.type, new Set([...seen, t.model]));
-    case 'intersection':
-      return t.members.flatMap((m) => objectsOf(m, seen));
-    case 'union':
-      // Document every variant's fields; rows() drops repeats.
-      return t.members.flatMap((m) => objectsOf(m, seen));
-    default:
-      return [];
-  }
 }
 
 export function label(type: Type): string {
@@ -102,12 +68,7 @@ export function label(type: Type): string {
 
 function enumValues(type: Type): string[] | undefined {
   const t = resolve(type);
-  if (t.kind === 'enum') return t.values.map(String);
-  if (t.kind === 'array') {
-    const elem = resolve(t.elem);
-    if (elem.kind === 'enum') return elem.values.map(String);
-  }
-  return undefined;
+  return values(t.kind === 'array' ? t.elem : t);
 }
 
 function text(json: unknown): string | undefined {
@@ -139,7 +100,6 @@ export function row(field: Field, prefix = '', seen: ReadonlySet<Model> = new Se
     values: enumValues(field.type),
     default: field.default,
     deprecated: field.deprecated || undefined,
-    readOnly: field.readOnly || undefined,
     extension: text(field.extension('x-ace-extension')),
     children: [],
   };
@@ -166,9 +126,4 @@ export function rows(type: Type | undefined): Row[] {
 function unique(fields: readonly Field[]): Field[] {
   const seen = new Set<string>();
   return fields.filter((f) => !seen.has(f.wireName) && seen.add(f.wireName) !== undefined);
-}
-
-/** Every row path, depth first. */
-export function paths(list: readonly Row[]): string[] {
-  return list.flatMap((r) => [r.name, ...paths(r.children)]);
 }

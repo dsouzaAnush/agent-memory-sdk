@@ -19,12 +19,31 @@ The parity tests read the CLI and docs repos from `CLI_REPO` and `DOCS_REPO` (de
 
 ## Inputs
 
-Applied in order to `../typescript/spec/openapi.yaml`:
+`../typescript/spec/openapi.yaml` plus, for every surface:
 
 1. `../typescript/spec/forge-overlay.yaml`: `<group>.<method>` ids, shared with the SDK.
-2. `spec/coverage-overlay.yaml`: the 13 operations and few parameters the CLI calls that the spec lacks. A staging area: fold it into `openapi.yaml` (and the Java `SpecConformanceTest`) rather than growing it.
-3. `spec/cli-overlay.yaml`: `x-agent-memory-cli` hints OpenAPI can't express (command ids, read-only POSTs, paging style, flag pairs). Everything else is derived.
-4. `spec/docs-overlay.yaml`: `x-agent-memory-docs` page slugs that keep existing ace-docs URLs.
+2. `spec/coverage-overlay.yaml`: the 13 operations and few parameters the CLI calls that the spec lacks, and the API facts every surface shares (below). A staging area: fold it into `openapi.yaml` (and the Java `SpecConformanceTest`) rather than growing it.
+
+`scripts/generate.ts` stamps the result (below) and writes it once to `out/openapi.json`, the MCP target's input. Each plugin job adds only its own overlay, so editing a hint doesn't touch the other surfaces:
+
+3. `spec/cli-overlay.yaml` (cli): `x-agent-memory-cli` hints OpenAPI can't express (command ids, paging style, flag pairs, deliberate bound differences). Everything else is derived.
+4. `spec/docs-overlay.yaml` (docs): `x-agent-memory-docs` page slugs that keep existing ace-docs URLs.
+
+Plugins share `plugins/shared` (type walking, the facts below, a strict hint reader). Built plugins are cached in `node_modules/.cache/surfaces`, keyed by their sources and the Forge version.
+
+### Shared facts
+
+Forge copies operation-level `x-` keys into plugins and into each MCP tool's `operation.extensions`:
+
+| Extension                           | On                                       | Meaning                                                                                                |
+| ----------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `x-agent-memory-auth`               | every operation                          | `beacon`: runtime bearer on the Beacon host; `instance`: Salesforce core OAuth on the org instance URL |
+| `x-agent-memory-read-only`          | `POST /api/v1/agentic/context`           | a non-GET that only reads                                                                              |
+| `x-agent-memory-binding`            | identity parameters and body properties  | `agentId`, `ownerId`, `ownerType`, `profileId`, `profileType`, `dataspace` or `apiVersion`             |
+| `x-agent-memory-bindings` (stamped) | operations taking any bound value        | `[{ location, wire, binding }]`, `location` one of `path`, `query`, `header`, `body`                   |
+| `x-agent-memory-bounds` (stamped)   | parameters and top-level body properties | the schema's `{ minimum, maximum }`, which Forge 0.5.1 doesn't pass to plugins                         |
+
+An MCP server reads bindings and auth from the tool's `operation.extensions`; it needs no wire-name table.
 
 Never edit `out/`; change a spec, an overlay or a plugin and regenerate.
 

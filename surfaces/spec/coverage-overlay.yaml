@@ -10,7 +10,20 @@
 # Source of every addition: sf-plugin-ace src/contracts.ts (operation table and
 # zod bodies), messages/*.md and docs/API-COVERAGE.md (live evidence, CP org,
 # 2026-12-16). No field is invented: where the CLI does not model a response,
-# the schema is a permissive object and its description says so.
+# the schema is a permissive object described as "not yet documented".
+# Descriptions ship into the docs and MCP tool descriptions, so they are written
+# for API readers; where a fact comes from is kept in YAML comments.
+#
+# The last section states facts every surface shares as x-agent-memory-*
+# extensions (Forge copies operation-level x- keys into plugins and MCP tools):
+#   operation  x-agent-memory-auth: beacon | instance
+#                beacon   = runtime bearer (bearerAuth) on the Beacon host
+#                instance = Salesforce core OAuth (salesforceOAuth) on the org instance URL
+#              x-agent-memory-read-only: true   a POST that only reads
+#   parameter  x-agent-memory-binding: agentId | ownerId | ownerType | profileId |
+#              (and body  profileType | dataspace | apiVersion
+#              property)  the caller identity the value is bound to. scripts/generate.ts
+#                         collects them per operation into x-agent-memory-bindings.
 overlay: 1.0.0
 info:
   title: Agent Memory CLI coverage (staging)
@@ -48,7 +61,8 @@ actions:
     update:
       name: page_size
       in: query
-      description: Results per page. The CLI sets no upper bound here, unlike the list operations.
+      # The CLI sets no upper bound here, unlike the list operations.
+      description: Results per page.
       schema: { type: integer, minimum: 1 }
 
   # POST /context: the CLI sends latency_budget (published runtime field table).
@@ -70,6 +84,14 @@ actions:
   # ---------------------------------------------------------- new components
   - target: $.components.parameters
     update:
+      # Live on CP: context reads got 403 without it and 200 with it (also with an
+      # org-exchanged token on runtime-context-packs). The spec only had agent_id.
+      CtxAgentIdHeader:
+        name: ctx-agent-id
+        in: header
+        required: true
+        description: The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.
+        schema: { type: string }
       MemoryIdPath:
         name: memoryId
         in: path
@@ -132,13 +154,15 @@ actions:
       MemoryCategory:
         type: object
         additionalProperties: true
-        description: Response shape not modelled by the CLI, which passes upstream JSON through unchanged.
+        # Not modelled by the CLI, which passes upstream JSON through unchanged.
+        description: A memory category. Response shape not yet documented.
       MemoryCategoryCollection:
         type: object
         additionalProperties: true
+        # Only the fields the CLI reads for offset paging are modelled.
         description: |
-          One page of custom categories (system sys_ categories are not listed). Only
-          the fields the CLI reads for offset paging are modelled; the rest is passed through.
+          One page of custom categories (system sys_ categories are not listed). Only the
+          paging fields are documented; other fields may be present.
         properties:
           categoriesList:
             type: array
@@ -171,11 +195,13 @@ actions:
       MemoryPrompt:
         type: object
         additionalProperties: true
-        description: Response shape not modelled by the CLI, which passes upstream JSON through unchanged.
+        # Not modelled by the CLI, which passes upstream JSON through unchanged.
+        description: A memory category prompt. Response shape not yet documented.
       PassThrough:
         type: object
         additionalProperties: true
-        description: Response shape not modelled by the CLI, which passes upstream JSON through unchanged.
+        # Not modelled by the CLI, which passes upstream JSON through unchanged.
+        description: Response shape not yet documented.
 
   # ------------------------------------------------------- runtime operations
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}']"
@@ -199,7 +225,8 @@ actions:
         operationId: conversations.delete
         summary: Soft-delete a conversation
         tags: [ingestion]
-        description: Soft delete (verified live on CP, 2026-12-16). The success status is not recorded by the CLI.
+        # Verified live on CP, 2026-12-16; the CLI does not record the success status.
+        description: The success status is not yet documented.
         parameters:
           - $ref: '#/components/parameters/AgentIdHeader'
           - $ref: '#/components/parameters/ConversationIdPath'
@@ -233,7 +260,8 @@ actions:
               schema: { type: boolean, default: false }
           responses:
             '200':
-              description: The memory. Shape not modelled by the CLI, which passes upstream JSON through unchanged.
+              # Not modelled by the CLI, which passes upstream JSON through unchanged.
+              description: The memory. Response shape not yet documented.
               content:
                 application/json:
                   schema: { $ref: '#/components/schemas/PassThrough' }
@@ -371,7 +399,8 @@ actions:
             - $ref: '#/components/parameters/ApiVersionPath'
           responses:
             '200':
-              description: The prompts. Shape not modelled by the CLI, which passes upstream JSON through unchanged.
+              # Not modelled by the CLI, which passes upstream JSON through unchanged.
+              description: The prompts. Response shape not yet documented.
               content:
                 application/json:
                   schema: { $ref: '#/components/schemas/PassThrough' }
@@ -462,3 +491,54 @@ actions:
             '204':
               description: Deleted.
             default: { $ref: '#/components/responses/Error' }
+
+  # ===================================================== shared API facts
+  # Stated once here for every surface (CLI, docs, MCP); keep these actions last
+  # so they also reach the operations added above.
+
+  # ctx-agent-id on the context reads (see CtxAgentIdHeader).
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters"
+    update: { $ref: '#/components/parameters/CtxAgentIdHeader' }
+  - target: "$.paths['/api/v1/agentic/context'].post.parameters"
+    update: { $ref: '#/components/parameters/CtxAgentIdHeader' }
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters"
+    update: { $ref: '#/components/parameters/CtxAgentIdHeader' }
+
+  # Auth: every operation is beacon unless it requires salesforceOAuth.
+  - target: '$.paths[*][?@.operationId]'
+    update: { x-agent-memory-auth: beacon }
+  - target: '$.paths[*][?@.security[0].salesforceOAuth]'
+    update: { x-agent-memory-auth: instance }
+
+  # A POST that only reads: assembles and returns a context pack, stores nothing.
+  - target: "$.paths['/api/v1/agentic/context'].post"
+    update: { x-agent-memory-read-only: true }
+
+  # Identity bindings.
+  - target: "$.components.parameters['AgentIdHeader','ContextAgentIdHeader','MemoryAgentIdHeader','CtxAgentIdHeader']"
+    update: { x-agent-memory-binding: agentId }
+  - target: "$.components.parameters['OwnerIdHeader','OwnerIdQuery']"
+    update: { x-agent-memory-binding: ownerId }
+  - target: "$.components.parameters['OwnerTypeQuery','OwnerTypeRequiredQuery']"
+    update: { x-agent-memory-binding: ownerType }
+  - target: $.components.parameters.ProfileIdQuery
+    update: { x-agent-memory-binding: profileId }
+  - target: $.components.parameters.ProfileTypeQuery
+    update: { x-agent-memory-binding: profileType }
+  - target: "$.components.parameters['DataspaceHeader','SfdcDataspaceHeader','CtxDataspaceHeader']"
+    update: { x-agent-memory-binding: dataspace }
+  - target: $.components.parameters.ApiVersionPath
+    update: { x-agent-memory-binding: apiVersion }
+  # Inline parameters and body fields that carry the same identity.
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?@.name=='agent_id' && @.in=='query']"
+    update: { x-agent-memory-binding: agentId }
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?@.name=='owner_id' && @.in=='query']"
+    update: { x-agent-memory-binding: ownerId }
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters[?@.name=='agentApiName']"
+    update: { x-agent-memory-binding: agentId }
+  - target: $.components.schemas.ContextPackRequest.properties.agent_id
+    update: { x-agent-memory-binding: agentId }
+  - target: $.components.schemas.ContextPackRequest.properties.owner_id
+    update: { x-agent-memory-binding: ownerId }
+  - target: $.components.schemas.ContextPackRequest.properties.owner_type
+    update: { x-agent-memory-binding: ownerType }

@@ -98,16 +98,24 @@ export const tools: readonly Tool[] = [
       headers: ["dataspace", "owner_id", "agent_id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "entries",
-          "command": "ace entry add"
-        },
-        "x-agent-memory-docs": {
-          "order": 4,
-          "page": "conversations/add-entries",
-          "source": "sf-api:add-entries.html",
-          "title": "Add entries"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "dataspace"
+          },
+          {
+            "binding": "ownerId",
+            "location": "header",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -191,12 +199,24 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/api/v1/agentic/conversations/${"conversationId"}/close`,
       headers: ["dataspace", "owner_id", "agent_id"],
       extensions: {
-        "x-agent-memory-docs": {
-          "order": 6,
-          "page": "conversations/close",
-          "source": "sf-api:close-conversation.html",
-          "title": "Close conversation"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "dataspace"
+          },
+          {
+            "binding": "ownerId",
+            "location": "header",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -276,15 +296,24 @@ export const tools: readonly Tool[] = [
       headers: ["dataspace", "owner_id", "agent_id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "conversation"
-        },
-        "x-agent-memory-docs": {
-          "order": 1,
-          "page": "conversations/create",
-          "source": "sf-api:create-conversation.html",
-          "title": "Create conversation"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "dataspace"
+          },
+          {
+            "binding": "ownerId",
+            "location": "header",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -308,7 +337,7 @@ export const tools: readonly Tool[] = [
   {
     name: "conversations_delete",
     title: "Soft-delete a conversation",
-    description: "Soft delete (verified live on CP, 2026-12-16). The success status is not recorded by the CLI.\n\nDELETE /api/v1/agentic/conversations/{conversationId}",
+    description: "The success status is not yet documented.\n\nDELETE /api/v1/agentic/conversations/{conversationId}",
     inputSchema: {
       type: "object",
       properties: {
@@ -362,12 +391,14 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/api/v1/agentic/conversations/${"conversationId"}`,
       headers: ["agent_id"],
       extensions: {
-        "x-agent-memory-docs": {
-          "order": 10,
-          "page": "conversations/delete",
-          "source": "sf-api:delete-conversation.html",
-          "title": "Delete conversation"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -434,7 +465,7 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "page_size": {
-              "description": "Results per page. The CLI sets no upper bound here, unlike the list operations.",
+              "description": "Results per page.",
               "type": "integer"
             },
             "page_token": {
@@ -507,26 +538,29 @@ export const tools: readonly Tool[] = [
       ],
       headers: ["x-sfdc-dataspace", "agent_id"],
       extensions: {
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "session-id",
-            "participant-id",
-            "scope",
-            "type",
-            "page-size",
-            "page-token"
-          ]
-        },
-        "x-agent-memory-docs": {
-          "order": 8,
-          "page": "conversations/get",
-          "source": "sf-api:get-conversation-data-graph.html",
-          "title": "Get conversation graph"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "x-sfdc-dataspace"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "query",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "ownerType",
+            "location": "query",
+            "wire": "owner_type"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -652,25 +686,29 @@ export const tools: readonly Tool[] = [
       ],
       headers: ["x-sfdc-dataspace", "agent_id"],
       extensions: {
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "owner-id",
-            "owner-type",
-            "status",
-            "time-range",
-            "fields",
-            "participant-id",
-            "page-size",
-            "page-token"
-          ]
-        },
-        "x-agent-memory-docs": {
-          "order": 7,
-          "page": "conversations/list",
-          "source": "sf-api:list-conversations.html",
-          "title": "List conversations"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "x-sfdc-dataspace"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "query",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "ownerType",
+            "location": "query",
+            "wire": "owner_type"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -754,6 +792,16 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/api/v1/agentic/conversations/${"conversationId"}`,
       headers: ["agent_id"],
       body: { mediaTypes: ["application/json"] },
+      extensions: {
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
+      },
       responses: {
         schemas: {
           "202": {

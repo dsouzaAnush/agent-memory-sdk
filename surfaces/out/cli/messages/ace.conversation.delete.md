@@ -7,7 +7,7 @@ Soft-delete a conversation.
 # description
 DELETE /api/v1/agentic/conversations/{conversationId}
 
-Soft delete (verified live on CP, 2026-12-16). The success status is not recorded by the CLI.
+The success status is not yet documented.
 
 # examples
 - <%= config.bin %> <%= command.id %> --target-org my-org --agent-id EXAMPLE_ID --conversation-id EXAMPLE_ID --dry-run --json

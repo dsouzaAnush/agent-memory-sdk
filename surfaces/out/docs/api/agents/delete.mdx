@@ -18,7 +18,7 @@ playground: none
 
 ```bash cURL
 curl --fail-with-body -X DELETE \
-  "$SF_INSTANCE_URL/services/data/v$SF_API_VERSION/ssot/agentic/agent/$AGENT_API_NAME" \
+  "$SF_INSTANCE_URL/services/data/v$SF_API_VERSION/ssot/agentic/agent/$AGENT_ID_OR_API_NAME" \
   -H "Authorization: Bearer $SF_ACCESS_TOKEN"
 ```
 
@@ -26,7 +26,7 @@ curl --fail-with-body -X DELETE \
 // Write request: run only after authorization and confirmation.
 const url = new URL(
   process.env.SF_INSTANCE_URL +
-  "/services/data/v" + process.env.SF_API_VERSION + "/ssot/agentic/agent/" + encodeURIComponent(process.env.AGENT_API_NAME)
+  "/services/data/v" + process.env.SF_API_VERSION + "/ssot/agentic/agent/" + encodeURIComponent(process.env.AGENT_ID_OR_API_NAME)
 );
 
 const response = await fetch(url, {
@@ -48,7 +48,7 @@ import requests
 # Write request: run only after authorization and confirmation.
 url = (
     os.environ["SF_INSTANCE_URL"] +
-    "/services/data/v" + os.environ["SF_API_VERSION"] + "/ssot/agentic/agent/" + quote(os.environ["AGENT_API_NAME"], safe="")
+    "/services/data/v" + os.environ["SF_API_VERSION"] + "/ssot/agentic/agent/" + quote(os.environ["AGENT_ID_OR_API_NAME"], safe="")
 )
 response = requests.request(
     "DELETE", url,

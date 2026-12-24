@@ -110,25 +110,24 @@ export const tools: readonly Tool[] = [
       headers: ["agent_id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": {
-          "body": "memoryDelete",
-          "requires": [
-            [
-              "profile-id",
-              "profile-type"
-            ],
-            [
-              "profile-type",
-              "profile-id"
-            ]
-          ]
-        },
-        "x-agent-memory-docs": {
-          "order": 6,
-          "page": "memory/delete",
-          "source": "sf-api:delete-memories.html",
-          "title": "Delete memories"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "profileId",
+            "location": "query",
+            "wire": "profile_id"
+          },
+          {
+            "binding": "profileType",
+            "location": "query",
+            "wire": "profile_type"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -239,32 +238,24 @@ export const tools: readonly Tool[] = [
       ],
       headers: ["agent_id"],
       extensions: {
-        "x-agent-memory-cli": {
-          "order": [
-            "memory-id",
-            "profile-id",
-            "profile-type",
-            "category",
-            "agent-id",
-            "include-metadata"
-          ],
-          "requires": [
-            [
-              "profile-id",
-              "profile-type"
-            ],
-            [
-              "profile-type",
-              "profile-id"
-            ]
-          ]
-        },
-        "x-agent-memory-docs": {
-          "order": 2,
-          "page": "memory/get",
-          "source": "sf-api:get-memory.html",
-          "title": "Get memory by ID"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "profileId",
+            "location": "query",
+            "wire": "profile_id"
+          },
+          {
+            "binding": "profileType",
+            "location": "query",
+            "wire": "profile_type"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -379,34 +370,29 @@ export const tools: readonly Tool[] = [
       ],
       headers: ["x-sfdc-dataspace", "agent_id"],
       extensions: {
-        "x-agent-memory-cli": {
-          "command": "ace memory read",
-          "order": [
-            "profile-id",
-            "profile-type",
-            "category",
-            "agent-id",
-            "page-size",
-            "page-token",
-            "include-metadata"
-          ],
-          "requires": [
-            [
-              "profile-id",
-              "profile-type"
-            ],
-            [
-              "profile-type",
-              "profile-id"
-            ]
-          ]
-        },
-        "x-agent-memory-docs": {
-          "order": 1,
-          "page": "memory/read",
-          "source": "sf-api:read-memories.html",
-          "title": "Read memories"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "x-sfdc-dataspace"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "profileId",
+            "location": "query",
+            "wire": "profile_id"
+          },
+          {
+            "binding": "profileType",
+            "location": "query",
+            "wire": "profile_type"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -508,43 +494,24 @@ export const tools: readonly Tool[] = [
       headers: ["agent_id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
-        "x-agent-memory-cli": [
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
           {
-            "body": "memoryCreate",
-            "command": "ace memory create",
-            "requires": [
-              [
-                "profile-id",
-                "profile-type"
-              ],
-              [
-                "profile-type",
-                "profile-id"
-              ]
-            ]
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
           },
           {
-            "body": "memoryUpdate",
-            "command": "ace memory update",
-            "requires": [
-              [
-                "profile-id",
-                "profile-type"
-              ],
-              [
-                "profile-type",
-                "profile-id"
-              ]
-            ],
-            "warning": "warnings.memory-update"
+            "binding": "profileId",
+            "location": "query",
+            "wire": "profile_id"
+          },
+          {
+            "binding": "profileType",
+            "location": "query",
+            "wire": "profile_type"
           }
-        ],
-        "x-agent-memory-docs": {
-          "order": 4,
-          "page": "memory/create",
-          "source": "sf-api:create-memories.html",
-          "title": "Create or update memories"
-        }
+        ]
       },
       responses: {
         schemas: {

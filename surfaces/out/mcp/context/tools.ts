@@ -28,13 +28,18 @@ export const tools: readonly Tool[] = [
               "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
               "type": "string"
             },
+            "ctx-agent-id": {
+              "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+              "type": "string"
+            },
             "ctx-dataspace-ds_name": {
               "default": "default",
               "type": "string"
             }
           },
           "required": [
-            "agent_id"
+            "agent_id",
+            "ctx-agent-id"
           ],
           "type": "object"
         },
@@ -126,37 +131,41 @@ export const tools: readonly Tool[] = [
         { name: "latency_sensitivity", explode: true },
         { name: "token_budget", explode: true },
       ],
-      headers: ["ctx-dataspace-ds_name", "agent_id"],
+      headers: ["ctx-dataspace-ds_name", "agent_id", "ctx-agent-id"],
       extensions: {
-        "x-agent-memory-cli": {
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "mode",
-            "latency-sensitivity",
-            "token-budget",
-            "dataspace"
-          ],
-          "requires": [
-            [
-              "owner-id",
-              "owner-type"
-            ]
-          ],
-          "warning": "warnings.fast-mode"
-        },
-        "x-agent-memory-docs": {
-          "exampleParams": [
-            "owner_id",
-            "owner_type"
-          ],
-          "order": 1,
-          "page": "context/get",
-          "source": "sf-api:get-context.html",
-          "title": "Get context"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "ctx-dataspace-ds_name"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "query",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "query",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "ownerType",
+            "location": "query",
+            "wire": "owner_type"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "ctx-agent-id"
+          }
+        ]
       },
       responses: {
         schemas: {
@@ -192,13 +201,18 @@ export const tools: readonly Tool[] = [
               "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
               "type": "string"
             },
+            "ctx-agent-id": {
+              "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+              "type": "string"
+            },
             "ctx-dataspace-ds_name": {
               "default": "default",
               "type": "string"
             }
           },
           "required": [
-            "agent_id"
+            "agent_id",
+            "ctx-agent-id"
           ],
           "type": "object"
         }
@@ -226,46 +240,44 @@ export const tools: readonly Tool[] = [
       method: "POST",
       path: "/api/v1/agentic/context",
       pathOf: encodePath`/api/v1/agentic/context`,
-      headers: ["ctx-dataspace-ds_name", "agent_id"],
+      headers: ["ctx-dataspace-ds_name", "agent_id", "ctx-agent-id"],
       body: { mediaTypes: ["application/json"] },
       extensions: {
         "x-ace-extension": "Preview operation; not in the published runtime reference.",
-        "x-agent-memory-cli": {
-          "command": "ace context retrieve",
-          "order": [
-            "agent-id",
-            "conversation-id",
-            "owner-id",
-            "owner-type",
-            "context-pack",
-            "context-pack-version",
-            "param",
-            "latency-budget",
-            "dataspace"
-          ],
-          "readOnly": true,
-          "requires": [
-            [
-              "owner-id",
-              "owner-type"
-            ],
-            [
-              "context-pack-version",
-              "context-pack"
-            ],
-            [
-              "param",
-              "context-pack"
-            ]
-          ],
-          "warning": "warnings.partial-context"
-        },
-        "x-agent-memory-docs": {
-          "order": 2,
-          "page": "context/post",
-          "source": "/api/context-packs/runtime-list",
-          "title": "Get context and Context Packs (POST)"
-        }
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "ctx-dataspace-ds_name"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "ctx-agent-id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "body",
+            "wire": "owner_id"
+          },
+          {
+            "binding": "ownerType",
+            "location": "body",
+            "wire": "owner_type"
+          },
+          {
+            "binding": "agentId",
+            "location": "body",
+            "wire": "agent_id"
+          }
+        ],
+        "x-agent-memory-read-only": true
       },
       responses: {
         schemas: {
@@ -293,13 +305,18 @@ export const tools: readonly Tool[] = [
               "description": "Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.",
               "type": "string"
             },
+            "ctx-agent-id": {
+              "description": "The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.",
+              "type": "string"
+            },
             "ctx-dataspace-ds_name": {
               "default": "default",
               "type": "string"
             }
           },
           "required": [
-            "agent_id"
+            "agent_id",
+            "ctx-agent-id"
           ],
           "type": "object"
         },
@@ -352,28 +369,32 @@ export const tools: readonly Tool[] = [
         { name: "pageSize", explode: true },
         { name: "page", explode: true },
       ],
-      headers: ["ctx-dataspace-ds_name", "agent_id"],
+      headers: ["ctx-dataspace-ds_name", "agent_id", "ctx-agent-id"],
       extensions: {
         "x-ace-extension": "Preview operation used by get_context_pack_list; not in the published runtime reference.",
-        "x-agent-memory-cli": {
-          "command": "ace pack list",
-          "order": [
-            "agent-id",
-            "page",
-            "page-size",
-            "dataspace"
-          ],
-          "pageStyle": {
-            "items": "contextPacks",
-            "style": "page"
+        "x-agent-memory-auth": "beacon",
+        "x-agent-memory-bindings": [
+          {
+            "binding": "dataspace",
+            "location": "header",
+            "wire": "ctx-dataspace-ds_name"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "agent_id"
+          },
+          {
+            "binding": "agentId",
+            "location": "query",
+            "wire": "agentApiName"
+          },
+          {
+            "binding": "agentId",
+            "location": "header",
+            "wire": "ctx-agent-id"
           }
-        },
-        "x-agent-memory-docs": {
-          "order": 1,
-          "page": "context-packs/runtime-list",
-          "source": "/api/context/post",
-          "title": "List runtime Context Packs"
-        }
+        ]
       },
       responses: {
         schemas: {

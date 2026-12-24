@@ -45,14 +45,7 @@ export const tools: readonly Tool[] = [
       pathOf: encodePath`/api/v1/agentic/prompts/system/${"promptType"}`,
       extensions: {
         "x-ace-extension": "Used by get_system_prompt; not in the published runtime reference. Hand-written in the TypeScript client (Forge skips text/plain responses).",
-        "x-agent-memory-cli": {
-          "skip": true
-        },
-        "x-agent-memory-docs": {
-          "order": 1,
-          "page": "prompts/get-system",
-          "title": "Get system prompt"
-        }
+        "x-agent-memory-auth": "beacon"
       },
       responses: {
         schemas: {

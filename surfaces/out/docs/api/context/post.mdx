@@ -21,6 +21,7 @@ curl --fail-with-body -X POST \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/context" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN" \
   -H "agent_id: $AGENT_API_NAME" \
+  -H "ctx-agent-id: $AGENT_API_NAME" \
   -H "Content-Type: application/json" \
   --data @request.json
 ```
@@ -35,7 +36,7 @@ curl --fail-with-body -X POST \
 ```
 
 ```js JavaScript
-// Write request: run only after authorization and confirmation.
+// Read from your authorized connection.
 const url = new URL(
   process.env.ACE_RUNTIME_ORIGIN +
   "/api/v1/agentic/context"
@@ -47,6 +48,7 @@ const response = await fetch(url, {
   headers: {
     "Authorization": "Bearer " + process.env.ACE_RUNTIME_TOKEN,
     "agent_id": process.env.AGENT_API_NAME,
+    "ctx-agent-id": process.env.AGENT_API_NAME,
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
@@ -65,7 +67,7 @@ import os
 from urllib.parse import quote
 import requests
 
-# Write request: run only after authorization and confirmation.
+# Read from your authorized connection.
 url = (
     os.environ["ACE_RUNTIME_ORIGIN"] +
     "/api/v1/agentic/context"
@@ -75,6 +77,7 @@ response = requests.request(
     headers={
         "Authorization": "Bearer " + os.environ["ACE_RUNTIME_TOKEN"],
         "agent_id": os.environ["AGENT_API_NAME"],
+        "ctx-agent-id": os.environ["AGENT_API_NAME"],
         "Content-Type": "application/json"
     },
     json={
@@ -133,6 +136,10 @@ SDK extension: The fast-mode guide asks for it; the reference resolves the data 
 Same value as the `agent_id` the request carries; sent on every context read, as on ingestion.
 
 SDK extension: Beacon uses it for authz and telemetry on context reads; absent from the published page.
+</ParamField>
+
+<ParamField header="ctx-agent-id" type="string" required>
+The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.
 </ParamField>
 
 <ParamField header="Content-Type" type="string" required>

@@ -12,48 +12,25 @@
 // a spec gap: reported, not failed.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { deref, operations as specOperations, ROOT, type Schema } from './spec.js';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'out/docs');
-const SPEC = join(ROOT, 'out/openapi.json');
 const DOCS_REPO = resolve(ROOT, process.env.DOCS_REPO ?? '../../ace-docs');
-const HTTP = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options'];
-
-type Schema = { [key: string]: unknown };
-type Doc = { paths: Record<string, Record<string, unknown>>; components?: Record<string, Record<string, unknown>> };
 
 // --- Spec walking ------------------------------------------------------------
 
-const spec = JSON.parse(readFileSync(SPEC, 'utf8')) as Doc;
-
-function deref<T>(value: T): T {
-  let v = value as unknown as Schema;
-  const seen = new Set<string>();
-  while (v && typeof v.$ref === 'string' && !seen.has(v.$ref)) {
-    seen.add(v.$ref);
-    const parts = v.$ref
-      .replace(/^#\//, '')
-      .split('/')
-      .map((p) => p.replace(/~1/g, '/').replace(/~0/g, '~'));
-    v = parts.reduce<unknown>((node, key) => (node as Schema)?.[key], spec) as Schema;
-  }
-  return v as unknown as T;
-}
-
 /** Every field path a schema defines, in the docs' `a.b` / `a[].b` notation. */
 function schemaPaths(schema: unknown, prefix = '', out = new Set<string>(), stack: unknown[] = []): Set<string> {
-  const s = deref(schema as Schema);
+  const s = deref(schema);
   if (!s || typeof s !== 'object' || stack.includes(s)) return out;
   const next = [...stack, s];
   for (const key of ['allOf', 'oneOf', 'anyOf'] as const) for (const member of (s[key] as unknown[]) ?? []) schemaPaths(member, prefix, out, next);
   // A top-level array (a bare-list response variant) has no field name to hang its items on.
   if (s.items && prefix) schemaPaths(s.items, prefix.slice(0, -1) + '[].', out, next);
   for (const [name, property] of Object.entries((s.properties as Schema) ?? {})) {
-    const p = deref(property as Schema);
-    if (p && (p as Schema)['x-forge-skip'] === true) continue;
+    if (deref(property)?.['x-forge-skip'] === true) continue;
     out.add(prefix + name);
     schemaPaths(property, `${prefix}${name}.`, out, next);
   }
@@ -76,28 +53,22 @@ function jsonSchemas(content: unknown): unknown[] {
     .map(([, media]) => media.schema);
 }
 
-const operations: Operation[] = [];
-for (const [path, item] of Object.entries(spec.paths)) {
-  for (const method of HTTP) {
-    const op = item[method] as Schema | undefined;
-    if (!op || op['x-forge-skip'] === true) continue;
-    const params = new Set<string>();
-    for (const p of [...((item.parameters as unknown[]) ?? []), ...((op.parameters as unknown[]) ?? [])].map((x) => deref(x as Schema))) {
-      if (p.in === 'cookie') continue;
-      params.add(`${p.in}:${p.in === 'header' ? String(p.name).toLowerCase() : p.name}`);
-    }
-    for (const m of path.matchAll(/\{([^}]+)\}/g)) params.add(`path:${m[1]}`);
-    const body = new Set<string>();
-    const requestBody = deref(op.requestBody as Schema);
-    for (const s of jsonSchemas(requestBody?.content)) schemaPaths(s, '', body);
-    const response = new Set<string>();
-    for (const [status, r] of Object.entries((op.responses as Schema) ?? {})) {
-      if (!/^2/.test(status)) continue;
-      for (const s of jsonSchemas(deref(r as Schema)?.content)) schemaPaths(s, '', response);
-    }
-    operations.push({ method: method.toUpperCase(), path, id: String(op.operationId ?? ''), params, body, response });
+const operations: Operation[] = specOperations().map(({ method, path, operation: op, parameters }) => {
+  const params = new Set<string>();
+  for (const p of parameters) {
+    if (p.in === 'cookie') continue;
+    params.add(`${p.in}:${p.in === 'header' ? String(p.name).toLowerCase() : p.name}`);
   }
-}
+  for (const m of path.matchAll(/\{([^}]+)\}/g)) params.add(`path:${m[1]}`);
+  const body = new Set<string>();
+  for (const s of jsonSchemas(deref(op.requestBody)?.content)) schemaPaths(s, '', body);
+  const response = new Set<string>();
+  for (const [status, r] of Object.entries((op.responses as Schema) ?? {})) {
+    if (!/^2/.test(status)) continue;
+    for (const s of jsonSchemas(deref(r)?.content)) schemaPaths(s, '', response);
+  }
+  return { method, path, id: String(op.operationId ?? ''), params, body, response };
+});
 const byApi = new Map(operations.map((o) => [`${o.method} ${o.path}`, o]));
 
 // --- Page parsing ---------------------------------------------------------------
@@ -176,9 +147,10 @@ describe('generated API reference (out/docs)', () => {
   });
 
   it('writes a meta.ts per group listing its pages and only the hand-written pages the overlay declares', () => {
-    const groups =
-      ((spec as unknown as Schema)['x-agent-memory-docs'] as { groups?: Record<string, { index?: boolean; handPages?: Record<string, number> }> } | undefined)
-        ?.groups ?? {};
+    // The docs overlay applies only to the docs job, so its root hint is read from the overlay itself.
+    type Root = { groups?: Record<string, { index?: boolean; handPages?: Record<string, number> }> };
+    const overlay = parse(readFileSync(join(ROOT, 'spec/docs-overlay.yaml'), 'utf8')) as { actions: { target: string; update: Schema }[] };
+    const groups = (overlay.actions.find((a) => a.target === '$')?.update['x-agent-memory-docs'] as Root | undefined)?.groups ?? {};
     const dirs = new Set(generated.map((p) => dirname(p.file)));
     for (const dir of dirs) {
       const hints = groups[relative(join(OUT, 'api'), dir)] ?? {};
