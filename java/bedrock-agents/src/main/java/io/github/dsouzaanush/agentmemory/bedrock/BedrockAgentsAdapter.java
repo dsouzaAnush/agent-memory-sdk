@@ -194,6 +194,9 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
    * the stream ends. To continue after {@link BedrockAgentTurn#returnControl()},
    * pass a null {@code inputText} with your {@code returnControlResults} and
    * {@code invocationId}; memory results from the same round are added for you.
+   * If {@code maxRoundTrips} runs out while Bedrock waits on memory answers,
+   * {@code returnControl()} is set too; resume with a null {@code inputText}
+   * and that {@code invocationId} alone.
    */
   public BedrockAgentTurn invoke(String inputText, InvokeOptions opts) {
     if (client == null) throw new IllegalStateException(NAME + ".invoke needs a BedrockAgentRuntimeAsyncClient");
@@ -217,7 +220,9 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
     List<InvocationResultMember> results = new ArrayList<>(opts.returnControlResults);
     String invocationId = opts.invocationId;
     Held kept = takeHeld(sessionId, call.auth());
-    if (!results.isEmpty() && kept != null && (invocationId == null || invocationId.equals(kept.invocationId()))) {
+    // Held results go with the caller's own, or alone when the caller resumes a
+    // round that ran out of round trips (its invocationId).
+    if (kept != null && (invocationId == null || invocationId.equals(kept.invocationId())) && (!results.isEmpty() || invocationId != null)) {
       invocationId = kept.invocationId();
       results.addAll(0, kept.results());
     }
@@ -226,6 +231,7 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
     List<ResponseStream> allEvents = new ArrayList<>();
     String text = inputText;
     ReturnControlPayload pending = null;
+    ReturnControlPayload control = null;
     try {
       for (int round = 0; round < Math.max(1, opts.maxRoundTrips); round++) {
         SessionState.Builder stateBuilder = base.toBuilder();
@@ -247,7 +253,7 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
         text = null;
         results = new ArrayList<>();
 
-        ReturnControlPayload control = null;
+        control = null;
         for (ResponseStream event : events) {
           if (event instanceof ReturnControlPayload payload) {
             control = payload;
@@ -268,6 +274,12 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
           break;
         }
         results = ours;
+      }
+      if (!results.isEmpty()) {
+        // Out of round trips with our answers unsent: Bedrock is still waiting, so hold
+        // them and hand the round back (resume with a null inputText and that invocationId).
+        putHeld(sessionId, call.auth(), new Held(invocationId == null ? "" : invocationId, results));
+        pending = control;
       }
     } finally {
       if (!invocations.isEmpty()) {

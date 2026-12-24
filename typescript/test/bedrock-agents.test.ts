@@ -10,7 +10,7 @@ import type { AceRecord } from '../src/models.ts';
 import { afterEach } from 'vitest';
 import { quietLogger, startFakeBeacon, testAuth } from './fake-beacon.ts';
 
-// Generated from the Python adapter by scripts/build_bedrock_fixture.py.
+// Generated from the Python adapter by scripts/build_fixtures.py.
 const FIXTURE: {
   cases: Array<{
     name: string;
@@ -34,11 +34,11 @@ function decode(value: any): any {
   return value;
 }
 
-/** As Python's model_dump(mode="json", exclude_none, exclude_defaults), without the timestamp. */
+/** As Python's model_dump(mode="json", exclude_none), without the timestamp. */
 function comparable(r: AceRecord) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(r)) {
-    if (v === undefined || v === null || k === 'timestamp' || (k === 'category' && v === 'Message')) continue;
+    if (v === undefined || v === null || k === 'timestamp') continue;
     out[k] = v;
   }
   return out;
@@ -159,6 +159,24 @@ describe('BedrockAgentsAdapter.invoke', () => {
     const results = t.requests[1].sessionState.returnControlInvocationResults;
     expect(results.map((r: any) => r.functionResult.function)).toEqual(['recall_customer_context', 'refund']);
     expect(t.requests[1].sessionState.invocationId).toBe('inv-2');
+  });
+
+  it('running out of round trips hands the round back; resuming with its invocationId sends the held answers', async () => {
+    const t = await setup([[{ returnControl: { invocationId: 'inv-9', invocationInputs: [memoryCall('tier')] } }], [chunk("You're Gold tier.")]]);
+    const auth = testAuth('dana');
+    const turn = await t.ace.invoke('What tier am I?', { sessionId: 'ses-9', auth, maxRoundTrips: 1 });
+    expect(t.requests).toHaveLength(1);
+    expect(turn.returnControl?.invocationId).toBe('inv-9');
+    const final = await t.ace.invoke(undefined, { sessionId: 'ses-9', auth, invocationId: 'inv-9' });
+    await t.ace.close();
+
+    expect(final.text).toBe("You're Gold tier.");
+    const resumed = t.requests[1].sessionState;
+    expect(resumed.invocationId).toBe('inv-9');
+    expect(resumed.returnControlInvocationResults).toHaveLength(1);
+    expect(JSON.parse(resumed.returnControlInvocationResults[0].functionResult.responseBody.TEXT.body)).toEqual({
+      userContext: [{ sourceType: 'memory', entry: 'Prefers email' }],
+    });
   });
 
   it('a failed memory read answers FAILURE instead of ending the turn', async () => {

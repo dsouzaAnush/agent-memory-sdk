@@ -77,15 +77,7 @@ class BedrockAgentsAdapterTest {
 
     adapter = new BedrockAgentsAdapter(options, null, "", "", (Boolean) c.get("include_collaborator_traces"));
     List<AceRecord> records = adapter.snapshot(sessionId, invocations, "alice", null);
-    List<Map<String, Object>> expected = new ArrayList<>();
-    for (Map<String, Object> r : (List<Map<String, Object>>) c.get("records")) {
-      Map<String, Object> e = new LinkedHashMap<>(r);
-      // The fixture predates the Python transformer's "-out" result ids; the
-      // current Python adapter emits "{call_id}-out" (checked by running it), as Java does.
-      if (AceRecord.TOOL_RESULT.equals(e.get("event_type"))) e.put("event_id", ((String) e.get("event_id")).replaceAll("-result$", "-out"));
-      expected.add(e);
-    }
-    assertEquals(expected, records.stream().map(BedrockAgentsAdapterTest::comparable).toList());
+    assertEquals(c.get("records"), records.stream().map(BedrockAgentsAdapterTest::comparable).toList());
     for (int i = 1; i < records.size(); i++) assertTrue(records.get(i).timestamp().isAfter(records.get(i - 1).timestamp()));
   }
 
@@ -102,7 +94,7 @@ class BedrockAgentsAdapterTest {
     return value;
   }
 
-  /** As Python's model_dump(exclude_none, exclude_defaults), without the timestamp. */
+  /** As build_fixtures.py dumps a record: model_dump(exclude_none), without metadata, attachments, content_type or timestamp. */
   private static Map<String, Object> comparable(AceRecord r) {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("event_id", r.eventId());
@@ -111,7 +103,7 @@ class BedrockAgentsAdapterTest {
     out.put("event_type", r.eventType());
     if (r.participantId() != null) out.put("participant_id", r.participantId());
     if (r.content() != null) out.put("content", r.content());
-    if (!AceRecord.MESSAGE.equals(r.category())) out.put("category", r.category());
+    out.put("category", r.category());
     if (r.interactionId() != null) out.put("interaction_id", r.interactionId());
     if (r.variable() != null) out.put("variable", r.variable());
     return out;
@@ -188,6 +180,26 @@ class BedrockAgentsAdapterTest {
     // Each result carries its call's name, though the calls were posted with the first turn.
     List<Map<String, Object>> results = beacon.entries().stream().filter(e -> "tool_result".equals(e.get("type"))).toList();
     assertEquals(List.of(ToolSpecs.RECALL_TOOL_NAME, "refund"), results.stream().map(e -> ((Map<?, ?>) e.get("variable")).get("Name")).toList());
+  }
+
+  @Test
+  void runningOutOfRoundTripsHandsTheRoundBack() {
+    FakeBedrock bedrock = new FakeBedrock(List.of(List.of(control("inv-9", memoryCall("tier"))), List.of(chunk("You're Gold tier."))));
+    adapter = new BedrockAgentsAdapter(options, bedrock, "AG", "AL");
+    ContextAuth dana = beacon.contextAuth("dana");
+
+    BedrockAgentTurn turn = adapter.invoke("What tier am I?", InvokeOptions.builder("s9", CallOptions.of(dana)).maxRoundTrips(1).build());
+    assertEquals(1, bedrock.requests.size());
+    assertEquals("inv-9", turn.returnControl().invocationId());
+    BedrockAgentTurn last = adapter.invoke(null, InvokeOptions.builder("s9", CallOptions.of(dana)).invocationId("inv-9").build());
+    adapter.endSession("s9");
+
+    assertEquals("You're Gold tier.", last.text());
+    SessionState resumed = bedrock.requests.get(1).sessionState();
+    assertEquals("inv-9", resumed.invocationId());
+    List<InvocationResultMember> results = resumed.returnControlInvocationResults();
+    assertEquals(1, results.size());
+    assertTrue(results.get(0).functionResult().responseBody().get("TEXT").body().contains("Prefers email"));
   }
 
   @Test

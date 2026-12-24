@@ -175,10 +175,14 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
 
   invocations.forEach((invocation, number) => {
     if (invocation.inputText)
-      add(`${turnId}-${number}-input`, 'user_message', undefined, { participant_id: opts.ownerParticipantId, content: invocation.inputText });
+      add(`${turnId}-${number}-input`, 'user_message', undefined, {
+        participant_id: opts.ownerParticipantId,
+        category: 'Message',
+        content: invocation.inputText,
+      });
     const state = invocation.sessionState ?? {};
     const results = ((state.returnControlInvocationResults ?? []) as Obj[]).map(unwrap);
-    callIds(state.invocationId ?? turnId, results).forEach((id, i) => result(`${id}-result`, nameOf(results[i]!), responseBodyText(results[i]!.responseBody)));
+    callIds(state.invocationId ?? turnId, results).forEach((id, i) => result(`${id}-out`, nameOf(results[i]!), responseBodyText(results[i]!.responseBody)));
 
     const open = new Map<string, [string, string]>(); // traceId → [record id, tool name]
     for (const event of invocation.events ?? []) {
@@ -219,7 +223,7 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
     }
   });
   const text = answer.join('');
-  if (text.trim()) add(`${turnId}-answer`, 'agent_response', undefined, { participant_id: agent, content: text });
+  if (text.trim()) add(`${turnId}-answer`, 'agent_response', undefined, { participant_id: agent, category: 'Message', content: text });
   return records;
 }
 
@@ -265,7 +269,7 @@ function traceResult(obs: Obj, when: Date | undefined, result: Emit, open: Map<s
     output = code.executionError || code.executionOutput || (code.executionTimeout ? '[timeout]' : '');
   } else if (obs.agentCollaboratorInvocationOutput) output = obs.agentCollaboratorInvocationOutput.output?.text ?? '';
   else return;
-  result(`${id}-result`, name, output, when);
+  result(`${id}-out`, name, output, when);
 }
 
 /** One `invoke()`: the answer, every raw event, and any return control left for the caller. */
@@ -381,7 +385,9 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
    * the `actionGroup` your agent was created with; `validPackIds` pins the pack
    * ids this agent advertises. To continue after `turn.returnControl`, pass
    * `undefined` text with `returnControlResults` and `invocationId`; memory
-   * results from the same round are added for you.
+   * results from the same round are added for you. If `maxRoundTrips` runs
+   * out while Bedrock waits on recall or pack answers, `turn.returnControl` is
+   * set too; resume with `undefined` text and that `invocationId` alone.
    */
   async invoke(inputText: string | undefined, opts: InvokeOptions): Promise<BedrockAgentTurn> {
     if (!this.client) throw new Error('BedrockAgentsAdapter.invoke needs client: new BedrockAgentRuntimeClient({...})');
@@ -403,7 +409,9 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     let invocationId = opts.invocationId;
     const held = this.held.get(sessionId)?.get(opts.auth);
     this.held.get(sessionId)?.delete(opts.auth);
-    if (results.length && held && (invocationId === undefined || invocationId === held[0])) {
+    // Held results go with the caller's own, or alone when the caller
+    // resumes a round that ran out of round trips (its invocationId).
+    if (held && (invocationId === undefined || invocationId === held[0]) && (results.length || invocationId !== undefined)) {
       invocationId = held[0];
       results = [...held[1], ...results];
     }
@@ -412,6 +420,11 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     const allEvents: Obj[] = [];
     let text: string | undefined = inputText;
     let pending: Obj | undefined;
+    let control: Obj | undefined;
+    const hold = (id: string | undefined, memoryResults: Obj[]) => {
+      if (!this.held.has(sessionId)) this.held.set(sessionId, new Map());
+      this.held.get(sessionId)!.set(opts.auth, [id ?? '', memoryResults]);
+    };
     try {
       for (let round = 0; round < Math.max(1, opts.maxRoundTrips ?? 5); round++) {
         const state: Obj = { ...baseState };
@@ -432,7 +445,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
         invocations.push({ inputText: text ?? null, sessionState: state, events });
         text = undefined;
         results = [];
-        const control = events.find((e) => e.returnControl)?.returnControl as Obj | undefined;
+        control = events.find((e) => e.returnControl)?.returnControl as Obj | undefined;
         if (!control) break;
         const inputs = ((control.invocationInputs ?? []) as Obj[]).map(unwrap);
         const memory = inputs.filter((i) => i.actionGroup === this.actionGroupName);
@@ -441,14 +454,18 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
         invocationId = control.invocationId;
         if (memory.length < inputs.length) {
           // Bedrock wants every result of a round together: hold ours until the caller answers its own.
-          if (memoryResults.length) {
-            if (!this.held.has(sessionId)) this.held.set(sessionId, new Map());
-            this.held.get(sessionId)!.set(opts.auth, [invocationId ?? '', memoryResults]);
-          }
+          if (memoryResults.length) hold(invocationId, memoryResults);
           pending = control;
           break;
         }
         results = memoryResults;
+      }
+      if (results.length) {
+        // Out of round trips with our answers unsent: Bedrock is still waiting,
+        // so hold them and hand the round back (resume with
+        // invoke(undefined, { invocationId: turn.returnControl.invocationId })).
+        hold(invocationId, results);
+        pending = control;
       }
     } finally {
       if (invocations.length) {
