@@ -240,3 +240,45 @@ async def test_memory_blocks_come_before_the_context(mock_async_clients) -> None
     system = system_text(llm.seen[0])
     assert system.index("You are brief.") < system.index("Always be polite.") < system.index("Gold tier")
     assert [m.role for m in await memory.aget_all()] == ["user", "assistant"]
+
+
+async def test_a_return_direct_tool_is_ingested(mock_async_clients) -> None:
+    adapter = LlamaIndexAdapter("bot", context_mode="manual")
+    direct = FunctionTool.from_defaults(lookup_order, return_direct=True)
+    agent = FunctionAgent(llm=scripted(call("lookup_order", {"order_id": "E5"})), tools=[direct])
+
+    await adapter.run(agent, "Where is E5?", session_id="ses-8", auth=ctx_auth("i", aid="bot"))
+    await adapter.close()
+
+    assert [e["type"] for e in _entries(mock_async_clients)] == [
+        "user_message", "tool_call", "tool_result", "agent_response"]
+
+
+async def test_a_failing_on_event_cancels_the_run_and_restores_the_memory(mock_async_clients) -> None:
+    adapter = LlamaIndexAdapter("bot", context_mode="manual")
+    agent = _agent(scripted(call("lookup_order", {"order_id": "F6"}), final("F6 shipped.")), adapter)
+    ctx = Context(agent)
+    memory = ChatMemoryBuffer.from_defaults()
+
+    def hang_up(event: object) -> None:
+        raise ConnectionError("client went away")
+
+    with pytest.raises(ConnectionError):
+        await adapter.run(agent, "Where is F6?", session_id="ses-9", auth=ctx_auth("j", aid="bot"), ctx=ctx,
+                          memory=memory, on_event=hang_up)
+    await adapter.close()
+
+    assert await ctx.store.get("memory") is memory
+    mock_async_clients["ingestion"].add_entries.assert_not_awaited()
+
+
+async def test_bound_tools_without_a_session_leave_it_to_the_fallback(mock_async_clients) -> None:
+    adapter = LlamaIndexAdapter("bot", context_mode="manual")
+    adapter._beacon.get_context = AsyncMock(return_value=CONTEXT)
+    recall, _ = adapter.default_tools(auth=ctx_auth("k", aid="bot"))
+
+    await recall.acall(topic="")
+    await adapter.close()
+
+    # None, not "": the Beacon side falls back to the owner's latest conversation only on None.
+    assert adapter._beacon.get_context.await_args.args[0] is None

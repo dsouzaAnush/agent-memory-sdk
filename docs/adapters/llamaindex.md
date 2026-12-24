@@ -45,8 +45,8 @@ every user and concurrent runs never mix. It works for `FunctionAgent`,
 
 The context reaches the model through a wrapper around your memory for that
 run; nothing extra is written to the memory, which holds the chat history
-exactly as it would without the adapter. Without `memory=` the run gets a new
-`ChatMemoryBuffer`, as LlamaIndex does. To resume a run's `Context`, pass
+exactly as it would without the adapter. Without `memory=` the run gets the
+`ChatMemoryBuffer` LlamaIndex itself would build, sized to the agent's model. To resume a run's `Context`, pass
 `ctx=ctx`: the memory stored in it is used, and it is stored back unwrapped
 when the run ends.
 
@@ -57,7 +57,7 @@ posted. Agent Memory failures are logged and never fail the run.
 
 To stream, pass `on_event=`: it is called (or awaited) with each workflow
 event (`AgentStream` tokens, `ToolCall`, `ToolCallResult`, ...) before `run`
-returns the output.
+returns the output. If it raises, the run is cancelled and the error propagates.
 
 To bind the tools to one conversation instead, pass `session_id` and
 `auth=` to `default_tools()`, `make_context_retrieval_tool()` or

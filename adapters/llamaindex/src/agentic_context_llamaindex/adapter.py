@@ -88,7 +88,7 @@ def _not_ready(message: str) -> str:
 class _Run:
     """One run's conversation and end user, as its tools see them."""
 
-    session_id: str
+    session_id: str | None
     owner_id: str | None
     auth: PerCallAuth
     context: Any = None  # the system ChatMessage added to every model call
@@ -165,18 +165,16 @@ def _run_memory_class() -> type:
     return RunMemory
 
 
-def _turn_items(turn: str, user_msg: Any, output: Any) -> list[dict[str, Any]]:
+def _turn_items(turn: str, user_msg: Any, results: list[Any], output: Any) -> list[dict[str, Any]]:
     """Responses items for one run: the user's message, each tool call and
-    result (``AgentOutput.tool_calls``), and the final answer."""
+    result (the run's ``ToolCallResult`` events), and the final answer."""
     items: list[dict[str, Any]] = []
     text = user_msg if isinstance(user_msg, str) else getattr(user_msg, "content", None)
     if text:
         items.append({"type": "message", "role": "user", "content": text,
                       "id": f"{turn}-user", "timestamp": _now()})
-    for call in getattr(output, "tool_calls", None) or []:
-        tool_output = getattr(call, "tool_output", None)
-        if tool_output is None:
-            continue  # a selection the run never executed
+    for call in results:
+        tool_output = call.tool_output
         call_id = call.tool_id or f"call_{uuid.uuid4().hex[:24]}"
         when = _now()
         items.append({"type": "function_call", "call_id": call_id, "name": call.tool_name,
@@ -290,7 +288,7 @@ class LlamaIndexAdapter(ItemsAdapterBase):
         or for the run's when it has no ``auth`` of its own."""
         tools = _sdk("default_tools", "llama_index.core.tools")
         if auth is not None:
-            bound = _Run(session_id or "", owner_id, self.check_auth(auth))
+            bound = _Run(session_id, owner_id, self.check_auth(auth))
 
             async def call_bound(**arguments: Any) -> str:
                 result: str = await answer(bound, **arguments)
@@ -337,8 +335,8 @@ class LlamaIndexAdapter(ItemsAdapterBase):
         ``AgentOutput``.
 
         ``memory`` is the conversation's LlamaIndex memory (a ``Memory`` or
-        ``ChatMemoryBuffer``; a new ``ChatMemoryBuffer`` when omitted, as
-        LlamaIndex itself does). ``on_event`` is called (or awaited) with each
+        ``ChatMemoryBuffer``; when omitted, the ``ChatMemoryBuffer`` LlamaIndex
+        itself would build). ``on_event`` is called (or awaited) with each
         streamed workflow event, for token streaming.
         ``context_pack_catalog=False`` leaves the context-pack instruction and
         catalog out of the prompt. Agent Memory failures are logged and never
@@ -347,6 +345,7 @@ class LlamaIndexAdapter(ItemsAdapterBase):
         user = self.check_auth(auth)
         llms = _sdk("run", "llama_index.core.llms")
         memory_module = _sdk("run", "llama_index.core.memory")
+        events = _sdk("run", "llama_index.core.agent.workflow")
 
         block = ""
         try:
@@ -363,26 +362,38 @@ class LlamaIndexAdapter(ItemsAdapterBase):
         ctx = run_kwargs.get("ctx")
         if memory is None and ctx is not None:
             memory = await ctx.store.get("memory", default=None)  # a resumed run keeps its memory
-        primary = memory if memory is not None else memory_module.ChatMemoryBuffer.from_defaults()
-        wrapped = _run_memory_class()(primary=primary, run=run)
-        if ctx is not None:
-            await ctx.store.set("memory", wrapped)
+        if memory is None:  # what LlamaIndex builds: a buffer sized to the (root) agent's model
+            root = agent.agents[agent.root_agent] if hasattr(agent, "root_agent") else agent
+            memory = memory_module.ChatMemoryBuffer.from_defaults(llm=getattr(root, "llm", None))
+        wrapped = _run_memory_class()(primary=memory, run=run)
 
-        handler = agent.run(user_msg, memory=wrapped, **run_kwargs)
+        results: list[Any] = []  # ToolCallResult events: AgentOutput.tool_calls misses return_direct ones
+        handler = None
         try:
-            if on_event is not None:
-                async for event in handler.stream_events():
+            if ctx is not None:
+                await ctx.store.set("memory", wrapped)
+            handler = agent.run(user_msg, memory=wrapped, **run_kwargs)
+            async for event in handler.stream_events():
+                if isinstance(event, events.ToolCallResult):
+                    results.append(event)
+                if on_event is not None:
                     result = on_event(event)
                     if inspect.isawaitable(result):
                         await result
             output = await handler
+        except BaseException:
+            if handler is not None and not handler.done():
+                await handler.cancel_run()  # never leave the agent running unseen
+            raise
         finally:
             # The run's Context outlives it (resume, serialize): hand back the plain memory.
-            await handler.ctx.store.set("memory", primary)
+            run_ctx = ctx if ctx is not None else getattr(handler, "ctx", None)
+            if run_ctx is not None:
+                await run_ctx.store.set("memory", memory)
 
         turn = uuid.uuid4().hex
         try:
-            await self.push_items(session_id, _turn_items(turn, user_msg, output), owner_id=owner_id,
+            await self.push_items(session_id, _turn_items(turn, user_msg, results, output), owner_id=owner_id,
                                   interaction_id=turn, auth=user)
         except Exception:  # ingestion is best-effort: never fail the run
             logger.warning("[LlamaIndex] ingest failed [session=%s]", session_id[:8], exc_info=True)

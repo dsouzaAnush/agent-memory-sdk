@@ -67,5 +67,5 @@ def mock_sync_clients():
 
 
 # The framework SDK is not in every environment.
-if importlib.util.find_spec("llama_index.core") is None:
+if importlib.util.find_spec("llama_index") is None:
     collect_ignore_glob = ["test_*.py"]
