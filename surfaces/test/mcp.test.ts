@@ -231,4 +231,13 @@ describe('generated MCP server', () => {
     expect(JSON.parse(sent[0]!.body!)).toMatchObject({ conversationId: 'c1', conversationOwnerId: 'owner-1' });
     expect(JSON.parse(sent[0]!.body!).ownerType).not.toBe('employee');
   });
+
+  it('returns a bare-list response as text only, never as array structuredContent', async () => {
+    const { client } = await connect({ respond: () => Response.json([]) });
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'conversations_list')!;
+    expect(tool.outputSchema).toBeUndefined();
+    const result = await client.callTool({ name: 'conversations_list', arguments: {} });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toBeUndefined();
+  });
 });

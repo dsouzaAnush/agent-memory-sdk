@@ -122,6 +122,13 @@ function without(schema: ObjectSchema, names: string[]): ObjectSchema | undefine
   return { ...schema, properties, ...(schema.required && { required: schema.required.filter((name) => !names.includes(name)) }) };
 }
 
+/** Whether `schema` (or the `$defs` entry its root `$ref` names) describes a JSON object. */
+function isObjectSchema(schema: ObjectSchema | undefined): boolean {
+  const ref = schema?.$ref?.match(/^#\/\$defs\/(.+)$/)?.[1];
+  const root = ref ? (schema?.$defs?.[ref] as ObjectSchema | undefined) : schema;
+  return root?.type === 'object';
+}
+
 /**
  * The tool with the bound parameters taken out of its input schema, so a
  * model can neither see nor send them (`additionalProperties: false` rejects
@@ -151,6 +158,9 @@ function withoutBound(tool: Tool, bound: Bound, readOnly: boolean): Tool {
     ...tool,
     inputSchema: { ...schema, properties, required, ...(schema.$defs && { $defs: defs }) } as Tool['inputSchema'],
     ...(annotations && { annotations }),
+    // MCP requires an object outputSchema and object structuredContent. A response that may be a
+    // bare list (conversations) stays text only: without outputSchema the generated call sends no structuredContent.
+    outputSchema: isObjectSchema(tool.outputSchema as ObjectSchema | undefined) ? tool.outputSchema : undefined,
   };
 }
 
