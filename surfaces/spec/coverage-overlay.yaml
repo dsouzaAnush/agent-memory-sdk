@@ -1,0 +1,557 @@
+# OpenAPI Overlay: operations and parameters the Agent Memory CLI (sf ace) calls
+# that typescript/spec/openapi.yaml does not describe yet.
+#
+# STAGING AREA. Everything here is meant to be folded into openapi.yaml (and its
+# forge-overlay.yaml group.method ids) once reviewed; it lives here only because
+# openapi.yaml is pinned by the Java SDK's tests. Nothing in this file is
+# CLI-specific presentation: flag names, ordering and CLI routing live in
+# cli-overlay.yaml.
+#
+# Source of every addition: sf-plugin-ace src/contracts.ts (operation table and
+# zod bodies), messages/*.md and docs/API-COVERAGE.md (live evidence, CP org,
+# 2026-12-16). No field is invented: where the CLI does not model a response,
+# the schema is a permissive object described as "not yet documented".
+# Descriptions ship into the docs and MCP tool descriptions, so they are written
+# for API readers; where a fact comes from is kept in YAML comments.
+#
+# The last section states facts every surface shares as x-agent-memory-*
+# extensions (Forge copies operation-level x- keys into plugins and MCP tools):
+#   operation  x-agent-memory-auth: beacon | instance
+#                beacon   = runtime bearer (bearerAuth) on the Beacon host
+#                instance = Salesforce core OAuth (salesforceOAuth) on the org instance URL
+#              x-agent-memory-read-only: true   a POST that only reads
+#   parameter  x-agent-memory-binding: agentId | ownerId | ownerType | profileId |
+#              (and body  profileType | dataspace | apiVersion
+#              property)  the caller identity the value is bound to. scripts/generate.ts
+#                         collects them per operation into x-agent-memory-bindings.
+overlay: 1.0.0
+info:
+  title: Agent Memory CLI coverage (staging)
+  version: 1.0.0
+actions:
+  - target: $.tags
+    description: Configuration surface for memory categories and their prompts.
+    update:
+      name: memoryConfiguration
+      description: |
+        Memory categories and memory category prompts on the Salesforce Connect
+        REST surface (org instance URL, Salesforce core OAuth), like agentConfiguration.
+
+  # ---------------------------------------------------------------- parameters
+  # Runtime list filters the CLI sends and the spec does not list.
+  - target: "$.paths['/api/v1/agentic/conversations'].get.parameters"
+    update:
+      name: page_size
+      in: query
+      description: Results per page.
+      schema: { type: integer, minimum: 1, maximum: 200 }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get.parameters"
+    update:
+      name: page_size
+      in: query
+      description: Results per page.
+      schema: { type: integer, minimum: 1, maximum: 200 }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get.parameters"
+    update:
+      name: type
+      in: query
+      description: Entry type filter, such as user_message.
+      schema: { type: string }
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get.parameters"
+    update:
+      name: page_size
+      in: query
+      # The CLI sets no upper bound here, unlike the list operations.
+      description: Results per page.
+      schema: { type: integer, minimum: 1 }
+
+  # POST /context: the CLI sends latency_budget (published runtime field table).
+  - target: $.components.schemas.ContextPackRequest.properties
+    update:
+      latency_budget:
+        type: string
+        enum: [QUICK, EXTENDED]
+        description: Assembly budget for pack data needs.
+
+  # Memory writes: the CLI sends per-memory metadata (live create with metadata, 2026-12-16).
+  - target: $.components.schemas.MemoryWrite.properties
+    update:
+      metadata:
+        type: object
+        additionalProperties: true
+        description: Free-form metadata stored with the memory.
+
+  # ---------------------------------------------------------- new components
+  - target: $.components.parameters
+    update:
+      # Live on CP: context reads got 403 without it and 200 with it (also with an
+      # org-exchanged token on runtime-context-packs). The spec only had agent_id.
+      CtxAgentIdHeader:
+        name: ctx-agent-id
+        in: header
+        required: true
+        description: The agent's API name, the same value as `agent_id`. Context reads are rejected (403) without it.
+        schema: { type: string }
+      MemoryIdPath:
+        name: memoryId
+        in: path
+        required: true
+        schema: { type: string }
+      MemoryCategoryNamePath:
+        name: memoryCategoryName
+        in: path
+        required: true
+        description: Custom memory category API name.
+        schema: { $ref: '#/components/schemas/MemoryCategoryName' }
+      PromptIdPath:
+        name: promptId
+        in: path
+        required: true
+        description: Memory category prompt record ID.
+        schema: { type: string }
+
+  - target: $.components.schemas
+    update:
+      ConversationUpdateRequest:
+        type: object
+        required: [name]
+        description: |
+          The Update Conversation reference leaves the body unspecified; {"name": ...}
+          renamed a conversation live on CP (2026-12-16, 202 `renamed`).
+        properties:
+          name: { type: string, description: New conversation name. }
+      MemoryCategoryName:
+        type: string
+        description: Custom category API name. Letters, digits and single underscores; no trailing underscore and no sys_ prefix.
+        pattern: '^(?!sys_)[A-Za-z](?!.*__)[A-Za-z0-9_]*[A-Za-z0-9]$|^[A-Za-z]$'
+      MemoryCategoryLifetime:
+        type: string
+        enum: [DECAYING, DURABLE]
+      MemoryCategoryInput:
+        type: object
+        required: [memoryCategoryName, label, decayDurationSeconds]
+        description: DURABLE categories require decayDurationSeconds 0. Name, lifetime and decay cannot change after creation.
+        additionalProperties: false
+        properties:
+          memoryCategoryName: { $ref: '#/components/schemas/MemoryCategoryName' }
+          label: { type: string, minLength: 1, maxLength: 80 }
+          decayDurationSeconds: { type: integer, minimum: 0 }
+          lifetime: { $ref: '#/components/schemas/MemoryCategoryLifetime' }
+          dataspaceName: { type: string, minLength: 1 }
+          description: { type: string }
+      MemoryCategoryUpdate:
+        type: object
+        required: [label, decayDurationSeconds]
+        description: decayDurationSeconds must equal the current value.
+        additionalProperties: false
+        properties:
+          label: { type: string, minLength: 1, maxLength: 80 }
+          decayDurationSeconds: { type: integer, minimum: 0 }
+          description: { type: string }
+          lifetime: { $ref: '#/components/schemas/MemoryCategoryLifetime' }
+          dataspaceName: { type: string, minLength: 1 }
+          memoryCategoryName: { $ref: '#/components/schemas/MemoryCategoryName' }
+      MemoryCategory:
+        type: object
+        additionalProperties: true
+        # Not modelled by the CLI, which passes upstream JSON through unchanged.
+        description: A memory category. Response shape not yet documented.
+      MemoryCategoryCollection:
+        type: object
+        additionalProperties: true
+        # Only the fields the CLI reads for offset paging are modelled.
+        description: |
+          One page of custom categories (system sys_ categories are not listed). Only the
+          paging fields are documented; other fields may be present.
+        properties:
+          categoriesList:
+            type: array
+            items: { $ref: '#/components/schemas/MemoryCategory' }
+          offset: { type: integer }
+          limit: { type: integer }
+      MemoryPromptInput:
+        type: object
+        required: [label, dataspaceName, promptContent]
+        description: New prompts are inactive and unassociated.
+        additionalProperties: false
+        properties:
+          label: { type: string, pattern: '^\S+$', description: Prompt labels cannot contain spaces. }
+          dataspaceName: { type: string, minLength: 1 }
+          promptContent: { type: string, minLength: 1 }
+      MemoryPromptUpdate:
+        type: object
+        minProperties: 1
+        description: Send only the fields to change. To start curation, set memoryCategory and isActive true.
+        additionalProperties: false
+        properties:
+          promptContent: { type: string, minLength: 1 }
+          memoryCategory:
+            type: object
+            required: [name]
+            additionalProperties: false
+            properties:
+              name: { $ref: '#/components/schemas/MemoryCategoryName' }
+          isActive: { type: boolean }
+      MemoryPrompt:
+        type: object
+        additionalProperties: true
+        # Not modelled by the CLI, which passes upstream JSON through unchanged.
+        description: A memory category prompt. Response shape not yet documented.
+      PassThrough:
+        type: object
+        additionalProperties: true
+        # Not modelled by the CLI, which passes upstream JSON through unchanged.
+        description: Response shape not yet documented.
+
+  # ------------------------------------------------------- runtime operations
+  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}']"
+    update:
+      patch:
+        operationId: conversations.update
+        summary: Rename a conversation
+        tags: [ingestion]
+        parameters:
+          - $ref: '#/components/parameters/AgentIdHeader'
+          - $ref: '#/components/parameters/ConversationIdPath'
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversationUpdateRequest' }
+        responses:
+          '202': { $ref: '#/components/responses/Lifecycle' }
+          default: { $ref: '#/components/responses/Error' }
+      delete:
+        operationId: conversations.delete
+        summary: Soft-delete a conversation
+        tags: [ingestion]
+        # Verified live on CP, 2026-12-16; the CLI does not record the success status.
+        description: The success status is not yet documented.
+        parameters:
+          - $ref: '#/components/parameters/AgentIdHeader'
+          - $ref: '#/components/parameters/ConversationIdPath'
+        responses:
+          '2XX':
+            description: Deleted.
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/PassThrough' }
+          default: { $ref: '#/components/responses/Error' }
+
+  - target: $.paths
+    update:
+      /api/v1/agentic/memory/{memoryId}:
+        get:
+          operationId: memory.get
+          summary: Read one memory by its identifier
+          tags: [memory]
+          description: |
+            The reference defaults `category` to PROFILE_FACT, but on CP omitting it
+            returned 403 and sys_PROFILE_FACT returned 200, so it is required here.
+          parameters:
+            - $ref: '#/components/parameters/MemoryIdPath'
+            - $ref: '#/components/parameters/ProfileIdQuery'
+            - $ref: '#/components/parameters/ProfileTypeQuery'
+            - $ref: '#/components/parameters/CategoryQuery'
+            - $ref: '#/components/parameters/MemoryAgentIdHeader'
+            - name: include_metadata
+              in: query
+              description: Return the memory's metadata.
+              schema: { type: boolean, default: false }
+          responses:
+            '200':
+              # Not modelled by the CLI, which passes upstream JSON through unchanged.
+              description: The memory. Response shape not yet documented.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/PassThrough' }
+            default: { $ref: '#/components/responses/Error' }
+
+      # --------------------------------------------- configuration operations
+      /services/data/v{version}/ssot/agentic/memory-category:
+        servers:
+          - url: https://{instance}
+            description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+            variables:
+              instance: { default: example.my.salesforce.com }
+        get:
+          operationId: memory.categories.list
+          summary: List custom memory categories
+          tags: [memoryConfiguration]
+          description: System categories (sys_ prefix) are not listed.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - name: limit
+              in: query
+              schema: { type: integer, minimum: 1, maximum: 200 }
+            - name: offset
+              in: query
+              description: Skip count. Omit or 0 on the first page.
+              schema: { type: integer, minimum: 0 }
+          responses:
+            '200':
+              description: One page of custom categories.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryCategoryCollection' }
+            default: { $ref: '#/components/responses/Error' }
+        post:
+          operationId: memory.categories.create
+          summary: Create a custom memory category
+          tags: [memoryConfiguration]
+          description: |
+            New categories become active after Data 360 provisions them. Name,
+            lifetime and decay cannot change later.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/MemoryCategoryInput' }
+          responses:
+            '2XX':
+              description: The new category.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryCategory' }
+            default: { $ref: '#/components/responses/Error' }
+
+      /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}:
+        servers:
+          - url: https://{instance}
+            description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+            variables:
+              instance: { default: example.my.salesforce.com }
+        get:
+          operationId: memory.categories.get
+          summary: Read a custom memory category by API name
+          tags: [memoryConfiguration]
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - $ref: '#/components/parameters/MemoryCategoryNamePath'
+          responses:
+            '200':
+              description: The category.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryCategory' }
+            default: { $ref: '#/components/responses/Error' }
+        put:
+          operationId: memory.categories.update
+          summary: Update a custom memory category label or description
+          tags: [memoryConfiguration]
+          description: decayDurationSeconds must equal the current value.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - $ref: '#/components/parameters/MemoryCategoryNamePath'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/MemoryCategoryUpdate' }
+          responses:
+            '2XX':
+              description: The updated category.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryCategory' }
+            default: { $ref: '#/components/responses/Error' }
+        delete:
+          operationId: memory.categories.delete
+          summary: Delete a custom memory category
+          tags: [memoryConfiguration]
+          description: Delete the prompt that references the category first.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - $ref: '#/components/parameters/MemoryCategoryNamePath'
+          responses:
+            '2XX':
+              description: Deleted.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/PassThrough' }
+            default: { $ref: '#/components/responses/Error' }
+
+      /services/data/v{version}/ssot/agentic/memory-category/prompts:
+        servers:
+          - url: https://{instance}
+            description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+            variables:
+              instance: { default: example.my.salesforce.com }
+        get:
+          operationId: memory.prompts.list
+          summary: List memory category prompts
+          tags: [memoryConfiguration]
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+          responses:
+            '200':
+              # Not modelled by the CLI, which passes upstream JSON through unchanged.
+              description: The prompts. Response shape not yet documented.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/PassThrough' }
+            default: { $ref: '#/components/responses/Error' }
+        post:
+          operationId: memory.prompts.create
+          summary: Create a memory category prompt
+          tags: [memoryConfiguration]
+          description: New prompts start inactive and unassociated. The reference documents 200; CP returned 201.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/MemoryPromptInput' }
+          responses:
+            '200':
+              description: The new prompt (documented status).
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryPrompt' }
+            '201':
+              description: The new prompt (observed status).
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryPrompt' }
+            default: { $ref: '#/components/responses/Error' }
+
+      /services/data/v{version}/ssot/agentic/memory-category/prompts/{promptId}:
+        servers:
+          - url: https://{instance}
+            description: Org instance URL from the Salesforce OAuth exchange, not the Beacon host.
+            variables:
+              instance: { default: example.my.salesforce.com }
+        get:
+          operationId: memory.prompts.get
+          summary: Read a memory category prompt
+          tags: [memoryConfiguration]
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - $ref: '#/components/parameters/PromptIdPath'
+          responses:
+            '200':
+              description: The prompt.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryPrompt' }
+            default: { $ref: '#/components/responses/Error' }
+        patch:
+          operationId: memory.prompts.update
+          summary: Change, associate or activate a memory category prompt
+          tags: [memoryConfiguration]
+          description: Send only the fields to change. To start curation, set memoryCategory and isActive true.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - $ref: '#/components/parameters/PromptIdPath'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/MemoryPromptUpdate' }
+          responses:
+            '2XX':
+              description: The updated prompt.
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/MemoryPrompt' }
+            default: { $ref: '#/components/responses/Error' }
+        delete:
+          operationId: memory.prompts.delete
+          summary: Delete a memory category prompt
+          tags: [memoryConfiguration]
+          description: To pause curation instead, set isActive false. The reference documents 200; CP returned 204.
+          security:
+            - salesforceOAuth: []
+          parameters:
+            - $ref: '#/components/parameters/ApiVersionPath'
+            - $ref: '#/components/parameters/PromptIdPath'
+          responses:
+            '200': { $ref: '#/components/responses/Ok' }
+            '204':
+              description: Deleted.
+            default: { $ref: '#/components/responses/Error' }
+
+  # ===================================================== shared API facts
+  # Stated once here for every surface (CLI, docs, MCP); keep these actions last
+  # so they also reach the operations added above.
+
+  # ctx-agent-id on the context reads (see CtxAgentIdHeader).
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters"
+    update: { $ref: '#/components/parameters/CtxAgentIdHeader' }
+  - target: "$.paths['/api/v1/agentic/context'].post.parameters"
+    update: { $ref: '#/components/parameters/CtxAgentIdHeader' }
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters"
+    update: { $ref: '#/components/parameters/CtxAgentIdHeader' }
+
+  # Auth: every operation is beacon unless it requires salesforceOAuth.
+  - target: '$.paths[*][?@.operationId]'
+    update: { x-agent-memory-auth: beacon }
+  - target: '$.paths[*][?@.security[0].salesforceOAuth]'
+    update: { x-agent-memory-auth: instance }
+
+  # A POST that only reads: assembles and returns a context pack, stores nothing.
+  - target: "$.paths['/api/v1/agentic/context'].post"
+    update: { x-agent-memory-read-only: true }
+
+  # Identity bindings.
+  - target: "$.components.parameters['AgentIdHeader','ContextAgentIdHeader','MemoryAgentIdHeader','CtxAgentIdHeader']"
+    update: { x-agent-memory-binding: agentId }
+  - target: "$.components.parameters['OwnerIdHeader','OwnerIdQuery']"
+    update: { x-agent-memory-binding: ownerId }
+  - target: "$.components.parameters['OwnerTypeQuery','OwnerTypeRequiredQuery']"
+    update: { x-agent-memory-binding: ownerType }
+  - target: $.components.parameters.ProfileIdQuery
+    update: { x-agent-memory-binding: profileId }
+  - target: $.components.parameters.ProfileTypeQuery
+    update: { x-agent-memory-binding: profileType }
+  - target: "$.components.parameters['DataspaceHeader','SfdcDataspaceHeader','CtxDataspaceHeader']"
+    update: { x-agent-memory-binding: dataspace }
+  - target: $.components.parameters.ApiVersionPath
+    update: { x-agent-memory-binding: apiVersion }
+  # Inline parameters and body fields that carry the same identity.
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?@.name=='agent_id' && @.in=='query']"
+    update: { x-agent-memory-binding: agentId }
+  - target: "$.paths['/api/v1/agentic/context'].get.parameters[?@.name=='owner_id' && @.in=='query']"
+    update: { x-agent-memory-binding: ownerId }
+  - target: "$.paths['/api/v1/agentic/runtime-context-packs'].get.parameters[?@.name=='agentApiName']"
+    update: { x-agent-memory-binding: agentId }
+  - target: $.components.schemas.ContextPackRequest.properties.agent_id
+    update: { x-agent-memory-binding: agentId }
+  - target: $.components.schemas.ContextPackRequest.properties.owner_id
+    update: { x-agent-memory-binding: ownerId }
+  - target: $.components.schemas.ContextPackRequest.properties.owner_type
+    update: { x-agent-memory-binding: ownerType }
+  # The pack resolver also reads params.owner_id; the SDKs overwrite it with the
+  # trusted owner (typescript/src/client.ts, retrieval.py), and so must every surface.
+  - target: $.components.schemas.ContextPackRequest.properties.params
+    update:
+      properties:
+        owner_id: { type: string, description: Owner the pack resolves for. Always the request's owner., x-agent-memory-binding: ownerId }
+  # The conversation owner is identity too. (dataspaceName in agent and memory
+  # category bodies stays an argument: choosing the data space is what those
+  # admin configuration writes are for.)
+  - target: "$.components.schemas['CreateConversationRequest','CreateSessionRequest','AddEntriesRequest'].properties.conversationOwnerId"
+    update: { x-agent-memory-binding: ownerId }
+  - target: "$.components.schemas['CreateConversationRequest','CreateSessionRequest'].properties.ownerType"
+    update: { x-agent-memory-binding: ownerType }
