@@ -6,6 +6,8 @@ package io.github.dsouzaanush.agentmemory;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -30,6 +32,8 @@ public final class PyJson {
 
   private PyJson() {}
 
+  private static final char[] HEX = "0123456789abcdef".toCharArray();
+
   /** Python {@code json.dumps(value)}. */
   public static String dumps(Object value) {
     return dumps(value, false);
@@ -39,6 +43,13 @@ public final class PyJson {
   public static String dumps(Object value, boolean sortKeys) {
     StringBuilder out = new StringBuilder();
     dump(value, sortKeys, ", ", ": ", true, out);
+    return out.toString();
+  }
+
+  /** Python {@code json.dumps(value, separators=(",", ":"))}: compact, {@code ensure_ascii}. */
+  static String dumpsCompact(Object value) {
+    StringBuilder out = new StringBuilder();
+    dump(value, false, ",", ":", true, out);
     return out.toString();
   }
 
@@ -100,7 +111,9 @@ public final class PyJson {
         case '\b' -> out.append("\\b");
         case '\f' -> out.append("\\f");
         default -> {
-          if (c < 0x20 || (ascii && c > 0x7e)) out.append(String.format("\\u%04x", (int) c));
+          if (c < 0x20 || (ascii && c > 0x7e)) {
+            out.append("\\u").append(HEX[c >> 12]).append(HEX[(c >> 8) & 0xf]).append(HEX[(c >> 4) & 0xf]).append(HEX[c & 0xf]);
+          }
           else out.append(c);
         }
       }
@@ -156,20 +169,53 @@ public final class PyJson {
     return reprString(String.valueOf(value));
   }
 
-  /** Python string repr: single quotes unless the text has one and no double quote. */
+  /** Python string repr: single quotes unless the text has one and no double quote; non-printables escaped. */
   private static String reprString(String s) {
     char quote = s.indexOf('\'') >= 0 && s.indexOf('"') < 0 ? '"' : '\'';
     StringBuilder out = new StringBuilder().append(quote);
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      if (c == quote || c == '\\') out.append('\\').append(c);
-      else if (c == '\n') out.append("\\n");
-      else if (c == '\r') out.append("\\r");
-      else if (c == '\t') out.append("\\t");
-      else if (c < 0x20 || c == 0x7f) out.append(String.format("\\x%02x", (int) c));
-      else out.append(c);
-    }
+    s.codePoints()
+        .forEach(
+            c -> {
+              if (c == quote || c == '\\') out.append('\\').appendCodePoint(c);
+              else if (c == '\n') out.append("\\n");
+              else if (c == '\r') out.append("\\r");
+              else if (c == '\t') out.append("\\t");
+              else if (!isPrintable(c)) {
+                out.append(c <= 0xff ? String.format("\\x%02x", c) : c <= 0xffff ? String.format("\\u%04x", c) : String.format("\\U%08x", c));
+              } else out.appendCodePoint(c);
+            });
     return out.append(quote).toString();
+  }
+
+  /** Python's {@code str.isprintable} for one code point: not in Cc, Cf, Cs, Co, Cn or Z*, except the space. */
+  private static boolean isPrintable(int c) {
+    if (c == ' ') return true;
+    return switch (Character.getType(c)) {
+      case Character.CONTROL,
+          Character.FORMAT,
+          Character.SURROGATE,
+          Character.PRIVATE_USE,
+          Character.UNASSIGNED,
+          Character.SPACE_SEPARATOR,
+          Character.LINE_SEPARATOR,
+          Character.PARAGRAPH_SEPARATOR -> false;
+      default -> true;
+    };
+  }
+
+  /** Python's {@code str.strip()}: trims the characters {@code str.isspace} accepts. */
+  static String strip(String s) {
+    int start = 0;
+    int end = s.length();
+    while (start < end && isPySpace(s.charAt(start))) start++;
+    while (end > start && isPySpace(s.charAt(end - 1))) end--;
+    return s.substring(start, end);
+  }
+
+  /** Python's {@code str.isspace} (all of it is in the BMP): bidi types WS, B, S, or category Zs. */
+  private static boolean isPySpace(char c) {
+    if (c >= 0x09 && c <= 0x0d || c >= 0x1c && c <= 0x20 || c == 0x85) return true;
+    return Character.getType(c) == Character.SPACE_SEPARATOR || c == 0x2028 || c == 0x2029;
   }
 
   /** Python {@code repr(bytes)}: {@code b'...'}, double quotes when the bytes hold a single quote and no double quote. */
@@ -213,11 +259,25 @@ public final class PyJson {
   }
 
   /** Python float repr: shortest round-trip digits, exponent form below 1e-4 or from 1e16. */
+  /**
+   * The shortest decimal that round-trips to {@code d}, closest to it among
+   * those (what Python's repr uses). Not {@code Double.toString}: before JDK 19
+   * it is sometimes longer ({@code 1e23} prints as {@code 9.999999999999999E22}).
+   */
+  private static BigDecimal shortest(double d) {
+    BigDecimal exact = new BigDecimal(d);
+    for (int digits = 1; digits < 17; digits++) {
+      BigDecimal rounded = exact.round(new MathContext(digits, RoundingMode.HALF_EVEN));
+      if (rounded.doubleValue() == d) return rounded.stripTrailingZeros();
+    }
+    return exact.round(new MathContext(17, RoundingMode.HALF_EVEN)).stripTrailingZeros();
+  }
+
   static String pyFloat(double d, String nan, String inf) {
     if (Double.isNaN(d)) return nan;
     if (Double.isInfinite(d)) return d > 0 ? inf : "-" + inf;
     if (d == 0) return (1 / d < 0) ? "-0.0" : "0.0";
-    BigDecimal shortest = new BigDecimal(Double.toString(d)).stripTrailingZeros();
+    BigDecimal shortest = shortest(d);
     BigInteger unscaled = shortest.unscaledValue().abs();
     String digits = unscaled.toString();
     int exponent = digits.length() - 1 - shortest.scale(); // decimal exponent of the first digit

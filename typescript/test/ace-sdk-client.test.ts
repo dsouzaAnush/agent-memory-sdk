@@ -7,7 +7,7 @@
 import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentContextClient, allocateSessionId } from '../src/index.ts';
-import { quietLogger, startFakeBeacon, testAuth, testUserAuth, type FakeBeaconOptions } from './fake-beacon.ts';
+import { quietLogger, startFakeBeacon, testAuth, testUserAuth, type FakeBeaconOptions, isPackRead } from './fake-beacon.ts';
 
 const PACKS = [
   {
@@ -30,8 +30,6 @@ async function setup(fakeOpts: FakeBeaconOptions = {}) {
 
 type Fake = Awaited<ReturnType<typeof startFakeBeacon>>;
 const posts = (fake: Fake, path: string) => fake.seen.filter((s) => s.method === 'POST' && s.path === path);
-/** Context reads (GET), not pack reads (POST). */
-const contextReads = (fake: Fake) => fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context');
 
 it('allocateSessionId is prefix-<12 hex>', () => {
   expect(allocateSessionId()).toMatch(/^ses-[0-9a-f]{12}$/);
@@ -94,7 +92,7 @@ describe('startConversation', () => {
     expect(first).toMatchObject({ ok: true, conversation_id: 'ses-1', already_open: false, context: CONTEXT, pack_ids: ['ActiveHealthPlanCoverageV2'] });
     const again = await ace.startConversation('ses-1');
     expect(again).toMatchObject({ already_open: true, context: CONTEXT, system_prompt_suffix: first.system_prompt_suffix });
-    expect(contextReads(fake)).toHaveLength(1); // no re-seed
+    expect(fake.contextReads()).toHaveLength(1); // no re-seed
     expect(posts(fake, '/api/v1/agentic/conversations')).toHaveLength(1);
     // Bound: model tools may omit conversation_id.
     expect(await ace.callTool('ace_get_context')).toMatchObject({ status: 'ok', conversation_id: 'ses-1' });
@@ -204,7 +202,7 @@ describe('context packs', () => {
       valid_pack_ids: ['ActiveHealthPlanCoverageV2'],
       message: "'Nope' is not an available context pack. Valid pack ids: ActiveHealthPlanCoverageV2.",
     });
-    expect(posts(fake, '/api/v1/agentic/context')).toHaveLength(0);
+    expect(fake.packReads()).toHaveLength(0);
   });
 
   it('an empty catalog rejects every pack; a failed catalog or includePackList=false checks none', async () => {
@@ -226,12 +224,12 @@ describe('context packs', () => {
 
   it('sends JSON-string params with blanks stripped, and answers not_ready on failure', async () => {
     const { fake, ace } = await setup({
-      script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' && req.body?.context_pack ? 500 : 200),
+      script: (req) => (isPackRead(req) ? 500 : 200),
     });
     await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
     const out = await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2', { params: '{"planId": "P1", "blank": " "}' });
     expect(out).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: \w+$/) });
-    const sent = posts(fake, '/api/v1/agentic/context').filter((s) => s.body?.context_pack);
+    const sent = fake.packReads();
     // The wire client adds owner_id, as the Python RetrievalClient does.
     expect(sent[0]!.body.params).toEqual({ planId: 'P1', owner_id: 'alice' });
     expect(out).not.toHaveProperty('params');
@@ -240,7 +238,6 @@ describe('context packs', () => {
 
 describe('context pack versions and removal (Python get_context_pack parity)', () => {
   const versioned = () => [{ ...PACKS[0]!, version: 3 }];
-  const packPosts = (fake: Fake) => posts(fake, '/api/v1/agentic/context').filter((s) => s.body?.context_pack);
 
   it('pins reads to the catalog version and stamps it on ok', async () => {
     const { fake, ace } = await setup({ packs: versioned() });
@@ -248,7 +245,7 @@ describe('context pack versions and removal (Python get_context_pack parity)', (
     expect(seed.pack_catalog).toMatchObject({ ActiveHealthPlanCoverageV2: { version: 3 } });
     const out = await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2');
     expect(out).toMatchObject({ status: 'ok', context_pack_version: 3 });
-    expect(JSON.stringify(packPosts(fake)[0]!.body)).toContain('3');
+    expect(JSON.stringify(fake.packReads()[0]!.body)).toContain('3');
     // An older model-supplied version loses to the known one; a newer one wins.
     expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2', { contextPackVersion: '1' })).toMatchObject({ context_pack_version: 3 });
     expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2', { contextPackVersion: 5 })).toMatchObject({ context_pack_version: 5 });
@@ -268,7 +265,7 @@ describe('context pack versions and removal (Python get_context_pack parity)', (
 
   it('turns a 404 into pack_removed and stops sending that pack', async () => {
     const { fake, ace } = await setup({
-      script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' && req.body?.context_pack ? 404 : 200),
+      script: (req) => (isPackRead(req) ? 404 : 200),
     });
     await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
     expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2')).toMatchObject({
@@ -277,7 +274,7 @@ describe('context pack versions and removal (Python get_context_pack parity)', (
       valid_pack_ids: [],
     });
     expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2')).toMatchObject({ status: 'pack_removed' });
-    expect(packPosts(fake)).toHaveLength(1);
+    expect(fake.packReads()).toHaveLength(1);
   }, 60_000);
 
   it('refreshes the catalog past the TTL: dropped packs are pack_removed, republished ones carry a notice', async () => {
@@ -326,7 +323,7 @@ describe('model tools', () => {
     await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
     const out = await ace.callTool('ace_get_context_pack', { packId: 'ActiveHealthPlanCoverageV2', ownerId: 'mallory', params: { planId: 'P1' } });
     expect(out).toMatchObject({ status: 'ok', conversation_id: 'ses-1', context_pack_id: 'ActiveHealthPlanCoverageV2' });
-    const sent = posts(fake, '/api/v1/agentic/context').find((s) => s.body?.context_pack)!;
+    const sent = fake.packReads()[0]!;
     expect(sent.body).toMatchObject({ owner_id: 'alice', params: { planId: 'P1' } });
     await expect(ace.callTool('ace_get_context_pack', {})).rejects.toThrow(/missing required argument "context_pack_id"/);
     await expect(ace.callTool('start_conversation')).rejects.toThrow(/unknown model tool/);

@@ -26,8 +26,6 @@ async function setup(fakeOpts: FakeBeaconOptions = {}, opts: Partial<AdapterOpti
   return { fake, adapter, sent };
 }
 
-const contextReads = (fake: Awaited<ReturnType<typeof startFakeBeacon>>) => fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context');
-
 const lookupOrder = tool({
   name: 'lookup_order',
   description: 'Look up an order.',
@@ -88,11 +86,11 @@ describe('run', () => {
     const auth = testAuth('alice');
 
     await adapter.run(agent, 'What tier am I?', { sessionId: 'ses-1', auth });
-    expect(contextReads(fake)).toHaveLength(1); // the seed; the recall reused it
+    expect(fake.contextReads()).toHaveLength(1); // the seed; the recall reused it
     await adapter.run(agent, 'Sure?', { sessionId: 'ses-1', auth });
     await adapter.close();
 
-    expect(contextReads(fake)).toHaveLength(2);
+    expect(fake.contextReads()).toHaveLength(2);
     // Seeded context reaches the model through the tool, not the instructions.
     expect(model.calls[0]!.request.systemInstructions).not.toContain('Gold tier');
     const toolResult = fake.entries().find((e: any) => e.type === 'tool_result');
@@ -179,7 +177,7 @@ describe('push and snapshot', () => {
     // Another owner never falls back to alice's session.
     expect(await adapter.getContext(undefined, { auth: testAuth('bob') })).toBeUndefined();
     await adapter.close();
-    expect(contextReads(fake).map((r) => [r.query.conversation_id, r.query.owner_id])).toEqual([['ses-a', 'alice']]);
+    expect(fake.contextReads().map((r) => [r.body.conversation_id, r.body.owner_id])).toEqual([['ses-a', 'alice']]);
   });
 });
 
@@ -292,7 +290,7 @@ describe('context packs', () => {
     });
     await adapter.close();
 
-    const posts = fake.seen.filter((s) => s.method === 'POST' && s.path === '/api/v1/agentic/context');
+    const posts = fake.packReads();
     expect(posts[0]!.body).toMatchObject({ context_pack: 'PlanRules', context_pack_version: 3, params: { plan: 'gold', owner_id: 'alice' } });
   });
 

@@ -6,12 +6,14 @@ package io.github.dsouzaanush.agentmemory;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigInteger;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * The fixed retry policy of {@code agentic_context._retry}: 3 retries of
@@ -61,14 +63,21 @@ public final class Retry {
     return backoff(attempt);
   }
 
-  /** Parse an integer {@code Retry-After} header into non-negative seconds; null for anything else. */
+  /** What Python's {@code int()} accepts once stripped: a sign, digits, single underscores between them. */
+  private static final Pattern PY_INT = Pattern.compile("[+-]?\\d+(_\\d+)*");
+
+  /**
+   * Parse an integer {@code Retry-After} header into non-negative seconds, as
+   * Python's {@code int(value.strip())} reads it; null for anything else
+   * (including the HTTP-date form, which Python ignores too).
+   */
   static Duration parseRetryAfter(String value) {
-    if (value == null || value.isBlank()) return null;
-    try {
-      return Duration.ofSeconds(Math.max(0, Long.parseLong(value.trim())));
-    } catch (NumberFormatException e) {
-      return null;
-    }
+    if (value == null) return null;
+    String text = PyJson.strip(value);
+    if (!PY_INT.matcher(text).matches()) return null;
+    BigInteger seconds = new BigInteger(text.replace("_", ""));
+    if (seconds.signum() < 0) return Duration.ZERO;
+    return Duration.ofSeconds(seconds.min(BigInteger.valueOf(Long.MAX_VALUE / 1_000_000_000L)).longValue());
   }
 
   /**

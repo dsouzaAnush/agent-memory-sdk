@@ -12,7 +12,7 @@ export interface Sent {
   redirect: RequestRedirect;
 }
 
-export type Reply = { status?: number; body?: unknown } | undefined;
+export type Reply = { status?: number; body?: unknown; headers?: Record<string, string> } | undefined;
 
 /**
  * In-process `fetch` double: records every request (generated client or raw
@@ -35,7 +35,7 @@ export function stubFetch(route: (req: Sent, n: number) => Reply | Promise<Reply
     const reply = (await route(entry, sent.length - 1)) ?? {};
     return new Response(JSON.stringify(reply.body ?? {}), {
       status: reply.status ?? 200,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...reply.headers },
     });
   }) as typeof fetch;
   return { fetchImpl, sent };

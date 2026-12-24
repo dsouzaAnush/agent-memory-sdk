@@ -6,7 +6,7 @@
 // Python SDK (src/agentic_context/retrieval.py and the OpenAI adapter's tools);
 // test/fixtures/tool_contract.json is generated from it.
 
-import { pyJsonDumps } from './py-json.ts';
+import { pyJsonDumps, pyJsonParse, pyStr, pyStrip } from './py-json.ts';
 
 /** A tool's JSON schema, exactly as the Python OpenAI adapter declares it (strict mode). */
 export interface ToolParametersSchema {
@@ -273,14 +273,6 @@ export const CONTEXT_PACK_TIMEOUT_MS = 60_000;
 /** Heads the "[Available context packs]" catalog block adapters append to the prompt. */
 export const CONTEXT_PACK_LIST_MARKER = '[Available context packs]';
 
-// Python `str()` of a JSON scalar, so both SDKs send identical param strings.
-function pyStr(value: unknown): string {
-  if (typeof value === 'boolean') return value ? 'True' : 'False';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'bigint') return String(value);
-  return JSON.stringify(value);
-}
-
 /**
  * Port of `agentic_context.retrieval.context_pack_params`: the getContext
  * `params` object from a tool call. `rawParams` is an object or a JSON object
@@ -294,8 +286,9 @@ export function contextPackParams(rawParams: unknown, query: string, defaults: R
     parsed = { ...(rawParams as Record<string, unknown>) };
   } else if (typeof rawParams === 'string' && rawParams.trim()) {
     try {
-      const loaded: unknown = JSON.parse(rawParams);
-      if (loaded && typeof loaded === 'object' && !Array.isArray(loaded)) parsed = loaded as Record<string, unknown>;
+      const loaded: unknown = pyJsonParse(rawParams);
+      // A plain object only: a float scalar ('1.0') parses to an internal wrapper object.
+      if (loaded && Object.getPrototypeOf(loaded) === Object.prototype) parsed = loaded as Record<string, unknown>;
     } catch {
       // Not JSON: no params.
     }
@@ -305,10 +298,10 @@ export function contextPackParams(rawParams: unknown, query: string, defaults: R
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries({ ...defaults, ...parsed })) {
     if (value === null || value === undefined) continue;
-    const text = pyStr(value).trim();
+    const text = pyStrip(pyStr(value));
     if (text) params[key] = text;
   }
-  const q = (query ?? '').trim();
+  const q = pyStrip(query ?? '');
   if (q && !('query' in params)) params.query = q;
   return params;
 }

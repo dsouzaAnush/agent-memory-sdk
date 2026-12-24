@@ -1,0 +1,269 @@
+{
+  "description": "session._chunk_entries(entries, max_bytes): greedy runs of entries under max_bytes of compact ensure_ascii JSON; an entry over the limit goes alone. entry_sizes are the JSON lengths, chunk_sizes the entries per chunk, in order. The SDK's limit is max_payload_bytes.",
+  "max_bytes": 100,
+  "max_payload_bytes": 184320,
+  "cases": [
+    {
+      "name": "empty",
+      "entries": [],
+      "entry_sizes": [],
+      "chunk_sizes": []
+    },
+    {
+      "name": "one small entry",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "hi"
+        }
+      ],
+      "entry_sizes": [
+        26
+      ],
+      "chunk_sizes": [
+        1
+      ]
+    },
+    {
+      "name": "two fit exactly",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "xxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        {
+          "id": "e1",
+          "content": "yyyyyyyyyyyyyyyyyyyyyyyyyy"
+        }
+      ],
+      "entry_sizes": [
+        50,
+        50
+      ],
+      "chunk_sizes": [
+        2
+      ]
+    },
+    {
+      "name": "one byte over splits",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "xxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        {
+          "id": "e1",
+          "content": "yyyyyyyyyyyyyyyyyyyyyyyyyyy"
+        }
+      ],
+      "entry_sizes": [
+        50,
+        51
+      ],
+      "chunk_sizes": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "entry over the limit goes alone",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "a"
+        },
+        {
+          "id": "e1",
+          "content": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "id": "e2",
+          "content": "c"
+        }
+      ],
+      "entry_sizes": [
+        25,
+        174,
+        25
+      ],
+      "chunk_sizes": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "greedy runs",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e1",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e2",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e3",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e4",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e5",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e6",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e7",
+          "content": "zzzzzzzzzz"
+        },
+        {
+          "id": "e8",
+          "content": "zzzzzzzzzz"
+        }
+      ],
+      "entry_sizes": [
+        34,
+        34,
+        34,
+        34,
+        34,
+        34,
+        34,
+        34,
+        34
+      ],
+      "chunk_sizes": [
+        2,
+        2,
+        2,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "non-ascii counts escaped",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "éééé"
+        },
+        {
+          "id": "e1",
+          "content": "éééé"
+        },
+        {
+          "id": "e2",
+          "content": "ééééé"
+        },
+        {
+          "id": "e3",
+          "content": "日本"
+        }
+      ],
+      "entry_sizes": [
+        48,
+        48,
+        54,
+        36
+      ],
+      "chunk_sizes": [
+        2,
+        2
+      ]
+    },
+    {
+      "name": "astral and control characters",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "😀😀"
+        },
+        {
+          "id": "e1",
+          "content": "\u0001\n\u0001\n"
+        },
+        {
+          "id": "e2",
+          "content": "😀"
+        }
+      ],
+      "entry_sizes": [
+        48,
+        52,
+        36
+      ],
+      "chunk_sizes": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "DEL counts escaped",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "xxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        {
+          "id": "e1",
+          "content": "yyyyyyyyyyyyyyyyyyyyy"
+        }
+      ],
+      "entry_sizes": [
+        50,
+        51
+      ],
+      "chunk_sizes": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "nested values with Python float text",
+      "entries": [
+        {
+          "id": "e0",
+          "content": "xxxxxxxxx"
+        },
+        {
+          "id": "e1",
+          "content": "",
+          "variable": {
+            "t": 1e-05,
+            "s": 0.5,
+            "none": null
+          }
+        },
+        {
+          "id": "e2",
+          "content": "m",
+          "variable": {
+            "Name": "u",
+            "n": 12345,
+            "ok": true
+          }
+        }
+      ],
+      "entry_sizes": [
+        33,
+        67,
+        69
+      ],
+      "chunk_sizes": [
+        2,
+        1
+      ]
+    }
+  ]
+}

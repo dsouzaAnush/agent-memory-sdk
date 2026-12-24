@@ -7,7 +7,7 @@ import { BaseLlm, FunctionTool, InMemoryRunner, LlmAgent, type LlmRequest, type 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GoogleAdkAdapter } from '../src/adk/index.ts';
 import { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_LIST_MARKER, type AdapterOptions } from '../src/index.ts';
-import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions } from './fake-beacon.ts';
+import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions, isContextRead } from './fake-beacon.ts';
 
 const CONTEXT = { userContext: [{ sourceType: 'memory', entry: ' Prefers email ' }] };
 // ADK JS opens every system instruction with the agent's identity.
@@ -98,7 +98,7 @@ describe('GoogleAdkAdapter', () => {
     expect(systems[0]!.startsWith(`[Cross-session context from Data Cloud]\nPrefers email\n\n${BASE}`)).toBe(true);
     expect(systems.slice(1).every((s) => !s.includes('Prefers email'))).toBe(true);
     for (const s of systems) expect(s.endsWith(`${CONTEXT_PACK_LIST_MARKER}\n{}`)).toBe(true);
-    expect(t.fake.seen.filter((s) => s.method === 'GET' && s.path === '/api/v1/agentic/context')).toHaveLength(1);
+    expect(t.fake.contextReads()).toHaveLength(1);
     expect(t.sent.delivered.map((records) => records[0]!.content)).toEqual(['one', 'two']);
   });
 
@@ -141,8 +141,8 @@ describe('GoogleAdkAdapter', () => {
     await t.adapter.close();
     const result = t.sent.delivered[0]!.find((r) => r.event_type === 'tool_result')!;
     expect(JSON.parse(String(result.variable!.OutputValueText))).toEqual(CONTEXT);
-    const read = t.fake.seen.find((s) => s.path === '/api/v1/agentic/context')!;
-    expect([read.query.conversation_id, read.query.owner_id]).toEqual(['s9', 'alice']);
+    const read = t.fake.seen.find(isContextRead)!;
+    expect([read.body.conversation_id, read.body.owner_id]).toEqual(['s9', 'alice']);
   });
 
   it('the pack tool falls back to its ids until the agent has a catalog', async () => {
@@ -175,7 +175,7 @@ describe('GoogleAdkAdapter', () => {
     await t.adapter.close();
     const result = t.sent.delivered[1]!.find((r) => r.event_type === 'tool_result')!;
     expect(JSON.parse(String(result.variable!.OutputValueText))).toMatchObject({ status: 'invalid_pack', context_pack_id: 'PlanRules' });
-    expect(t.fake.seen.filter((s) => s.method === 'POST' && s.body?.context_pack)).toHaveLength(0);
+    expect(t.fake.packReads()).toHaveLength(0);
   });
 
   it('a session serves one owner; binding another is refused', async () => {
