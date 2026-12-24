@@ -6,11 +6,13 @@ package io.github.dsouzaanush.agentmemory;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import java.awt.Desktop;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -122,13 +124,26 @@ final class LoopbackLogin {
     return out;
   }
 
-  /** Open {@code url} in the user's browser (macOS {@code open}, Windows {@code start}, else {@code xdg-open}). */
+  /**
+   * Open {@code url} in the user's browser: {@link Desktop#browse} when the
+   * platform supports it, else macOS {@code open}, Windows
+   * {@code rundll32 url.dll} (not {@code cmd /c start}, which splits the URL at
+   * each {@code &}), or {@code xdg-open}.
+   */
   private static void openInBrowser(String url) {
+    try {
+      if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+        Desktop.getDesktop().browse(URI.create(url));
+        return;
+      }
+    } catch (IOException | UnsupportedOperationException | SecurityException e) {
+      // Fall through to the platform command.
+    }
     String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
     String[] command =
         os.contains("mac")
             ? new String[] {"open", url}
-            : os.contains("win") ? new String[] {"cmd", "/c", "start", "\"\"", url} : new String[] {"xdg-open", url};
+            : os.contains("win") ? new String[] {"rundll32", "url.dll,FileProtocolHandler", url} : new String[] {"xdg-open", url};
     try {
       new ProcessBuilder(command).redirectErrorStream(true).start();
     } catch (IOException e) {

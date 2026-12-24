@@ -270,6 +270,8 @@ public final class ContextRuntime {
     if (conn.closed()) throw new IllegalStateException(name + ": this connection was released or the adapter closed");
     String key = sessionId + SEP + conn.key();
     synchronized (lock) {
+      // Rechecked under the lock release() removes managers under, so none is created for a released connection.
+      if (conn.closed()) throw new IllegalStateException(name + ": this connection was released or the adapter closed");
       // Checked under the lock that records the owner, so two owners racing on a new session can't both pass.
       checkSessionOwner(sessionId, sessionOwners.get(sessionId), owner);
       SessionManager manager = managers.get(key);
@@ -314,8 +316,8 @@ public final class ContextRuntime {
     }
     List<String> keys = sentKeys(owned);
     LinkedHashMap<String, AceRecord> fresh = new LinkedHashMap<>();
-    // Reserve the fresh keys and schedule under one lock, so overlapping re-sends from two threads
-    // can't both classify the same records as new. SessionManager.ingest only queues (non-blocking).
+    // Reserve the fresh keys under the lock, so overlapping re-sends from two threads can't both classify
+    // the same records as new; schedule outside it, so no callback runs under the runtime-wide lock.
     synchronized (lock) {
       Set<String> seen = sent.computeIfAbsent(sessionId, k -> new HashSet<>());
       for (int i = 0; i < owned.size(); i++) {
@@ -323,13 +325,19 @@ public final class ContextRuntime {
       }
       if (fresh.isEmpty()) return List.of();
       seen.addAll(fresh.keySet());
-      try {
-        manager(sessionId, resolved.owner(), resolved.conn()).ingest(new ArrayList<>(fresh.values()));
-      } catch (RuntimeException e) {
-        // Not scheduled: release the reservation so the next re-send retries these records.
-        seen.removeAll(fresh.keySet());
-        throw e;
+    }
+    try {
+      manager(sessionId, resolved.owner(), resolved.conn()).ingest(new ArrayList<>(fresh.values()));
+    } catch (RuntimeException e) {
+      // Not scheduled: release the reservation so the next re-send retries these records.
+      synchronized (lock) {
+        Set<String> seen = sent.get(sessionId);
+        if (seen != null) seen.removeAll(fresh.keySet());
       }
+      throw e;
+    }
+    synchronized (lock) {
+      Set<String> seen = sent.computeIfAbsent(sessionId, k -> new HashSet<>());
       if (seen.size() > MAX_SENT_PER_CONVERSATION) {
         seen.clear();
         seen.addAll(keys);
@@ -535,13 +543,20 @@ public final class ContextRuntime {
         ContextResponse context = read(resolved);
         seed.complete(context == null ? "" : (formatter == null ? ContextFormatter.standard() : formatter).format(context));
       } catch (RuntimeException e) {
-        // As Python's seeded_context: continue without context, don't cache the failure (the next turn
-        // reads again), and never leave concurrent callers waiting on this seed.
+        // As Python's seeded_context: continue without context, and don't cache the failure (the next turn reads again).
         log.log(Level.WARNING, "[" + name + "] context seeding failed [session=" + resolved.sessionId().substring(0, Math.min(8, resolved.sessionId().length())) + "]; continuing without it", e);
         synchronized (lock) {
           seeds.remove(key, seed);
         }
         seed.complete("");
+      } finally {
+        // An Error gets here with the seed still open: never leave concurrent callers waiting on it.
+        if (!seed.isDone()) {
+          synchronized (lock) {
+            seeds.remove(key, seed);
+          }
+          seed.completeExceptionally(new IllegalStateException(name + ": context seeding failed"));
+        }
       }
     }
     return seed.join();

@@ -46,6 +46,14 @@ class ContextRuntimeTest {
   }
 
   @Test
+  void aFormatterThrowingAnErrorDoesNotWedgeTheSeed() {
+    Resolved resolved = runtime.resolve("ses-1", CallOptions.of(alice));
+    assertThrows(StackOverflowError.class, () -> runtime.seededContext(resolved, context -> { throw new StackOverflowError(); }));
+    // Not cached and not left open: the next turn reads again instead of waiting forever.
+    assertEquals("formatted", runtime.seededContext(resolved, context -> "formatted"));
+  }
+
+  @Test
   void twoOwnersRacingOnANewSessionCannotBothWrite() {
     // Both resolve before either has written: the owner check is repeated where the owner is recorded.
     Resolved forAlice = runtime.resolve("ses-1", CallOptions.of(alice));

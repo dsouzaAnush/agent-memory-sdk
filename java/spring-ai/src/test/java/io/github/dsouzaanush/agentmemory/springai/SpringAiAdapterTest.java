@@ -105,6 +105,12 @@ class SpringAiAdapterTest {
   }
 
   @Test
+  void aRequestWithASessionButNoMemoryAuthPassesThrough() {
+    ChatClient.builder(model).defaultAdvisors(adapter).build().prompt("hi").advisors(a -> a.param(SpringAiAdapter.SESSION_ID, "ses-3")).call().content();
+    assertEquals(List.of(), beacon.beaconCalls());
+  }
+
+  @Test
   void toolsTakeTheUserFromTheToolContextOrTheirBinding() {
     beacon.context(Map.of("userContext", List.of(Map.of("sourceType", "memory", "entry", "Prefers email"))));
     adapter.runtime().ingest("ses-1", List.of(), CallOptions.of(alice));

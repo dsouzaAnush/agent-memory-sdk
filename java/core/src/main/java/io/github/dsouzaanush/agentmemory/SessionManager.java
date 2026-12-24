@@ -125,6 +125,7 @@ public final class SessionManager implements AutoCloseable {
     if (closed) throw new IllegalStateException("Session already closed");
     if (records.isEmpty()) return;
     List<AceRecord> batch = List.copyOf(records);
+    IllegalStateException saturated = null;
     synchronized (this) {
       // Checked under the lock close() takes its final snapshot under, so no delivery is queued after it.
       if (closed) throw new IllegalStateException("Session already closed");
@@ -136,15 +137,12 @@ public final class SessionManager implements AutoCloseable {
             "Record session_id=" + first + " does not match this manager's session_id=" + sessionId + "; managers are bound to a single session.");
       }
       if (pending.get() >= MAX_PENDING) {
-        IllegalStateException error =
-            new IllegalStateException("Dropped " + batch.size() + " records: " + MAX_PENDING + " deliveries already queued");
-        LOG.log(Level.ERROR, "[agentic-context] " + error.getMessage());
-        safe(() -> callbacks.onError(batch, error, 0));
-        return;
-      }
-      pending.incrementAndGet();
-      tail =
-          tail.thenRunAsync(
+        saturated = new IllegalStateException("Dropped " + batch.size() + " records: " + MAX_PENDING + " deliveries already queued");
+      } else {
+        pending.incrementAndGet();
+        // exceptionally(): a failed stage must never stop the stages queued after it.
+        tail =
+          tail.exceptionally(e -> null).thenRunAsync(
               () -> {
                 try {
                   deliver(batch);
@@ -153,6 +151,13 @@ public final class SessionManager implements AutoCloseable {
                 }
               },
               DELIVERY);
+      }
+    }
+    if (saturated != null) {
+      // Reported outside the lock: a callback must not hold up other ingests.
+      IllegalStateException error = saturated;
+      LOG.log(Level.ERROR, "[agentic-context] " + error.getMessage());
+      safe(() -> callbacks.onError(batch, error, 0));
     }
   }
 
@@ -209,8 +214,17 @@ public final class SessionManager implements AutoCloseable {
   }
 
   private void deliver(List<AceRecord> records) {
+    List<List<Entry>> chunks;
+    try {
+      chunks = chunk(Entries.toEntries(records, ownerId), MAX_PAYLOAD_BYTES);
+    } catch (RuntimeException e) {
+      // A record that can't be mapped or serialized is reported, never left to fail the queue.
+      LOG.log(Level.ERROR, "[agentic-context] could not prepare {0} records for delivery: {1}", records.size(), describe(e));
+      safe(() -> callbacks.onError(records, e, 1));
+      return;
+    }
     int status = 0;
-    for (List<Entry> chunk : chunk(Entries.toEntries(records, ownerId), MAX_PAYLOAD_BYTES)) {
+    for (List<Entry> chunk : chunks) {
       Integer sent = deliverChunk(records, chunk);
       if (sent == null) return; // reported through onError
       status = sent;

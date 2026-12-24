@@ -115,7 +115,7 @@ public final class SpringAiAdapter extends RuntimeAdapter implements BaseAdvisor
    * Adds the FAST context (AUTO mode) and the context-pack instruction and
    * {@code [Available context packs]} catalog to the system message. The
    * conversation's one context read is cached; the catalog refreshes as the
-   * official adapters' does. A missing session id passes the request through.
+   * official adapters' does. A request without a session id or memory auth passes through.
    */
   @Override
   public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
@@ -124,6 +124,8 @@ public final class SpringAiAdapter extends RuntimeAdapter implements BaseAdvisor
     if (sid == null) return request;
     String sessionId = String.valueOf(sid);
     CallOptions call = callOptions(context);
+    // A call without memory auth runs unchanged (as the LangChain4j adapter does), so adding the advisor never fails it.
+    if (call.auth() == null) return request;
     Resolved resolved = runtime.resolve(sessionId, call, false);
     List<String> parts = new ArrayList<>(2);
     String seeded = runtime.seededContext(resolved, formatter);
