@@ -113,6 +113,18 @@ describe('GoogleAdkAdapter', () => {
     );
   });
 
+  it('refreshes the catalog on later turns once contextPackCatalogTtlMs passes', async () => {
+    const packs: Array<Record<string, unknown>> = [{ contextPackId: 'PlanRules', description: 'Refunds', dataNeeds: [] }];
+    const t = await setup([say('ok'), say('again')], { packs }, { contextMode: 'manual', packs: ['PlanRules'], contextPackCatalogTtlMs: 0 });
+    await t.open('s1');
+    await t.run('s1', 'one');
+    packs.push({ contextPackId: 'Orders', description: 'Orders', dataNeeds: [] });
+    await t.run('s1', 'two');
+    await t.adapter.close();
+    expect(String(t.model.requests[0]!.system)).not.toContain('"Orders"');
+    expect(String(t.model.requests[1]!.system)).toContain('"Orders"');
+  });
+
   it('an unbound session records and reads nothing', async () => {
     const t = await setup([call('recall_customer_context', { topic: 'x' }), say('ok')]);
     // The ADK session exists, but no auth is bound to it.
