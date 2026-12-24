@@ -156,6 +156,7 @@ describe('instrumentAgentMemory', () => {
     const span = only(spans());
     expect(span.status.code).toBe(SpanStatusCode.ERROR);
     expect(span.attributes['error.type']).toBe('404');
+    expect(span.attributes['server.address']).toBe('beacon.example.com');
     expect(span.events.map((e) => e.name)).toEqual(['exception']);
   });
 
