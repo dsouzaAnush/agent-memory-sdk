@@ -70,6 +70,23 @@ class UserAuthTest {
   }
 
   @Test
+  void aRefreshTokenRevokedDuringTheRefreshWindowStillAsksForSignIn() {
+    // A 2-minute token is inside the 5-minute refresh window, so the second getToken refreshes.
+    beacon.on("POST", "/services/a360/token", 1, call -> Reply.json(200, Map.of("access_token", "beacon-token", "instance_url", FakeContextService.BASE_URL, "expires_in", 120)));
+    InMemoryRefreshTokenStore store = new InMemoryRefreshTokenStore();
+    store.save(FakeContextService.ORG_ID, FakeContextService.USER_ID, "rt-1");
+    UserContextAuth auth =
+        UserContextAuth.fromStore(
+            store,
+            FakeContextService.ORG_ID,
+            FakeContextService.USER_ID,
+            UserContextAuth.builder().consumerKey("ck").loginUrl(FakeContextService.LOGIN_HOST).aid("support-bot").transport(beacon));
+    assertEquals("beacon-token", auth.getToken());
+    beacon.on("POST", "/services/oauth2/token", call -> Reply.json(400, Map.of("error", "invalid_grant", "error_description", "revoked")));
+    assertThrows(ReauthRequired.class, auth::getToken);
+  }
+
+  @Test
   void theFileStoreKeepsTokensPrivateAndDeletesOnlyTheTokenItWasGiven(@TempDir Path dir) throws Exception {
     FileRefreshTokenStore store = new FileRefreshTokenStore(dir.resolve("tokens"));
     store.save("org", "user", "rt-1");

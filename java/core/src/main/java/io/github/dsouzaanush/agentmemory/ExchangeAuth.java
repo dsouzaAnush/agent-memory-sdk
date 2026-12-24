@@ -89,6 +89,10 @@ abstract sealed class ExchangeAuth implements PerCallAuth permits ContextAuth, U
         if (latest != s) return latest;
         try {
           return refresh();
+        } catch (ReauthRequired e) {
+          // The grant is gone (Python propagates it too): sign-in must restart now, not when the token expires.
+          snapshot = null;
+          throw e;
         } catch (RuntimeException e) {
           LOG.log(Level.WARNING, "token refresh failed; using the current token until it expires: {0}", e.getClass().getSimpleName());
           return s;
