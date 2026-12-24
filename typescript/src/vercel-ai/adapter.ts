@@ -133,7 +133,10 @@ export interface TurnOptions extends CallOptions {
   turnId?: string;
 }
 
-export interface VercelToolOptions extends CallOptions, Partial<ContextPackToolOptions> {}
+export interface VercelToolOptions extends CallOptions, Partial<ContextPackToolOptions> {
+  /** Offer `get_context_pack`. Default true, as on the official adapters. */
+  contextPackTool?: boolean;
+}
 
 /** Accepts every `AdapterOptions` field (agentId, contextMode, callbacks, ...). */
 export class VercelAiAdapter extends RuntimeAdapter {
@@ -142,25 +145,38 @@ export class VercelAiAdapter extends RuntimeAdapter {
   }
 
   /**
-   * FAST context to append to `system` ("auto" mode), else "". The AI SDK keeps
-   * no prompt between calls, so call it every turn: the conversation's one read
-   * is cached and the same text is returned each time.
+   * Text to append to `system`: the FAST context ("auto" mode), then the
+   * context-pack instruction and `[Available context packs]` catalog (either
+   * mode, as on the official adapters; `contextPackTool: false` leaves them
+   * out). The AI SDK keeps no prompt between calls, so call it every turn: the
+   * conversation's one context read is cached and the catalog refreshes as
+   * the official adapters' does.
    */
   async seedContext(
     sessionId: string,
-    { auth, ownerId, formatter = defaultContextFormatter }: CallOptions & { formatter?: ContextFormatter } = {},
+    {
+      auth,
+      ownerId,
+      formatter = defaultContextFormatter,
+      contextPackTool = true,
+    }: CallOptions & { formatter?: ContextFormatter; contextPackTool?: boolean } = {},
   ): Promise<string> {
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
-    return this.runtime.seededContext(resolved, formatter);
+    const seeded = await this.runtime.seededContext(resolved, formatter);
+    if (!contextPackTool) return seeded;
+    return [seeded, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
   }
 
   /**
-   * The recall tool (and the context-pack tool when `validPackIds` is given),
-   * bound to one conversation and its end user, so the model never supplies an owner.
+   * The recall tool and the context-pack tool (unless `contextPackTool: false`),
+   * bound to one conversation and its end user, so the model never supplies an
+   * owner. `validPackIds` stand in for the catalog until the server's loads.
    */
-  tools(sessionId: string, { auth, ownerId, validPackIds, paramDefaults, timeoutMs }: VercelToolOptions = {}): ToolSet {
+  tools(sessionId: string, { auth, ownerId, validPackIds, paramDefaults, timeoutMs, contextPackTool = true }: VercelToolOptions = {}): ToolSet {
     const runtime = this.runtime;
     const call = { auth, ownerId };
+    // Pinned so the prompt's catalog (`seedContext`) lists the same fallback ids the tool accepts.
+    if (contextPackTool && validPackIds?.length) runtime.pinPacks(validPackIds, 'VercelAiAdapter');
     const tools: ToolSet = {
       [RECALL_TOOL_NAME]: tool({
         description: RECALL_TOOL_DESCRIPTION,
@@ -168,11 +184,11 @@ export class VercelAiAdapter extends RuntimeAdapter {
         execute: (args) => runtime.callTool(RECALL_TOOL_NAME, args, sessionId, call),
       }),
     };
-    if (validPackIds?.length) {
+    if (contextPackTool) {
       tools[CONTEXT_PACK_TOOL_NAME] = tool({
         description: CONTEXT_PACK_TOOL_DESCRIPTION,
         inputSchema: jsonSchema<{ context_pack_id: string; params: string; context_pack_version?: number | null }>(CONTEXT_PACK_TOOL_PARAMETERS),
-        execute: (args) => runtime.callTool(CONTEXT_PACK_TOOL_NAME, args, sessionId, call, { validPackIds, paramDefaults, timeoutMs }),
+        execute: (args) => runtime.callTool(CONTEXT_PACK_TOOL_NAME, args, sessionId, call, { validPackIds: validPackIds ?? [], paramDefaults, timeoutMs }),
       });
     }
     return tools;

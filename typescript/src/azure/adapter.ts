@@ -60,8 +60,10 @@ export interface RespondOptions extends CallOptions {
   conversationId: string;
   agentName: string;
   agentVersion?: string;
-  /** Pack ids for `get_context_pack`; pass the same ones to `toolDefinitions`. */
+  /** Pack-tool options; `validPackIds` stand in for the catalog until the server's loads. */
   contextPacks?: ContextPackToolOptions;
+  /** Answer `get_context_pack` and send the pack catalog. Default true; match `toolDefinitions`. */
+  contextPackTool?: boolean;
   formatter?: ContextFormatter;
   /** Stable per-turn id; becomes interactionId and the id prefix. */
   turnId?: string;
@@ -99,6 +101,9 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
   // Our tool outputs held back when the model also called a caller-owned
   // function: they go out with the caller's outputs on the next respond().
   private readonly pendingOutputs = new Map<string, FunctionCallOutput[]>();
+  // The pack catalog last sent per conversation. A Foundry conversation keeps
+  // its developer messages, so the catalog is resent only when it changes.
+  private readonly sentCatalogs = new Map<string, string>();
 
   constructor({ openai, ...opts }: AzureFoundryAdapterOptions) {
     super('AzureFoundryAdapter', 'AzureFoundry', opts);
@@ -117,9 +122,12 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
 
   // ── Agent definition ──
 
-  /** Foundry function tools for the agent definition; `get_context_pack` only with `contextPacks`. */
-  toolDefinitions(contextPacks?: ContextPackToolOptions): FunctionTool[] {
-    return toolSpecs(Boolean(contextPacks)).map(({ name, description, parameters }) => ({
+  /**
+   * Foundry function tools for the agent definition: `recall_customer_context`
+   * and `get_context_pack` (unless `contextPackTool: false`), as on the official adapters.
+   */
+  toolDefinitions(opts: Partial<ContextPackToolOptions> & { contextPackTool?: boolean } = {}): FunctionTool[] {
+    return toolSpecs(opts.contextPackTool ?? true).map(({ name, description, parameters }) => ({
       type: 'function',
       name,
       description,
@@ -154,13 +162,21 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
    */
   async respond(input: string | ResponseInputItem[], opts: RespondOptions): Promise<Response> {
     const openai = this.client('respond');
-    const { conversationId, contextPacks } = opts;
+    const { conversationId } = opts;
+    const contextPacks: ContextPackToolOptions | undefined = (opts.contextPackTool ?? true) ? { validPackIds: [], ...opts.contextPacks } : undefined;
     const call: CallOptions = { auth: opts.auth, ownerId: opts.ownerId };
+    // Pinned so the prompt's catalog lists the same fallback ids the tool accepts.
+    if (contextPacks?.validPackIds.length) this.runtime.pinPacks(contextPacks.validPackIds, 'AzureFoundryAdapter');
     const resolved = await this.runtime.resolve(conversationId, call);
     const turnId = opts.turnId ?? newTurnId();
     const items: Item[] = [...(this.pendingOutputs.get(conversationId) ?? []), ...asItems(input)];
     this.pendingOutputs.delete(conversationId);
-    const seeded = await this.runtime.seedContext(resolved, opts.formatter);
+    let packBlock = contextPacks ? await this.runtime.contextPackBlock(resolved) : '';
+    // The official adapters put the catalog in every turn's run instructions;
+    // here it persists in the conversation, so send it again only when it changed.
+    const newCatalog = packBlock;
+    if (packBlock && this.sentCatalogs.get(conversationId) === packBlock) packBlock = '';
+    const seeded = [await this.runtime.seedContext(resolved, opts.formatter), packBlock].filter(Boolean).join('\n\n');
     let requestInput: Item[] = seeded ? [{ role: 'developer', content: seeded }, ...items] : items;
     const owned = new Set([RECALL_TOOL_NAME, ...(contextPacks ? [CONTEXT_PACK_TOOL_NAME] : [])]);
     // In the body rather than as the `{ body: { agent } }` request option: only the
@@ -182,6 +198,8 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
         agent,
       };
       const response = await openai.responses.create(body);
+      // Recorded only once Foundry has the message, so a failed request resends it.
+      if (responses.length === 0 && packBlock) this.sentCatalogs.set(conversationId, newCatalog);
       responses.push(response);
       const calls = response.output.filter((i): i is ResponseFunctionToolCall => i.type === 'function_call');
       if (!calls.length) break;
@@ -283,6 +301,7 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
   /** Drop held-back tool outputs too, then drain and forget the conversation. */
   override endSession(sessionId: string): Promise<void> {
     this.pendingOutputs.delete(sessionId);
+    this.sentCatalogs.delete(sessionId);
     return super.endSession(sessionId);
   }
 }

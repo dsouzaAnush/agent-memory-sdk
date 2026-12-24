@@ -301,11 +301,12 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
     });
   }
 
-  /** The recall tool, plus the pack tool when `validPackIds` is given. */
+  /**
+   * The recall tool and the pack tool, as on the official adapters. The pack
+   * tool reads the server's catalog; `validPackIds` stand in until it loads.
+   */
   defaultTools(validPackIds?: string[]): FunctionTool<any>[] {
-    const tools = [this.makeContextRetrievalTool()];
-    if (validPackIds?.length) tools.push(this.makeGetContextPackTool(validPackIds));
-    return tools;
+    return [this.makeContextRetrievalTool(), this.makeGetContextPackTool(validPackIds ?? [])];
   }
 
   /** The Runner plugin (Python's `callback_kwargs()`): one per Runner, shared by every session. */

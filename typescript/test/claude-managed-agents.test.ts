@@ -57,7 +57,10 @@ function fakeClient(events: BetaManagedAgentsSessionEvent[]) {
 let stop: (() => Promise<void>) | undefined;
 afterEach(() => stop?.());
 
-async function setup(events: BetaManagedAgentsSessionEvent[] = [], beacon: { context?: Record<string, unknown>; pack?: Record<string, unknown> } = {}) {
+async function setup(
+  events: BetaManagedAgentsSessionEvent[] = [],
+  beacon: { context?: Record<string, unknown>; pack?: Record<string, unknown>; packs?: Record<string, unknown>[] } = {},
+) {
   const fake = await startFakeBeacon(beacon);
   stop = fake.close;
   const double = fakeClient(events);
@@ -189,9 +192,10 @@ it('answers our custom tool calls and ignores everything else', async () => {
   expect(fake.seen.find((s) => s.path === '/api/v1/agentic/context')!.query.owner_id).toBe('alice');
 });
 
-it('offers the context-pack tool only when asked', async () => {
+it('offers the context-pack tool by default, as the official adapters do', async () => {
   const { ace, sent } = await setup([], { pack: { rules: ['30 days'] } });
-  expect(ace.toolDefinitions().map((t) => t.name)).toEqual(['recall_customer_context']);
+  expect(ace.toolDefinitions().map((t) => t.name)).toEqual(['recall_customer_context', 'get_context_pack']);
+  expect(ace.toolDefinitions({ contextPackTool: false }).map((t) => t.name)).toEqual(['recall_customer_context']);
   const packs = { validPackIds: ['PlanRules'] };
   expect(ace.toolDefinitions(packs)[1]).toMatchObject({ type: 'custom', name: 'get_context_pack' });
 
@@ -206,8 +210,28 @@ it('offers the context-pack tool only when asked', async () => {
   await ace.answerToolUse('sesn_1', call, { auth: ALICE });
   const [ok, unpinned] = sent.map(([, p]) => JSON.parse((p.events[0] as any).content[0].text));
   expect(ok).toEqual({ status: 'ok', context_pack_id: 'PlanRules', context: { rules: ['30 days'] } });
-  // Without pinned ids and before any catalog fetch, retrieval isn't ready (as in Python).
-  expect(unpinned.status).toBe('not_ready');
+  // The server's catalog has loaded and lists no packs: it is authoritative.
+  expect(unpinned.status).toBe('invalid_pack');
+});
+
+it('loads the server catalog before a pack call, so the default tool needs no ids', async () => {
+  const { fake, ace, sent } = await setup([], {
+    pack: { rules: ['30 days'] },
+    packs: [{ contextPackId: 'PlanRules', description: 'Plan rules', dataNeeds: [] }],
+  });
+  const call = {
+    id: 'sevt_p',
+    type: 'agent.custom_tool_use',
+    name: 'get_context_pack',
+    input: { context_pack_id: 'PlanRules', params: '{}' },
+    processed_at: at(0),
+  };
+  await ace.answerToolUse('sesn_1', call, { auth: ALICE });
+  await ace.answerToolUse('sesn_1', call, { auth: ALICE });
+  const results = sent.map(([, p]) => JSON.parse((p.events[0] as any).content[0].text));
+  expect(results.map((r) => r.status)).toEqual(['ok', 'ok']);
+  // One catalog read for the session, not one per call.
+  expect(fake.seen.filter((s) => s.path === '/api/v1/agentic/runtime-context-packs')).toHaveLength(1);
 });
 
 it('ingests the session an idle webhook reports', async () => {

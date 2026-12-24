@@ -35,7 +35,7 @@ import type { PerCallAuth } from '../connections.ts';
 import { toText, toolResultText } from '../mappers/responses-items.ts';
 import type { AceRecord } from '../models.ts';
 import { RuntimeAdapter, type AdapterOptions, type CallOptions, type ContextPackToolOptions } from '../runtime.ts';
-import { toolSpecs, type ToolParametersSchema } from '../tool-specs.ts';
+import { CONTEXT_PACK_TOOL_NAME, toolSpecs, type ToolParametersSchema } from '../tool-specs.ts';
 
 /** A session event as listed or streamed; plain objects work too. */
 export type ManagedAgentsEvent = { type: string; id: string; processed_at?: string | null; [key: string]: any };
@@ -211,11 +211,14 @@ export class ClaudeManagedAgentsAdapter extends RuntimeAdapter {
   }
 
   /**
-   * Custom tool definitions for `client.beta.agents.create({ tools })`. The pack
-   * tool is included only with `contextPacks`; pass the same to `answerToolUse`.
+   * Custom tool definitions for `client.beta.agents.create({ tools })`:
+   * `recall_customer_context` and `get_context_pack` (unless
+   * `contextPackTool: false`), as on the official adapters. A Managed Agent's
+   * system prompt is fixed at creation, so the pack catalog is not added per
+   * turn; the pack tool reads the server's catalog when called.
    */
-  toolDefinitions(contextPacks?: ContextPackToolOptions): CustomToolDefinition[] {
-    return toolSpecs(Boolean(contextPacks)).map(({ name, description, parameters }) => ({
+  toolDefinitions(opts: Partial<ContextPackToolOptions> & { contextPackTool?: boolean } = {}): CustomToolDefinition[] {
+    return toolSpecs(opts.contextPackTool ?? true).map(({ name, description, parameters }) => ({
       type: 'custom',
       name,
       description,
@@ -235,6 +238,15 @@ export class ClaudeManagedAgentsAdapter extends RuntimeAdapter {
     { contextPacks, ...call }: CallOptions & { contextPacks?: ContextPackToolOptions },
   ): Promise<boolean> {
     if (event.type !== 'agent.custom_tool_use') return false;
+    if (event.name === CONTEXT_PACK_TOOL_NAME) {
+      // No per-turn hook loads the catalog here (the hosted prompt is fixed), so
+      // load it before a pack call, on the runtime's usual first-call/TTL schedule.
+      try {
+        await this.runtime.refreshCatalog(await this.runtime.resolve(sessionId, call));
+      } catch {
+        // No connection: callTool answers with a status.
+      }
+    }
     const payload = await this.runtime.callTool(event.name ?? '', event.input ?? {}, sessionId, call, contextPacks);
     if (!payload) return false;
     const client = await this.getClient();

@@ -267,9 +267,9 @@ it('runs the recall tool for the thread it is called on, with seeded instruction
   expect(fake.entries().map((e: any) => e.type)).toEqual(['user_message', 'tool_call', 'tool_result', 'agent_response']);
 });
 
-it('adds the context-pack tool only when packs are advertised', async () => {
+it('always offers the context-pack tool, as the official adapters do', async () => {
   const { ace } = await setup();
-  expect(ace.defaultTools().map((t) => t.name)).toEqual(['recall_customer_context']);
+  expect(ace.defaultTools().map((t) => t.name)).toEqual(['recall_customer_context', 'get_context_pack']);
   const [, pack] = ace.defaultTools(['orders']);
   expect(pack!.name).toBe('get_context_pack');
   // Outside a turn there is no auth: never a throw, a status.
