@@ -6,6 +6,8 @@ package io.github.dsouzaanush.agentmemory;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -257,11 +259,25 @@ public final class PyJson {
   }
 
   /** Python float repr: shortest round-trip digits, exponent form below 1e-4 or from 1e16. */
+  /**
+   * The shortest decimal that round-trips to {@code d}, closest to it among
+   * those (what Python's repr uses). Not {@code Double.toString}: before JDK 19
+   * it is sometimes longer ({@code 1e23} prints as {@code 9.999999999999999E22}).
+   */
+  private static BigDecimal shortest(double d) {
+    BigDecimal exact = new BigDecimal(d);
+    for (int digits = 1; digits < 17; digits++) {
+      BigDecimal rounded = exact.round(new MathContext(digits, RoundingMode.HALF_EVEN));
+      if (rounded.doubleValue() == d) return rounded.stripTrailingZeros();
+    }
+    return exact.round(new MathContext(17, RoundingMode.HALF_EVEN)).stripTrailingZeros();
+  }
+
   static String pyFloat(double d, String nan, String inf) {
     if (Double.isNaN(d)) return nan;
     if (Double.isInfinite(d)) return d > 0 ? inf : "-" + inf;
     if (d == 0) return (1 / d < 0) ? "-0.0" : "0.0";
-    BigDecimal shortest = new BigDecimal(Double.toString(d)).stripTrailingZeros();
+    BigDecimal shortest = shortest(d);
     BigInteger unscaled = shortest.unscaledValue().abs();
     String digits = unscaled.toString();
     int exponent = digits.length() - 1 - shortest.scale(); // decimal exponent of the first digit
