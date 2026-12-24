@@ -29,11 +29,11 @@ trace.set_tracer_provider(provider)
 AgentMemoryInstrumentor().instrument()  # or instrument(tracer_provider=provider)
 ```
 
-TypeScript (`npm i @opentelemetry/api @opentelemetry/sdk-trace-node @opentelemetry/exporter-trace-otlp-http`):
+TypeScript (`npm i @opentelemetry/api @opentelemetry/sdk-trace-node @opentelemetry/exporter-trace-otlp-proto`):
 
 ```ts
 import { trace } from '@opentelemetry/api';
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
 import { BatchSpanProcessor, NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { AgentMemoryInstrumentor } from '@anushdsouza/agent-memory-sdk/otel';
 
@@ -42,6 +42,10 @@ provider.register();
 
 new AgentMemoryInstrumentor().instrument({ tracerProvider: trace.getTracerProvider() });
 ```
+
+Use the protobuf exporter (`exporter-trace-otlp-proto`) in JavaScript.
+`exporter-trace-otlp-http` sends OTLP/JSON, which some backends refuse:
+Arize Phoenix answers `415 Unsupported content type: application/json`.
 
 Every client is covered from then on, including the ones the framework
 adapters and `SessionManager` create. The spans are current while the call
@@ -111,7 +115,28 @@ export OTEL_SERVICE_NAME=my-agent
 | [New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) | `https://otlp.nr-data.net` (US), `https://otlp.eu01.nr-data.net` (EU) | `api-key=<license key>` | Attribute values over 4095 characters are cut, which matters for `gen_ai.memory.records`. Set `OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT=4095`. |
 | [Google Cloud Trace](https://docs.cloud.google.com/trace/docs/migrate-to-otlp-endpoints) | `https://telemetry.googleapis.com` | None. Auth is Application Default Credentials through `google-auth` / `google-auth-library`. Set `gcp.project_id` in `OTEL_RESOURCE_ATTRIBUTES`. | Spans with attributes. |
 | [AWS CloudWatch / X-Ray](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-OTLPEndpoint.html) | `https://xray.<region>.amazonaws.com/v1/traces` | SigV4. AWS documents sending through an OpenTelemetry Collector with `sigv4authextension`, not straight from the SDK. | Transaction Search. |
-| Self-hosted (Jaeger, Grafana Tempo, Arize Phoenix, an OpenTelemetry Collector) | `http://localhost:4318` or the collector's address | None by default | Depends on the backend. |
+| [Arize Phoenix](https://arize.com/docs/phoenix) (self-hosted) | `http://localhost:6006` | None by default | Spans and attributes show. The span kind is `UNKNOWN`, because Phoenix sets kinds from OpenInference. Refuses OTLP/JSON. |
+| Self-hosted Jaeger, Grafana Tempo or an OpenTelemetry Collector | `http://localhost:4318`, or wherever the receiver listens | None by default | Spans with every attribute. |
+
+### What has been verified
+
+Tested on 2026-12-24, with the real SDK clients against a local stand-in
+for the Agent Memory service. Each run made a parent span and every
+instrumented call, including one that failed with a 404. The check then read
+the traces back from each backend's query API. It confirmed the span names,
+`gen_ai.operation.name`, provider, agent id, nesting under the parent, the
+404 as an error with `error.type`, the ingestion record count, the captured
+content, and the context pack id and query.
+
+| Backend | Python, direct | TypeScript, direct | Through the Collector (Python HTTP and gRPC, TypeScript JSON and protobuf) |
+|---|---|---|---|
+| OpenTelemetry Collector contrib 0.167.0 | yes | yes | n/a |
+| Jaeger 2.23.0 (all-in-one) | yes | yes | yes |
+| Grafana Tempo 3.0.0 | yes | yes | yes |
+| Arize Phoenix 23.3.0 | yes | protobuf only | yes |
+
+The hosted backends in the table above are **not verified**: their settings
+come from vendor docs, and testing them needs accounts.
 
 To send to more than one backend, add one span processor per exporter, or run
 an OpenTelemetry Collector and fan out there.
