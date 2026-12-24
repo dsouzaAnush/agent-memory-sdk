@@ -86,6 +86,9 @@ it('lets the model call the bound recall tool and returns the one seed read ever
   const alice = testAuth('alice');
   const seeded = await ace.seedContext('ses-1', { auth: alice });
   expect(seeded).toContain('Gold tier');
+  // The pack catalog follows the context, as on the official adapters.
+  expect(seeded.endsWith('[Available context packs]\n{}')).toBe(true);
+  expect(await ace.seedContext('ses-1', { auth: alice, contextPackTool: false })).not.toContain('[Available context packs]');
   expect(await ace.seedContext('ses-1', { auth: alice })).toBe(seeded);
   expect(fake.seen.filter((s) => s.path === '/api/v1/agentic/context')).toHaveLength(1);
 
@@ -101,9 +104,10 @@ it('lets the model call the bound recall tool and returns the one seed read ever
   expect(reads.at(-1)!.query).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
 });
 
-it('adds the context-pack tool only with pack ids, and needs auth per turn', async () => {
+it('offers the context-pack tool by default, and needs auth per turn', async () => {
   const { ace } = await setup();
-  expect(Object.keys(ace.tools('ses-1', { auth: testAuth() }))).toEqual([RECALL_TOOL_NAME]);
+  expect(Object.keys(ace.tools('ses-1', { auth: testAuth() }))).toEqual([RECALL_TOOL_NAME, 'get_context_pack']);
+  expect(Object.keys(ace.tools('ses-1', { auth: testAuth(), contextPackTool: false }))).toEqual([RECALL_TOOL_NAME]);
   const tools = ace.tools('ses-1', { validPackIds: ['PlanRules'] });
   expect(Object.keys(tools)).toEqual([RECALL_TOOL_NAME, 'get_context_pack']);
   // No auth: never a throw into the model loop, a status.

@@ -301,7 +301,7 @@ describe('context packs', () => {
     const auth = testAuth('alice');
     adapter.makeGetContextPackTool(['A'], 'ses-1', undefined, { auth });
     expect(() => adapter.makeGetContextPackTool(['B'], 'ses-1', undefined, { auth })).toThrow(/already built with pinned ids/);
-    expect(adapter.defaultTools('ses-1', undefined, { auth }).map((t) => t.name)).toEqual(['recall_customer_context']);
+    expect(adapter.defaultTools('ses-1', undefined, { auth }).map((t) => t.name)).toEqual(['recall_customer_context', 'get_context_pack']);
   });
 });
 

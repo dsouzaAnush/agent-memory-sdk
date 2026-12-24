@@ -211,11 +211,14 @@ export class ClaudeManagedAgentsAdapter extends RuntimeAdapter {
   }
 
   /**
-   * Custom tool definitions for `client.beta.agents.create({ tools })`. The pack
-   * tool is included only with `contextPacks`; pass the same to `answerToolUse`.
+   * Custom tool definitions for `client.beta.agents.create({ tools })`:
+   * `recall_customer_context` and `get_context_pack` (unless
+   * `contextPackTool: false`), as on the official adapters. A Managed Agent's
+   * system prompt is fixed at creation, so the pack catalog is not added per
+   * turn; the pack tool reads the server's catalog when called.
    */
-  toolDefinitions(contextPacks?: ContextPackToolOptions): CustomToolDefinition[] {
-    return toolSpecs(Boolean(contextPacks)).map(({ name, description, parameters }) => ({
+  toolDefinitions(opts: Partial<ContextPackToolOptions> & { contextPackTool?: boolean } = {}): CustomToolDefinition[] {
+    return toolSpecs(opts.contextPackTool ?? true).map(({ name, description, parameters }) => ({
       type: 'custom',
       name,
       description,

@@ -133,6 +133,8 @@ it('lets the model call the bound recall tool and seeds context once across invo
   for (const prompt of model.systemPrompts) {
     expect(prompt).toMatch(/^Be brief\./);
     expect((prompt as string).split('Gold tier')).toHaveLength(2);
+    // The pack catalog rides along every call, as on the official adapters.
+    expect((prompt as string).endsWith('[Available context packs]\n{}')).toBe(true);
   }
   expect(agent.systemPrompt).toBe('Be brief.');
   expect(fake.entryPosts()).toHaveLength(2);
@@ -141,7 +143,15 @@ it('lets the model call the bound recall tool and seeds context once across invo
   expect(JSON.parse(toolResult.variable.OutputValueText)).toEqual(CONTEXT);
 });
 
-it('adds the context-pack tool only when packs are advertised', async () => {
+it('plugin() offers the context-pack tool unless turned off', async () => {
+  const { ace } = await setup();
+  const names = (plugin: any) => plugin.getTools().map((t: any) => t.toolSpec.name);
+  expect(names(ace.plugin('ses-1', { auth: ALICE }))).toEqual(['recall_customer_context', 'get_context_pack']);
+  expect(names(ace.plugin('ses-1', { auth: ALICE, contextPackTool: false }))).toEqual(['recall_customer_context']);
+  await ace.close();
+});
+
+it('tools() adds the context-pack tool only when packs are given', async () => {
   const { ace } = await setup({ pack: { rules: ['30 days'] } });
   expect(ace.tools('ses-1', { auth: ALICE }).map((t) => t.name)).toEqual(['recall_customer_context']);
   const packTool = ace.tools('ses-1', { auth: ALICE }, { validPackIds: ['PlanRules'] })[1]!;

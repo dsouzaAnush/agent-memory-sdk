@@ -119,7 +119,7 @@ export interface BatchResultsOptions extends CallOptions {
 
 export interface CallToolOptions extends CallOptions {
   sessionId: string;
-  /** Advertised context-pack ids; anything else is answered with `invalid_pack`. */
+  /** Advertised context-pack ids: the catalog until the server's loads. */
   contextPacks?: string[];
   /** Fixed pack params merged into every pack call. */
   paramDefaults?: Record<string, unknown>;
@@ -205,20 +205,23 @@ export class MessagesAdapter extends RuntimeAdapter {
   // ── Memory tools ──
 
   /**
-   * `recall_customer_context` (and `get_context_pack` when `contextPacks`
-   * lists the advertised pack ids) as tool definitions, ready for the API's
+   * `recall_customer_context` and `get_context_pack` (unless
+   * `contextPackTool: false`) as tool definitions, ready for the API's
    * `tools` parameter (see `ToolDefinitions` for each format). Gemini gets one
    * `Tool` holding both declarations.
    *
    * Definitions are data, not bound to a conversation: run the calls the model
    * makes with `callTool`, which takes the session and owner.
    */
-  tools<F extends ToolFormat = 'openai_chat'>(format?: F, opts: { contextPacks?: string[] } = {}): Array<ToolDefinitions[F]> {
+  tools<F extends ToolFormat = 'openai_chat'>(
+    format?: F,
+    opts: { /** @deprecated the pack tool is included by default; pass ids to `callTool` */ contextPacks?: string[]; contextPackTool?: boolean } = {},
+  ): Array<ToolDefinitions[F]> {
     const fmt = format ?? 'openai_chat';
     if (!(TOOL_FORMATS as readonly string[]).includes(fmt)) {
       throw new Error(`Unknown tool format '${fmt}'; expected one of ${TOOL_FORMATS.join(', ')}.`);
     }
-    const specs = toolSpecs(Boolean(opts.contextPacks?.length));
+    const specs = toolSpecs(opts.contextPackTool ?? true);
     if (fmt === 'gemini') {
       const functionDeclarations = specs.flatMap((s) => toolDefinition('gemini', s.name, s.description, s.parameters).functionDeclarations);
       return [{ functionDeclarations }] as Array<ToolDefinitions[F]>;
@@ -251,7 +254,9 @@ export class MessagesAdapter extends RuntimeAdapter {
   // ── Instructions ──
 
   /**
-   * `base` plus the conversation's FAST context in "auto" mode.
+   * `base` plus the conversation's FAST context in "auto" mode, then the
+   * context-pack instruction and `[Available context packs]` catalog (either
+   * mode, as on the official adapters; `contextPackTool: false` leaves them out).
    *
    * Call it every turn for the system prompt: a raw API keeps nothing between
    * calls, so the one read per conversation is cached and appended each time.
@@ -260,11 +265,17 @@ export class MessagesAdapter extends RuntimeAdapter {
   async instructions(
     base: string,
     sessionId: string,
-    { auth, ownerId, formatter = defaultContextFormatter }: CallOptions & { formatter?: ContextFormatter } = {},
+    {
+      auth,
+      ownerId,
+      formatter = defaultContextFormatter,
+      contextPackTool = true,
+    }: CallOptions & { formatter?: ContextFormatter; contextPackTool?: boolean } = {},
   ): Promise<string> {
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
     const seeded = await this.runtime.seededContext(resolved, formatter);
-    return base && seeded ? `${base}\n\n${seeded}` : base || seeded;
+    const packs = contextPackTool ? await this.runtime.contextPackBlock(resolved) : '';
+    return [base, seeded, packs].filter(Boolean).join('\n\n');
   }
 
   // ── Ingest ──

@@ -147,8 +147,10 @@ export function recordsFromMessages(input: RecordsFromMessagesInput): AceRecord[
 }
 
 export interface StrandsPluginOptions extends CallOptions {
-  /** Advertised context packs; adds the `get_context_pack` tool. */
+  /** Pack-tool options; `validPackIds` stand in for the catalog until the server's loads. */
   contextPacks?: ContextPackToolOptions;
+  /** Offer `get_context_pack` and add the pack catalog to the prompt. Default true, as on the official adapters. */
+  contextPackTool?: boolean;
   formatter?: ContextFormatter;
 }
 
@@ -169,8 +171,9 @@ export class StrandsAdapter extends RuntimeAdapter {
    * and one ingest per invocation. Agent Memory failures are logged and never
    * break the agent.
    */
-  plugin(sessionId: string, { auth, ownerId, contextPacks, formatter = defaultContextFormatter }: StrandsPluginOptions = {}): Plugin {
+  plugin(sessionId: string, { auth, ownerId, contextPacks, contextPackTool = true, formatter = defaultContextFormatter }: StrandsPluginOptions = {}): Plugin {
     const call: CallOptions = { auth, ownerId };
+    const packs: ContextPackToolOptions | undefined = contextPackTool ? { validPackIds: [], ...contextPacks } : undefined;
     // trackingId → message and when it was added. A continuation can
     // re-announce a merged message under the same id; the latest wins.
     let turn = new Map<string, { message: Message; at: Date }>();
@@ -179,7 +182,7 @@ export class StrandsAdapter extends RuntimeAdapter {
 
     return {
       name: 'agentic-context',
-      getTools: () => this.tools(sessionId, call, contextPacks),
+      getTools: () => this.tools(sessionId, call, packs),
       initAgent: (agent) => {
         agent.addHook(BeforeInvocationEvent, async (event) => {
           turn = new Map();
@@ -193,7 +196,10 @@ export class StrandsAdapter extends RuntimeAdapter {
           try {
             // Strands re-reads systemPrompt on every model call and we restore the
             // caller's after each invocation, so the cached seed is re-applied.
-            context = await this.runtime.seededContext(await this.runtime.resolve(sessionId, call, false), formatter);
+            const resolved = await this.runtime.resolve(sessionId, call, false);
+            context = await this.runtime.seededContext(resolved, formatter);
+            // The pack instruction and catalog ride along every invocation, in either context mode.
+            if (packs) context = [context, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
           } catch (error) {
             // A custom formatter must not break the agent.
             this.runtime.log.warn(`[StrandsAdapter] context seeding failed; continuing without it: ${String(error)}`);
@@ -235,8 +241,9 @@ export class StrandsAdapter extends RuntimeAdapter {
   }
 
   /**
-   * The recall tool (and the context-pack tool when `contextPacks` is given),
-   * bound to one conversation and its end user so the model never supplies one.
+   * The recall tool (and the context-pack tool when `contextPacks` is given;
+   * `plugin()` gives it by default), bound to one conversation and its end
+   * user so the model never supplies one.
    */
   tools(sessionId: string, call: CallOptions, contextPacks?: ContextPackToolOptions): Tool[] {
     const runtime = this.runtime;

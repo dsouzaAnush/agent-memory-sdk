@@ -84,7 +84,7 @@ export interface ContextPackToolBuildOptions {
 export interface RunOptions extends CallOptions {
   /** Conversation id. Reuse it across turns to keep one conversation. */
   sessionId: string;
-  /** Advertised context-pack ids; adds the `get_context_pack` tool when non-empty. */
+  /** Advertised context-pack ids: the pack tool's catalog until the server's loads. */
   validPackIds?: string[];
   /** Runner defaults. `groupId` defaults to `sessionId` so traces line up with Beacon conversations. */
   runConfig?: Partial<RunConfig>;
@@ -283,15 +283,16 @@ export class OpenAIAdapter extends RuntimeAdapter {
     });
   }
 
-  /** The recall tool, plus the pack tool when `validPackIds` is given. */
+  /**
+   * The recall tool and the pack tool, as on the official adapters. The pack
+   * tool reads the server's catalog; `validPackIds` stand in until it loads.
+   */
   defaultTools(
     sessionId?: string,
     ownerId?: string,
     { validPackIds, auth }: { validPackIds?: string[]; auth?: PerCallAuth } = {},
   ): FunctionTool<any, any, any>[] {
-    const tools = [this.makeContextRetrievalTool(sessionId, ownerId, { auth })];
-    if (validPackIds?.length) tools.push(this.makeGetContextPackTool(validPackIds, sessionId, ownerId, { auth }));
-    return tools;
+    return [this.makeContextRetrievalTool(sessionId, ownerId, { auth }), this.makeGetContextPackTool(validPackIds ?? [], sessionId, ownerId, { auth })];
   }
 
   // ── One-call wiring ──

@@ -395,7 +395,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     const packs: ContextPackToolOptions | undefined = contextPackTool ? { ...opts.contextPacks, validPackIds: validPackIds ?? [] } : undefined;
     if (contextPackTool) {
       if (validPackIds?.length) this.runtime.pinPacks(validPackIds, 'BedrockAgentsAdapter');
-      seeded = [seeded, await this.contextPackBlock(resolved, sessionId)].filter(Boolean).join('\n\n');
+      seeded = [seeded, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
     }
     if (seeded) baseState.promptSessionAttributes = { ...(baseState.promptSessionAttributes ?? {}), [this.contextAttribute]: seeded };
 
@@ -460,15 +460,6 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
       .map((e) => chunkText(e.chunk.bytes))
       .join('');
     return { text: answer, sessionId, events: allEvents, returnControl: pending };
-  }
-
-  /** The context-pack instruction and catalog block, as the OpenAI adapter puts them in its instructions. */
-  private async contextPackBlock(resolved: Awaited<ReturnType<RuntimeAdapter['runtime']['resolve']>>, sessionId: string): Promise<string> {
-    const catalog = await this.runtime.refreshCatalog(resolved);
-    const parts: string[] = [];
-    if (catalog.allowedIds.size) parts.push(await catalog.prompt.get(sessionId, resolved.conn.client));
-    if (catalog.block) parts.push(catalog.block);
-    return parts.join('\n\n');
   }
 
   private async answer(invocation: Obj, sessionId: string, call: CallOptions, contextPacks?: ContextPackToolOptions): Promise<Obj> {

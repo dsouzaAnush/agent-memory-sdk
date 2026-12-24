@@ -189,9 +189,10 @@ it('answers our custom tool calls and ignores everything else', async () => {
   expect(fake.seen.find((s) => s.path === '/api/v1/agentic/context')!.query.owner_id).toBe('alice');
 });
 
-it('offers the context-pack tool only when asked', async () => {
+it('offers the context-pack tool by default, as the official adapters do', async () => {
   const { ace, sent } = await setup([], { pack: { rules: ['30 days'] } });
-  expect(ace.toolDefinitions().map((t) => t.name)).toEqual(['recall_customer_context']);
+  expect(ace.toolDefinitions().map((t) => t.name)).toEqual(['recall_customer_context', 'get_context_pack']);
+  expect(ace.toolDefinitions({ contextPackTool: false }).map((t) => t.name)).toEqual(['recall_customer_context']);
   const packs = { validPackIds: ['PlanRules'] };
   expect(ace.toolDefinitions(packs)[1]).toMatchObject({ type: 'custom', name: 'get_context_pack' });
 

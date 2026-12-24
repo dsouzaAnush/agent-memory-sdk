@@ -70,8 +70,10 @@ export interface EveMemoryOptions {
   auth: (ctx: EveSession) => PerCallAuth | undefined | Promise<PerCallAuth | undefined>;
   /** The Beacon conversation id for an eve session. Default: the eve session id. */
   sessionId?: (ctx: EveSession) => string;
-  /** Advertised context-pack ids; adds the pack tool when non-empty. */
+  /** Advertised context-pack ids: the catalog until the server's loads. */
   validPackIds?: string[];
+  /** Offer `get_context_pack` and recall the pack catalog each turn. Default true, as on the official adapters. */
+  contextPackTool?: boolean;
   paramDefaults?: Record<string, unknown>;
   timeoutMs?: number;
   formatter?: ContextFormatter;
@@ -113,11 +115,8 @@ export class EveAdapter extends RuntimeAdapter {
           const messages: Array<{ id: string; content: string }> = [];
           const seeded = await runtime.seedContext(resolved, formatter);
           if (seeded) messages.push({ id: CONTEXT_RECALL_ID, content: seeded });
-          const catalog = await runtime.refreshCatalog(resolved);
-          if (catalog.allowedIds.size && catalog.block) {
-            const instruction = await runtime.getContextPackInstruction(resolved.sessionId!, call);
-            messages.push({ id: CONTEXT_PACKS_RECALL_ID, content: `${instruction}\n\n${catalog.block}` });
-          }
+          // The pack instruction and catalog ride along every turn, in either context mode.
+          if (opts.contextPackTool ?? true) messages.push({ id: CONTEXT_PACKS_RECALL_ID, content: await runtime.contextPackBlock(resolved) });
           return messages.length ? { messages } : null;
         },
       },
@@ -165,13 +164,13 @@ export class EveAdapter extends RuntimeAdapter {
             execute: async (input: Record<string, unknown>) => (await runtime.callTool(RECALL_TOOL_NAME, input, sessionId, call))!,
           } as never),
         };
-        if (opts.validPackIds?.length) {
+        if (opts.contextPackTool ?? true) {
           tools[CONTEXT_PACK_TOOL_NAME] = defineTool({
             description: CONTEXT_PACK_TOOL_DESCRIPTION,
             inputSchema: CONTEXT_PACK_TOOL_PARAMETERS as unknown as Record<string, unknown>,
             execute: async (input: Record<string, unknown>) =>
               (await runtime.callTool(CONTEXT_PACK_TOOL_NAME, input, sessionId, call, {
-                validPackIds: opts.validPackIds,
+                validPackIds: opts.validPackIds ?? [],
                 paramDefaults: opts.paramDefaults,
                 timeoutMs: opts.timeoutMs,
               }))!,
