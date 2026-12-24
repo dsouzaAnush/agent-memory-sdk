@@ -27,7 +27,7 @@
 // `npm run generate` there), because the SDK ships it. Never hand-edit out/.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
@@ -224,4 +224,6 @@ async function main(): Promise<void> {
 }
 
 // Imported by tests for stamp(), run() and wasmFor(), without I/O; run as a script to generate.
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
+// realpath, because import.meta.url is resolved through symlinks and argv[1] is not.
+const entry = process.argv[1];
+if (entry && import.meta.url === pathToFileURL(realpathSync(entry)).href) await main();
