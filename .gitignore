@@ -56,3 +56,6 @@ typescript/node_modules/
 # Stryker mutation runs (npm run mutation)
 typescript/reports/
 typescript/.stryker-tmp/
+
+# Java
+java/**/target/

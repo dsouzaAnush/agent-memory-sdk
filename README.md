@@ -2,14 +2,15 @@
 
 > **Community edition** of [salesforce-misc/agent-context-sdk](https://github.com/salesforce-misc/agent-context-sdk),
 > the Agent Memory SDK. It tracks every upstream release and adds what upstream
-> doesn't have yet: **more framework adapters** and a **TypeScript SDK**
-> ([`typescript/`](typescript/)). Not an official Salesforce release and not
+> doesn't have yet: **more framework adapters**, a **TypeScript SDK**
+> ([`typescript/`](typescript/)) and a **Java SDK** ([`java/`](java/)). Not an official Salesforce release and not
 > supported by Salesforce; for the supported SDK, use upstream.
 
 | Added here | |
 |---|---|
 | Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin, Strands Agents, CrewAI, LlamaIndex |
 | TypeScript SDK | The same client and auth, with LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, Mastra, eve, Strands, Azure, Codex, Bedrock Agents, Agentforce, ElevenLabs, Fin, chat messages and OpenTelemetry adapters |
+| Java SDK | The same client and auth, with Spring AI and LangChain4j adapters ([java/](java/)) |
 | Tests | A smoke tier that drives the adapters with a real model on Heroku Managed Inference |
 
 Give your AI agent the customer's context in every conversation, backed by
@@ -58,7 +59,7 @@ pip install "agent-context-sdk @ git+https://github.com/dsouzaAnush/agent-memory
 
 That installs this repository, community adapters included. `pip install
 agent-context-sdk` installs the upstream release from PyPI, which has only the
-first five. TypeScript: see [typescript/](typescript/).
+first five. TypeScript: see [typescript/](typescript/). Java: see [java/](java/).
 
 Requires Python 3.10+. The agent frameworks themselves are not bundled.
 Install the one your agent runs on, for example `pip install claude-agent-sdk`.
