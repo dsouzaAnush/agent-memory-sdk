@@ -113,6 +113,18 @@ describe('GoogleAdkAdapter', () => {
     );
   });
 
+  it('refreshes the catalog on later turns once contextPackCatalogTtlMs passes', async () => {
+    const packs: Array<Record<string, unknown>> = [{ contextPackId: 'PlanRules', description: 'Refunds', dataNeeds: [] }];
+    const t = await setup([say('ok'), say('again')], { packs }, { contextMode: 'manual', packs: ['PlanRules'], contextPackCatalogTtlMs: 0 });
+    await t.open('s1');
+    await t.run('s1', 'one');
+    packs.push({ contextPackId: 'Orders', description: 'Orders', dataNeeds: [] });
+    await t.run('s1', 'two');
+    await t.adapter.close();
+    expect(String(t.model.requests[0]!.system)).not.toContain('"Orders"');
+    expect(String(t.model.requests[1]!.system)).toContain('"Orders"');
+  });
+
   it('an unbound session records and reads nothing', async () => {
     const t = await setup([call('recall_customer_context', { topic: 'x' }), say('ok')]);
     // The ADK session exists, but no auth is bound to it.
@@ -147,6 +159,23 @@ describe('GoogleAdkAdapter', () => {
     await t.adapter.close();
     const result = t.sent.delivered[0]!.find((r) => r.event_type === 'tool_result')!;
     expect(JSON.parse(String(result.variable!.OutputValueText))).toEqual({ status: 'ok', context_pack_id: 'PlanRules', context: { rules: ['30 days'] } });
+  });
+
+  it('once the server has listed packs, an empty refresh does not bring the fallback ids back', async () => {
+    const packs: Array<Record<string, unknown>> = [{ contextPackId: 'Claims', description: 'Claims', dataNeeds: [] }];
+    const t = await setup(
+      [say('ok'), call('get_context_pack', { context_pack_id: 'PlanRules', params: {} }), say('done')],
+      { packs, pack: { rules: ['30 days'] } },
+      { contextMode: 'manual', packs: ['PlanRules'], contextPackCatalogTtlMs: 0 },
+    );
+    await t.open('s1');
+    await t.run('s1', 'one');
+    packs.length = 0;
+    await t.run('s1', 'refund?');
+    await t.adapter.close();
+    const result = t.sent.delivered[1]!.find((r) => r.event_type === 'tool_result')!;
+    expect(JSON.parse(String(result.variable!.OutputValueText))).toMatchObject({ status: 'invalid_pack', context_pack_id: 'PlanRules' });
+    expect(t.fake.seen.filter((s) => s.method === 'POST' && s.body?.context_pack)).toHaveLength(0);
   });
 
   it('a session serves one owner; binding another is refused', async () => {

@@ -98,7 +98,7 @@ export interface Entry {
   variable?: TraceVariable;
 }
 
-export type EntryType = "user_message" | "agent_response" | "agent_reasoning" | "tool_call" | "tool_result";
+export type EntryType = "user_message" | "agent_response" | "agent_reasoning" | "tool_call" | "tool_result" | "context_lineage";
 
 export interface TraceVariable {
   inputValueText?: string;

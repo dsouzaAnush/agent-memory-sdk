@@ -204,9 +204,10 @@ it('offers the context-pack tool only when asked', async () => {
   };
   await ace.answerToolUse('sesn_1', call, { auth: ALICE, contextPacks: packs });
   await ace.answerToolUse('sesn_1', call, { auth: ALICE });
-  const [ok, invalid] = sent.map(([, p]) => JSON.parse((p.events[0] as any).content[0].text));
+  const [ok, unpinned] = sent.map(([, p]) => JSON.parse((p.events[0] as any).content[0].text));
   expect(ok).toEqual({ status: 'ok', context_pack_id: 'PlanRules', context: { rules: ['30 days'] } });
-  expect(invalid.status).toBe('invalid_pack');
+  // Without pinned ids and before any catalog fetch, retrieval isn't ready (as in Python).
+  expect(unpinned.status).toBe('not_ready');
 });
 
 it('ingests the session an idle webhook reports', async () => {

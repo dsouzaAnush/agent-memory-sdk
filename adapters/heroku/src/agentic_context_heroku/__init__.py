@@ -13,6 +13,7 @@ from agentic_context import CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_TIMEOUT_S
 from agentic_context import __version__ as __version__  # one version for the whole wheel
 
 from .adapter import (
+    GET_CONTEXT_PACK_FUNCTION,
     HerokuAdapter,
     HerokuTurn,
     RECALL_FUNCTION,
@@ -23,6 +24,7 @@ from .adapter import (
 __all__ = [
     "CONTEXT_PACK_INSTRUCTION",
     "CONTEXT_PACK_TIMEOUT_S",
+    "GET_CONTEXT_PACK_FUNCTION",
     "HerokuAdapter",
     "HerokuTurn",
     "RECALL_FUNCTION",

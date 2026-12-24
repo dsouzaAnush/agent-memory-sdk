@@ -111,7 +111,7 @@ async def test_recall_tool_and_seeded_instructions(mock_async_clients) -> None:
     await adapter.run(agent, "Thanks", session_id="ses-1", auth=auth, message_history=first.all_messages())
     await adapter.close()
 
-    assert {t.name for info in seen for t in info.function_tools} == {"lookup_order", "recall_customer_context"}
+    assert {t.name for info in seen for t in info.function_tools} == {"lookup_order", "recall_customer_context", "get_context_pack"}
     assert all("Gold tier" in info.instructions and "Be brief." in info.instructions for info in seen)
     # One FAST read seeds the conversation; one more is the tool call.
     assert mock_async_clients["retrieval"].get_context.await_count == 2

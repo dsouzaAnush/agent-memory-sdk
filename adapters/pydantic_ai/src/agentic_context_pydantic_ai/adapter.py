@@ -4,9 +4,11 @@
 
 """Pydantic AI adapter for agent-context-sdk.
 
-One line of wiring per run: a Pydantic AI capability that adds the recall
-tool, adds the conversation's context to the instructions, and ingests the
-run's new messages when it finishes::
+One line of wiring per run: a Pydantic AI capability that adds the memory
+tools every adapter offers (``recall_customer_context`` and
+``get_context_pack``), adds the conversation's context and the context-pack
+catalog to the instructions, and ingests the run's new messages when it
+finishes::
 
     adapter = PydanticAIAdapter(agent_id="support-bot")
     auth = ContextAuth(..., aid="support-bot", xid=end_user_id)
@@ -14,7 +16,8 @@ run's new messages when it finishes::
     result = await agent.run(
         "Where is my order?",
         message_history=history,
-        capabilities=[adapter.capability("conv-123", auth=auth)],
+        capabilities=[adapter.capability("conv-123", auth=auth,
+                                         valid_pack_ids=["PlanRules"])],
     )
     ...
     await adapter.release(auth)   # when this user is done
@@ -43,13 +46,15 @@ from datetime import datetime, timezone
 from typing import Any
 
 from agentic_context_openai.items_adapter import (
+    GET_CONTEXT_PACK_TOOL_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_NAME,
     RECALL_TOOL_DESCRIPTION,
     RECALL_TOOL_NAME,
     ContextFormatter,
     ItemsAdapterBase,
 )
 
-from agentic_context import Record
+from agentic_context import CONTEXT_PACK_TIMEOUT_S, Record
 from agentic_context._connections import PerCallAuth
 
 logger = logging.getLogger(__name__)
@@ -210,9 +215,11 @@ def _capability_class() -> type:
         auth: Any = None
         owner_id: str | None = None
         formatter: Any = None
+        valid_pack_ids: Any = None
 
         def get_toolset(self) -> Any:
-            return self.adapter.toolset(self.session_id, owner_id=self.owner_id, auth=self.auth)
+            return self.adapter.toolset(self.session_id, owner_id=self.owner_id, auth=self.auth,
+                                        valid_pack_ids=self.valid_pack_ids)
 
         def get_instructions(self) -> Any:
             return self.adapter.instructions(self.session_id, owner_id=self.owner_id, auth=self.auth,
@@ -261,14 +268,20 @@ class PydanticAIAdapter(ItemsAdapterBase):
         *,
         auth: PerCallAuth | None = None,
         formatter: ContextFormatter | None = None,
+        valid_pack_ids: list[str] | None = None,
     ) -> Any:
-        """A Pydantic AI capability bound to one conversation and user.
+        """A Pydantic AI capability bound to one conversation and user:
+        :meth:`default_tools`, :meth:`instructions` and run ingestion.
 
         Pass it per run: ``agent.run(..., capabilities=[adapter.capability(sid, auth=auth)])``.
+        ``valid_pack_ids`` pins the pack ids this agent advertises (see
+        :meth:`make_get_context_pack_tool`).
         """
         user = self.check_auth(auth)
+        self.pin_context_packs(valid_pack_ids)
         return _capability_class()(adapter=self, session_id=session_id, auth=user,
-                                   owner_id=owner_id, formatter=formatter)
+                                   owner_id=owner_id, formatter=formatter,
+                                   valid_pack_ids=valid_pack_ids)
 
     async def run(
         self,
@@ -278,11 +291,12 @@ class PydanticAIAdapter(ItemsAdapterBase):
         session_id: str,
         owner_id: str | None = None,
         auth: PerCallAuth | None = None,
+        valid_pack_ids: list[str] | None = None,
         **run_kwargs: Any,
     ) -> Any:
         """``agent.run`` with :meth:`capability` added (``run_kwargs`` pass through)."""
         extra = list(run_kwargs.pop("capabilities", None) or [])
-        capability = self.capability(session_id, owner_id, auth=auth)
+        capability = self.capability(session_id, owner_id, auth=auth, valid_pack_ids=valid_pack_ids)
         return await agent.run(user_prompt, capabilities=[*extra, capability], **run_kwargs)
 
     # ─── Primitives ───────────────────────────────────────────────
@@ -295,26 +309,45 @@ class PydanticAIAdapter(ItemsAdapterBase):
         auth: PerCallAuth | None = None,
         formatter: ContextFormatter | None = None,
     ) -> Any:
-        """Dynamic instructions with the conversation's context ("" in manual
-        mode). Pass as ``agent.run(..., instructions=...)``."""
+        """Dynamic instructions: the conversation's context ("" in manual
+        mode), then the context-pack instruction and catalog (in either mode,
+        as on the official adapters). Pass as ``agent.run(..., instructions=...)``."""
         user = self.check_auth(auth)
         adapter = self
 
         async def agent_context() -> str:
-            return await adapter.seeded_context(session_id, owner_id, user, formatter)
+            seeded = await adapter.seeded_context(session_id, owner_id, user, formatter)
+            packs = await adapter.context_pack_block(session_id, owner_id, user)
+            return "\n\n".join(part for part in (seeded, packs) if part)
 
         return agent_context
 
     def toolset(self, session_id: str, owner_id: str | None = None, *,
-                auth: PerCallAuth | None = None) -> Any:
-        """A ``FunctionToolset`` holding :meth:`recall_tool`."""
-        return _require_sdk("toolset").FunctionToolset([self.recall_tool(session_id, owner_id, auth=auth)])
+                auth: PerCallAuth | None = None, valid_pack_ids: list[str] | None = None) -> Any:
+        """A ``FunctionToolset`` holding :meth:`default_tools`."""
+        return _require_sdk("toolset").FunctionToolset(
+            self.default_tools(session_id, owner_id, valid_pack_ids=valid_pack_ids, auth=auth))
 
-    def recall_tool(self, session_id: str, owner_id: str | None = None, *,
-                    auth: PerCallAuth | None = None) -> Any:
+    def default_tools(
+        self,
+        session_id: str | None = None,
+        owner_id: str | None = None,
+        *,
+        valid_pack_ids: list[str] | None = None,
+        auth: PerCallAuth | None = None,
+    ) -> list[Any]:
+        """Both memory tools, as on every official adapter:
+        ``recall_customer_context`` and ``get_context_pack``."""
+        return [
+            self.make_context_retrieval_tool(session_id, owner_id, auth=auth),
+            self.make_get_context_pack_tool(list(valid_pack_ids or []), session_id, owner_id, auth=auth),
+        ]
+
+    def make_context_retrieval_tool(self, session_id: str | None = None, owner_id: str | None = None, *,
+                                    auth: PerCallAuth | None = None) -> Any:
         """``recall_customer_context`` as a Pydantic AI ``Tool``, bound to one
         conversation and user so the model never passes a customer id."""
-        sdk = _require_sdk("recall_tool")
+        sdk = _require_sdk("make_context_retrieval_tool")
         user = self.check_auth(auth)
         adapter = self
 
@@ -322,6 +355,39 @@ class PydanticAIAdapter(ItemsAdapterBase):
             return await adapter.recall(session_id, owner_id, user, topic)
 
         return sdk.Tool(recall_customer_context, name=RECALL_TOOL_NAME, description=RECALL_TOOL_DESCRIPTION)
+
+    recall_tool = make_context_retrieval_tool  # the pre-alignment name
+
+    def make_get_context_pack_tool(
+        self,
+        valid_pack_ids: list[str],
+        session_id: str | None = None,
+        owner_id: str | None = None,
+        *,
+        auth: PerCallAuth | None = None,
+        param_defaults: dict[str, Any] | None = None,
+        timeout: float | None = CONTEXT_PACK_TIMEOUT_S,
+    ) -> Any:
+        """``get_context_pack`` as a Pydantic AI ``Tool`` (the official
+        adapters' pack read): one named context pack for this conversation's
+        owner. ``valid_pack_ids`` are the catalog until a server catalog
+        loads; ``param_defaults`` are merged into every call's ``params``.
+        Never raises (see :meth:`ItemsAdapterBase.answer_context_pack`)."""
+        sdk = _require_sdk("make_get_context_pack_tool")
+        user = self.check_auth(auth)
+        self.pin_context_packs(valid_pack_ids)
+        adapter = self
+
+        async def get_context_pack(
+            context_pack_id: str, params: str = "", context_pack_version: int | None = None,
+        ) -> str:
+            return await adapter.answer_context_pack(
+                session_id, owner_id, user, context_pack_id, params, context_pack_version,
+                param_defaults=param_defaults, timeout=timeout,
+            )
+
+        return sdk.Tool(get_context_pack, name=GET_CONTEXT_PACK_TOOL_NAME,
+                        description=GET_CONTEXT_PACK_TOOL_DESCRIPTION)
 
     # ─── Ingestion ────────────────────────────────────────────────
 

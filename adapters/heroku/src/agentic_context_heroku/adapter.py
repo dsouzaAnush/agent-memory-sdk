@@ -10,8 +10,9 @@ Two ways to run a turn, both posting it to Agent Memory:
   tools (``heroku_tool`` and ``mcp``) on your dynos and streams each model
   and tool step back. The conversation's context goes in the system message.
 * ``chat()`` calls ``/v1/chat/completions`` with your function tools and the
-  ``recall_customer_context`` tool; the adapter runs the tool loop in your
-  process.
+  memory tools every adapter offers (``recall_customer_context`` and
+  ``get_context_pack``, with the context-pack catalog in the system message);
+  the adapter runs the tool loop in your process.
 
 ::
 
@@ -48,6 +49,11 @@ import httpx
 from agentic_context import Record
 from agentic_context._connections import PerCallAuth
 from agentic_context_openai.items_adapter import (
+    CONTEXT_PACK_ID_DESCRIPTION,
+    CONTEXT_PACK_PARAMS_DESCRIPTION,
+    CONTEXT_PACK_VERSION_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_NAME,
     RECALL_TOOL_DESCRIPTION,
     RECALL_TOOL_NAME,
     RECALL_TOPIC_DESCRIPTION,
@@ -67,6 +73,23 @@ RECALL_FUNCTION = {
         "parameters": {
             "type": "object",
             "properties": {"topic": {"type": "string", "description": RECALL_TOPIC_DESCRIPTION}},
+        },
+    },
+}
+
+GET_CONTEXT_PACK_FUNCTION = {
+    "type": "function",
+    "function": {
+        "name": GET_CONTEXT_PACK_TOOL_NAME,
+        "description": GET_CONTEXT_PACK_TOOL_DESCRIPTION,
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "context_pack_id": {"type": "string", "description": CONTEXT_PACK_ID_DESCRIPTION},
+                "params": {"type": "string", "description": CONTEXT_PACK_PARAMS_DESCRIPTION},
+                "context_pack_version": {"type": "integer", "description": CONTEXT_PACK_VERSION_DESCRIPTION},
+            },
+            "required": ["context_pack_id"],
         },
     },
 }
@@ -284,6 +307,8 @@ class HerokuAdapter(ItemsAdapterBase):
         tools: list[dict[str, Any]] | None = None,
         tool_handlers: dict[str, ToolHandler] | None = None,
         recall_tool: bool = True,
+        context_pack_tool: bool = True,
+        valid_pack_ids: list[str] | None = None,
         max_round_trips: int = 5,
         formatter: ContextFormatter | None = None,
         **body: Any,
@@ -291,13 +316,20 @@ class HerokuAdapter(ItemsAdapterBase):
         """Run one turn on ``/v1/chat/completions`` with a local tool loop,
         then post it (best-effort). ``tool_handlers`` maps each of your
         function tools to ``fn(arguments) -> result`` (sync or async);
-        ``recall_customer_context`` is answered for you."""
+        ``recall_customer_context`` and ``get_context_pack`` are answered for
+        you. ``valid_pack_ids`` pins the pack ids this agent advertises
+        (the catalog until the server's loads, as on the official adapters)."""
         user = self.check_auth(auth)
         context = await self.seeded_context(session_id, owner_id, user, formatter)
         handlers = dict(tool_handlers or {})
         all_tools = list(tools or [])
         if recall_tool:
             all_tools.append(RECALL_FUNCTION)
+        if context_pack_tool:
+            self.pin_context_packs(valid_pack_ids)
+            all_tools.append(GET_CONTEXT_PACK_FUNCTION)
+            packs = await self.context_pack_block(session_id, owner_id, user)
+            context = "\n\n".join(part for part in (context, packs) if part)
         history = _with_context(messages, context)
         completions: list[dict[str, Any]] = []
         try:
@@ -339,6 +371,11 @@ class HerokuAdapter(ItemsAdapterBase):
             return json.dumps({"status": "error", "message": "arguments are not JSON"})
         if name == RECALL_TOOL_NAME:
             return await self.recall(session_id, owner_id, auth, str(arguments.get("topic") or ""))
+        if name == GET_CONTEXT_PACK_TOOL_NAME:
+            return await self.answer_context_pack(
+                session_id, owner_id, auth, str(arguments.get("context_pack_id") or ""),
+                arguments.get("params") or "", arguments.get("context_pack_version"),
+            )
         handler = handlers.get(name)
         if handler is None:
             return json.dumps({"status": "unknown_tool", "name": name})

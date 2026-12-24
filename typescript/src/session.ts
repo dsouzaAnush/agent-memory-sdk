@@ -4,7 +4,7 @@
 
 import type { Caller, ContextClient } from './client.ts';
 import type { Channel, OwnerType, Participant } from './api-types.ts';
-import { toAceTimestamp, toEntries, type AceRecord } from './models.ts';
+import { checkLineageRecord, toAceTimestamp, toEntries, type AceRecord } from './models.ts';
 import { IngestionError, MAX_RETRIES, backoffMs, isRetryable } from './retry.ts';
 
 /** Optional observability hooks. Best-effort: exceptions they throw are swallowed. */
@@ -113,7 +113,15 @@ export class SessionManager {
   ingest(records: AceRecord[]): void {
     if (this.closed) throw new Error('Session already closed');
     if (records.length === 0) return;
-    this._sessionId ??= records[0]!.session_id;
+    const sessionId = this._sessionId ?? records[0]!.session_id;
+    for (const record of records) {
+      if (!record.lineage) continue;
+      checkLineageRecord(record);
+      if (record.agent_id !== this.agentId || record.session_id !== sessionId) {
+        throw new Error('lineage record does not match the bound agent and session');
+      }
+    }
+    this._sessionId = sessionId;
 
     if (this.pending.size >= MAX_PENDING) {
       const error = new Error(`Dropped ${records.length} records: ${MAX_PENDING} deliveries already in flight`);

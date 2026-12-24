@@ -18,8 +18,9 @@ One call per turn for SK agents (``ChatCompletionAgent``, ``AzureAIAgent``,
     await adapter.close()         # at app shutdown
 
 ``run()`` invokes a copy of the agent whose kernel carries the
-``agent_context`` plugin (``recall_customer_context``) and whose instructions
-carry the conversation's context, collects the turn (your message, each
+``agent_context`` plugin (the memory tools every adapter offers:
+``recall_customer_context`` and ``get_context_pack``) and whose instructions
+carry the conversation's context and the context-pack catalog, collects the turn (your message, each
 function call and result via ``on_intermediate_message``, the answer) and
 posts it: one POST per turn.
 
@@ -44,9 +45,14 @@ import warnings
 from collections.abc import Sequence
 from typing import Annotated, Any
 
-from agentic_context import Record
+from agentic_context import CONTEXT_PACK_TIMEOUT_S, Record
 from agentic_context._connections import PerCallAuth
 from agentic_context_openai.items_adapter import (
+    CONTEXT_PACK_ID_DESCRIPTION,
+    CONTEXT_PACK_PARAMS_DESCRIPTION,
+    CONTEXT_PACK_VERSION_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_DESCRIPTION,
+    GET_CONTEXT_PACK_TOOL_NAME,
     RECALL_TOOL_DESCRIPTION,
     RECALL_TOOL_NAME,
     RECALL_TOPIC_DESCRIPTION,
@@ -183,6 +189,8 @@ class SemanticKernelAdapter(ItemsAdapterBase):
         auth: PerCallAuth | None = None,
         thread: Any = None,
         on_intermediate_message: Any = None,
+        context_pack_tool: bool = True,
+        valid_pack_ids: list[str] | None = None,
         **invoke_kwargs: Any,
     ) -> Any:
         """Invoke the agent for one turn and post it. Returns the last
@@ -190,8 +198,11 @@ class SemanticKernelAdapter(ItemsAdapterBase):
 
         ``invoke_kwargs`` pass through to ``agent.invoke``; your
         ``on_intermediate_message`` still sees every message.
+        ``valid_pack_ids`` pins the pack ids this agent advertises (see
+        :meth:`make_get_context_pack_tool`).
         """
-        wired = await self.wrap_agent(agent, session_id, owner_id, auth=auth)
+        wired = await self.wrap_agent(agent, session_id, owner_id, auth=auth,
+                                      context_pack_tool=context_pack_tool, valid_pack_ids=valid_pack_ids)
         turn: list[Any] = [*_user_messages(messages)]
 
         async def collect(message: Any) -> None:
@@ -216,14 +227,21 @@ class SemanticKernelAdapter(ItemsAdapterBase):
         *,
         auth: PerCallAuth | None = None,
         formatter: ContextFormatter | None = None,
+        context_pack_tool: bool = True,
+        valid_pack_ids: list[str] | None = None,
     ) -> Any:
         """A copy of ``agent`` whose kernel (a clone) has the plugin and whose
-        instructions carry the context. The original agent and kernel are unchanged."""
+        instructions carry the context and the context-pack catalog. The
+        original agent and kernel are unchanged."""
         user = self.check_auth(auth)
         kernel = agent.kernel.clone()
-        kernel.add_plugin(self.plugin(session_id, owner_id, auth=user))
+        kernel.add_plugin(self.plugin(session_id, owner_id, auth=user, context_pack_tool=context_pack_tool,
+                                      valid_pack_ids=valid_pack_ids))
         update: dict[str, Any] = {"kernel": kernel}
         seeded = await self.seeded_context(session_id, owner_id, user, formatter)
+        if context_pack_tool:
+            packs = await self.context_pack_block(session_id, owner_id, user)
+            seeded = "\n\n".join(part for part in (seeded, packs) if part)
         if seeded:
             base = agent.instructions or ""
             update["instructions"] = f"{base}\n\n{_escape_template(seeded)}" if base else _escape_template(seeded)
@@ -238,10 +256,36 @@ class SemanticKernelAdapter(ItemsAdapterBase):
         *,
         auth: PerCallAuth | None = None,
         name: str = PLUGIN_NAME,
+        context_pack_tool: bool = True,
+        valid_pack_ids: list[str] | None = None,
     ) -> Any:
-        """A ``KernelPlugin`` with ``recall_customer_context``, bound to one
-        conversation and user so the model never supplies a customer id."""
+        """A ``KernelPlugin`` with :meth:`default_tools` (or only
+        ``recall_customer_context`` with ``context_pack_tool=False``), bound to
+        one conversation and user so the model never supplies a customer id."""
         functions = _sdk("plugin", "semantic_kernel.functions")
+        tools = (self.default_tools(session_id, owner_id, valid_pack_ids=valid_pack_ids, auth=auth)
+                 if context_pack_tool else [self.make_context_retrieval_tool(session_id, owner_id, auth=auth)])
+        return functions.KernelPlugin.from_object(name, {tool.__kernel_function_name__: tool for tool in tools})
+
+    def default_tools(
+        self,
+        session_id: str | None = None,
+        owner_id: str | None = None,
+        *,
+        valid_pack_ids: list[str] | None = None,
+        auth: PerCallAuth | None = None,
+    ) -> list[Any]:
+        """Both memory tools as kernel functions, as on every official
+        adapter: ``recall_customer_context`` and ``get_context_pack``."""
+        return [
+            self.make_context_retrieval_tool(session_id, owner_id, auth=auth),
+            self.make_get_context_pack_tool(list(valid_pack_ids or []), session_id, owner_id, auth=auth),
+        ]
+
+    def make_context_retrieval_tool(self, session_id: str | None = None, owner_id: str | None = None, *,
+                                    auth: PerCallAuth | None = None) -> Any:
+        """``recall_customer_context`` as a kernel function."""
+        functions = _sdk("make_context_retrieval_tool", "semantic_kernel.functions")
         user = self.check_auth(auth)
         adapter = self
 
@@ -251,7 +295,39 @@ class SemanticKernelAdapter(ItemsAdapterBase):
         async def recall(topic: Annotated[str, RECALL_TOPIC_DESCRIPTION] = "") -> str:
             return await adapter.recall(session_id, owner_id, user, topic)
 
-        return functions.KernelPlugin.from_object(name, {RECALL_TOOL_NAME: recall})
+        return recall
+
+    def make_get_context_pack_tool(
+        self,
+        valid_pack_ids: list[str],
+        session_id: str | None = None,
+        owner_id: str | None = None,
+        *,
+        auth: PerCallAuth | None = None,
+        param_defaults: dict[str, Any] | None = None,
+        timeout: float | None = CONTEXT_PACK_TIMEOUT_S,
+    ) -> Any:
+        """``get_context_pack`` as a kernel function (the official adapters'
+        pack read). ``valid_pack_ids`` are the catalog until a server catalog
+        loads. Never raises (see :meth:`ItemsAdapterBase.answer_context_pack`)."""
+        functions = _sdk("make_get_context_pack_tool", "semantic_kernel.functions")
+        user = self.check_auth(auth)
+        self.pin_context_packs(valid_pack_ids)
+        adapter = self
+
+        @functions.kernel_function(  # type: ignore[untyped-decorator]
+            name=GET_CONTEXT_PACK_TOOL_NAME, description=GET_CONTEXT_PACK_TOOL_DESCRIPTION)
+        async def get_context_pack(
+            context_pack_id: Annotated[str, CONTEXT_PACK_ID_DESCRIPTION],
+            params: Annotated[str, CONTEXT_PACK_PARAMS_DESCRIPTION] = "",
+            context_pack_version: Annotated[int | None, CONTEXT_PACK_VERSION_DESCRIPTION] = None,
+        ) -> str:
+            return await adapter.answer_context_pack(
+                session_id, owner_id, user, context_pack_id, params, context_pack_version,
+                param_defaults=param_defaults, timeout=timeout,
+            )
+
+        return get_context_pack
 
     # ─── Ingestion ────────────────────────────────────────────────
 

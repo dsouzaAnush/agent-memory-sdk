@@ -22,9 +22,16 @@ thread = response.thread
 ```
 
 `run()` invokes a copy of the agent whose kernel has the `agent_context` plugin
-(`recall_customer_context`) and whose instructions carry the context; your
+(`recall_customer_context` and `get_context_pack`) and whose instructions carry
+the context, the context-pack instruction and the `[Available context packs]`
+catalog; your
 agent and kernel are not changed. Each function call and result is collected
 through `on_intermediate_message` (yours still runs) and the turn goes out in
 one POST. Kernel-only apps add `adapter.plugin(session_id, auth=user_auth)` to
 their kernel and call `adapter.push_chat_history(session_id, history,
 start=..., auth=user_auth)` after each turn.
+
+Pass `valid_pack_ids=[...]` to pin the packs this agent advertises until the
+server's catalog loads, and `context_pack_tool=False` to leave the pack tool and
+catalog out. The kernel functions are also available alone: `default_tools()`,
+`make_context_retrieval_tool()` and `make_get_context_pack_tool(valid_pack_ids, ...)`.

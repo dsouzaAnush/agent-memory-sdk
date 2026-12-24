@@ -4,9 +4,10 @@
 
 /**
  * Amazon Bedrock Agents adapter (`@aws-sdk/client-bedrock-agent-runtime` `InvokeAgent`).
- * TypeScript only: the Python SDK has no counterpart.
+ * Port of `agentic_context_bedrock_agents`.
  *
- * Add the memory tools to your Bedrock agent once, as a RETURN_CONTROL action
+ * Add the memory tools every adapter offers (`recall_customer_context` and
+ * `get_context_pack`) to your Bedrock agent once, as a RETURN_CONTROL action
  * group (no Lambda: the adapter answers them in your process):
  *
  *   await bedrockAgent.send(new CreateAgentActionGroupCommand({
@@ -19,15 +20,23 @@
  *     bedrockAgentId: BEDROCK_AGENT_ID, bedrockAgentAliasId: ALIAS_ID });
  *   const turn = await ace.invoke('Where is my order?', { sessionId, auth }); // the end user's auth
  *
- * `invoke()` passes seeded context as the `agent_memory_context` prompt session
- * attribute, answers memory tool calls and re-invokes, and ingests the turn
+ * `invoke()` passes the conversation's context and the context-pack catalog as
+ * the `agent_context` prompt session attribute (the default orchestration
+ * template includes `$prompt_session_attributes$`), answers
+ * `recall_customer_context` and `get_context_pack` calls and re-invokes, and ingests the turn
  * with traces enabled (rationale, reasoning, action group, knowledge base, code
  * interpreter and collaborator calls with results, then the answer). A
  * `returnControl` for your own action groups ends the turn with
  * `turn.returnControl` set; answer it with `invoke(undefined, { returnControlResults, ... })`.
  * One POST per `invoke`. Record ids come from Bedrock's trace and invocation
  * ids and a hash of the events, pinned by
- * test/fixtures/frameworks/bedrock_agents_turns.json.
+ * test/fixtures/frameworks/bedrock_agents_turns.json. `pushInvocations` posts
+ * `InvokeAgent` calls you ran yourself.
+ *
+ * Agents set up with an earlier version of this adapter used the action group
+ * `agent_memory` and the attribute `agent_memory_context`: pass
+ * `actionGroupName: 'agent_memory', contextAttribute: 'agent_memory_context'`
+ * to keep them working, or re-create the action group.
  */
 import { createHash } from 'node:crypto';
 import { InvokeAgentCommand, type BedrockAgentRuntimeClient, type InvokeAgentCommandInput, type ResponseStream } from '@aws-sdk/client-bedrock-agent-runtime';
@@ -42,10 +51,31 @@ import {
   type ContextFormatter,
   type ContextPackToolOptions,
 } from '../runtime.ts';
-import { CONTEXT_PACK_TOOL_DESCRIPTION, CONTEXT_PACK_TOOL_NAME, RECALL_TOOL_DESCRIPTION, RECALL_TOOL_NAME } from '../tool-specs.ts';
+import {
+  CONTEXT_PACK_TOOL_DESCRIPTION,
+  CONTEXT_PACK_TOOL_NAME,
+  CONTEXT_PACK_VERSION_GUIDANCE,
+  RECALL_TOOL_DESCRIPTION,
+  RECALL_TOOL_NAME,
+} from '../tool-specs.ts';
 
-export const MEMORY_ACTION_GROUP = 'agent_memory';
-export const CONTEXT_ATTRIBUTE = 'agent_memory_context';
+// Python re-exports these from agentic_context.
+export { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_TIMEOUT_MS } from '../tool-specs.ts';
+
+/** The RETURN_CONTROL action group the memory tools live in (Python's `ACTION_GROUP`; formerly `MEMORY_ACTION_GROUP` = "agent_memory"). */
+export const ACTION_GROUP = 'agent_context';
+/** The prompt session attribute that carries context and the pack catalog. */
+export const CONTEXT_ATTRIBUTE = 'agent_context';
+
+// Bedrock caps a function description at 1200 characters. The versioning rules
+// the full description ends with also reach the model through the
+// context-pack instruction in CONTEXT_ATTRIBUTE, so they are left out here.
+const PACK_DESCRIPTION = `${CONTEXT_PACK_TOOL_DESCRIPTION.slice(0, CONTEXT_PACK_TOOL_DESCRIPTION.lastIndexOf(CONTEXT_PACK_VERSION_GUIDANCE)).trim()}\n\nVersioning rules are in the context-pack instruction.`;
+// The parameter descriptions Python's action group uses.
+const RECALL_TOPIC_DESCRIPTION = 'Short label for what you are recalling. May be empty.';
+const CONTEXT_PACK_ID_DESCRIPTION = 'One advertised pack id.';
+const CONTEXT_PACK_PARAMS_DESCRIPTION = 'JSON object of data-need parameter values keyed by parameter name, or {}.';
+const CONTEXT_PACK_VERSION_DESCRIPTION = "The pack's catalog `version`, when the entry has one.";
 /** Trace invocation types that are not tool use. */
 const NOT_TOOLS = new Set(['FINISH', 'ASK_USER']);
 
@@ -59,6 +89,14 @@ export interface BedrockInvocation {
 
 const nameOf = (invocation: Obj): string => invocation.function || invocation.apiPath || '';
 const params = (parameters: Obj[] | undefined) => Object.fromEntries((parameters ?? []).map((p) => [p.name ?? '', p.value ?? null]));
+
+/** Bedrock sends every parameter value as a string: "7" -> 7. Anything else is passed on, for the pack tool to refuse. */
+function packVersion(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  if (!text) return null;
+  return /^[-+]?\d+$/.test(text) ? Number.parseInt(text, 10) : value;
+}
 
 /** Stable ids for one return-control round, `{invocationId}-{name}-{n}`, so calls and results pair up across invokes. */
 function callIds(invocationId: string, invocations: Obj[]): string[] {
@@ -243,6 +281,10 @@ export interface BedrockAgentsAdapterOptions extends AdapterOptions {
   bedrockAgentId?: string;
   bedrockAgentAliasId?: string;
   includeCollaboratorTraces?: boolean;
+  /** The action group the memory tools were created in. Default `ACTION_GROUP`. */
+  actionGroupName?: string;
+  /** The prompt session attribute for context. Default `CONTEXT_ATTRIBUTE`. */
+  contextAttribute?: string;
 }
 
 export interface InvokeOptions extends CallOptions {
@@ -253,6 +295,11 @@ export interface InvokeOptions extends CallOptions {
   /** `functionResult` / `apiResult` entries answering `turn.returnControl`. */
   returnControlResults?: Obj[];
   invocationId?: string;
+  /** Answer `get_context_pack` and add the pack catalog. Must match the `actionGroup` the agent was created with. Default true. */
+  contextPackTool?: boolean;
+  /** Pack ids this agent advertises: the catalog until the server's pack list loads. */
+  validPackIds?: string[];
+  /** Pack-tool tuning (`paramDefaults`, `timeoutMs`); its `validPackIds` count as `validPackIds`. */
   contextPacks?: ContextPackToolOptions;
   formatter?: ContextFormatter;
   maxRoundTrips?: number;
@@ -266,38 +313,57 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
   readonly bedrockAgentId: string;
   readonly bedrockAgentAliasId: string;
   readonly includeCollaboratorTraces: boolean;
-  /** session → [invocationId, memory results held while the caller answers its own action groups]. */
-  private readonly held = new Map<string, [string, Obj[]]>();
+  readonly actionGroupName: string;
+  readonly contextAttribute: string;
+  /** (session, auth) → [invocationId, memory results held while the caller answers its own action groups]. */
+  private readonly held = new Map<string, Map<unknown, [string, Obj[]]>>();
 
-  constructor({ client, bedrockAgentId = '', bedrockAgentAliasId = '', includeCollaboratorTraces = false, ...opts }: BedrockAgentsAdapterOptions) {
+  constructor({
+    client,
+    bedrockAgentId = '',
+    bedrockAgentAliasId = '',
+    includeCollaboratorTraces = false,
+    actionGroupName = ACTION_GROUP,
+    contextAttribute = CONTEXT_ATTRIBUTE,
+    ...opts
+  }: BedrockAgentsAdapterOptions) {
     super('BedrockAgentsAdapter', 'BedrockAgents', opts);
     this.client = client;
     this.bedrockAgentId = bedrockAgentId;
     this.bedrockAgentAliasId = bedrockAgentAliasId;
     this.includeCollaboratorTraces = includeCollaboratorTraces;
+    this.actionGroupName = actionGroupName;
+    this.contextAttribute = contextAttribute;
   }
 
   /**
-   * `CreateAgentActionGroup` input (add `agentId` and `agentVersion`): the
-   * memory tools as a RETURN_CONTROL function schema; `contextPacks` adds `get_context_pack`.
+   * `CreateAgentActionGroup` input (add `agentId` and `agentVersion`):
+   * `recall_customer_context` and `get_context_pack` as a RETURN_CONTROL
+   * function schema. Pass the same `contextPackTool` to `invoke`.
+   * (`contextPacks` is the earlier name of `contextPackTool`.)
    */
-  static actionGroup({ contextPacks = false, name = MEMORY_ACTION_GROUP }: { contextPacks?: boolean; name?: string } = {}) {
+  static actionGroup({
+    name = ACTION_GROUP,
+    contextPackTool,
+    contextPacks,
+  }: { name?: string; contextPackTool?: boolean; /** @deprecated use contextPackTool */ contextPacks?: boolean } = {}) {
     const functions: Obj[] = [
       {
         name: RECALL_TOOL_NAME,
         description: RECALL_TOOL_DESCRIPTION.slice(0, 1200),
         parameters: {
-          topic: { type: 'string', description: 'Short label for what you are recalling. May be empty.', required: false },
+          topic: { type: 'string', description: RECALL_TOPIC_DESCRIPTION, required: false },
         },
       },
     ];
-    if (contextPacks) {
+    if (contextPackTool ?? contextPacks ?? true) {
       functions.push({
         name: CONTEXT_PACK_TOOL_NAME,
-        description: CONTEXT_PACK_TOOL_DESCRIPTION.slice(0, 1200),
+        description: PACK_DESCRIPTION,
         parameters: {
-          context_pack_id: { type: 'string', description: 'One advertised pack id.', required: true },
-          params: { type: 'string', required: false, description: 'JSON object of data-need parameter values keyed by parameter name, or {}.' },
+          context_pack_id: { type: 'string', description: CONTEXT_PACK_ID_DESCRIPTION, required: true },
+          params: { type: 'string', description: CONTEXT_PACK_PARAMS_DESCRIPTION, required: false },
+          context_pack_version: { type: 'integer', description: CONTEXT_PACK_VERSION_DESCRIPTION, required: false },
         },
       });
     }
@@ -310,10 +376,12 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
   }
 
   /**
-   * Run one turn: seed context, `InvokeAgent` with traces, answer memory tool
-   * calls (up to `maxRoundTrips`), ingest. To continue after
-   * `turn.returnControl`, pass `undefined` text with `returnControlResults`
-   * and `invocationId`; memory results from the same round are added for you.
+   * Run one turn: add context, `InvokeAgent` with traces, answer recall and
+   * pack calls (up to `maxRoundTrips`), ingest. `contextPackTool` must match
+   * the `actionGroup` your agent was created with; `validPackIds` pins the pack
+   * ids this agent advertises. To continue after `turn.returnControl`, pass
+   * `undefined` text with `returnControlResults` and `invocationId`; memory
+   * results from the same round are added for you.
    */
   async invoke(inputText: string | undefined, opts: InvokeOptions): Promise<BedrockAgentTurn> {
     if (!this.client) throw new Error('BedrockAgentsAdapter.invoke needs client: new BedrockAgentRuntimeClient({...})');
@@ -321,13 +389,20 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     const call: CallOptions = { auth: opts.auth, ownerId: opts.ownerId };
     const baseState: Obj = { ...(opts.sessionState ?? {}) };
     const resolved = await this.runtime.resolve(sessionId, call);
-    const seeded = await this.runtime.seededContext(resolved, opts.formatter ?? defaultContextFormatter);
-    if (seeded) baseState.promptSessionAttributes = { ...(baseState.promptSessionAttributes ?? {}), [CONTEXT_ATTRIBUTE]: seeded };
+    let seeded = await this.runtime.seededContext(resolved, opts.formatter ?? defaultContextFormatter);
+    const contextPackTool = opts.contextPackTool ?? true;
+    const validPackIds = opts.validPackIds ?? opts.contextPacks?.validPackIds;
+    const packs: ContextPackToolOptions | undefined = contextPackTool ? { ...opts.contextPacks, validPackIds: validPackIds ?? [] } : undefined;
+    if (contextPackTool) {
+      if (validPackIds?.length) this.runtime.pinPacks(validPackIds, 'BedrockAgentsAdapter');
+      seeded = [seeded, await this.contextPackBlock(resolved, sessionId)].filter(Boolean).join('\n\n');
+    }
+    if (seeded) baseState.promptSessionAttributes = { ...(baseState.promptSessionAttributes ?? {}), [this.contextAttribute]: seeded };
 
     let results = [...(opts.returnControlResults ?? [])];
     let invocationId = opts.invocationId;
-    const held = this.held.get(sessionId);
-    this.held.delete(sessionId);
+    const held = this.held.get(sessionId)?.get(opts.auth);
+    this.held.get(sessionId)?.delete(opts.auth);
     if (results.length && held && (invocationId === undefined || invocationId === held[0])) {
       invocationId = held[0];
       results = [...held[1], ...results];
@@ -360,13 +435,16 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
         const control = events.find((e) => e.returnControl)?.returnControl as Obj | undefined;
         if (!control) break;
         const inputs = ((control.invocationInputs ?? []) as Obj[]).map(unwrap);
-        const memory = inputs.filter((i) => i.actionGroup === MEMORY_ACTION_GROUP);
+        const memory = inputs.filter((i) => i.actionGroup === this.actionGroupName);
         const memoryResults: Obj[] = [];
-        for (const m of memory) memoryResults.push(await this.answer(m, sessionId, call, opts.contextPacks));
+        for (const m of memory) memoryResults.push(await this.answer(m, sessionId, call, packs));
         invocationId = control.invocationId;
         if (memory.length < inputs.length) {
           // Bedrock wants every result of a round together: hold ours until the caller answers its own.
-          if (memoryResults.length) this.held.set(sessionId, [invocationId ?? '', memoryResults]);
+          if (memoryResults.length) {
+            if (!this.held.has(sessionId)) this.held.set(sessionId, new Map());
+            this.held.get(sessionId)!.set(opts.auth, [invocationId ?? '', memoryResults]);
+          }
           pending = control;
           break;
         }
@@ -384,13 +462,26 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     return { text: answer, sessionId, events: allEvents, returnControl: pending };
   }
 
+  /** The context-pack instruction and catalog block, as the OpenAI adapter puts them in its instructions. */
+  private async contextPackBlock(resolved: Awaited<ReturnType<RuntimeAdapter['runtime']['resolve']>>, sessionId: string): Promise<string> {
+    const catalog = await this.runtime.refreshCatalog(resolved);
+    const parts: string[] = [];
+    if (catalog.allowedIds.size) parts.push(await catalog.prompt.get(sessionId, resolved.conn.client));
+    if (catalog.block) parts.push(catalog.block);
+    return parts.join('\n\n');
+  }
+
   private async answer(invocation: Obj, sessionId: string, call: CallOptions, contextPacks?: ContextPackToolOptions): Promise<Obj> {
     const name = nameOf(invocation);
     let body: string;
     let failed = false;
     try {
-      const output = await this.runtime.callTool(name, params(invocation.parameters), sessionId, call, contextPacks);
+      const args = params(invocation.parameters);
+      if (name === CONTEXT_PACK_TOOL_NAME && 'context_pack_version' in args) args.context_pack_version = packVersion(args.context_pack_version);
+      // Only the tools this turn offers: get_context_pack is unknown when contextPackTool is false.
+      const output = name === CONTEXT_PACK_TOOL_NAME && !contextPacks ? undefined : await this.runtime.callTool(name, args, sessionId, call, contextPacks);
       body = toText(output ?? { status: 'unknown_tool', name });
+      failed = output === undefined;
     } catch (error) {
       // A failed read must not end the agent's turn.
       body = toText({ status: 'error', error: (error as Error)?.name ?? 'Error' });
@@ -398,7 +489,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     }
     return {
       functionResult: {
-        actionGroup: invocation.actionGroup ?? MEMORY_ACTION_GROUP,
+        actionGroup: invocation.actionGroup ?? this.actionGroupName,
         function: name,
         responseBody: { TEXT: { body } },
         ...(failed ? { responseState: 'FAILURE' } : {}),
@@ -421,7 +512,30 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     });
   }
 
-  /** Ingest one `InvokeAgent` call you ran yourself for `auth`'s end user (non-blocking delivery). */
+  /** Records for `InvokeAgent` calls (request + events). Pure. */
+  snapshot(
+    sessionId: string,
+    invocations: ReadonlyArray<BedrockInvocation> = [],
+    { ownerId, turnId }: { ownerId?: string; turnId?: string } = {},
+  ): AceRecord[] {
+    return this.recordsFromInvocations(invocations, { sessionId, ownerId, turnId });
+  }
+
+  /** Post `InvokeAgent` calls you ran yourself: each `{ inputText, sessionState, events }`. */
+  async pushInvocations(
+    sessionId: string,
+    invocations: ReadonlyArray<BedrockInvocation>,
+    { ownerId, turnId, auth }: CallOptions & { turnId?: string } = {},
+  ): Promise<void> {
+    await this.runtime.track(
+      this.runtime.ingestTurn(sessionId, (owner) => this.recordsFromInvocations(invocations, { sessionId, ownerId: owner, turnId }), { auth, ownerId }),
+    );
+  }
+
+  /**
+   * Ingest one `InvokeAgent` call you ran yourself for `auth`'s end user (non-blocking delivery).
+   * @deprecated Use `pushInvocations(sessionId, [{ inputText, sessionState, events }], { auth })`, as in Python.
+   */
   async ingestInvocation(
     events: Obj[],
     opts: CallOptions & { sessionId: string; inputText?: string; sessionState?: Obj; turnId?: string },

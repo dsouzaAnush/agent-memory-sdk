@@ -191,6 +191,73 @@ export function patchPackVersionInCatalog(catalogBlock: string, packId: string, 
   return `${CONTEXT_PACK_LIST_MARKER}\n${pyJsonDumps(entries)}`;
 }
 
+/**
+ * Drop `packId` from a rendered "[Available context packs]" block. Returns the
+ * block unchanged when it is malformed or has no such pack. Port of
+ * `agentic_context.retrieval.remove_pack_from_catalog`.
+ */
+export function removePackFromCatalog(catalogBlock: string, packId: string): string {
+  const newline = catalogBlock.indexOf('\n');
+  if (newline < 0 || catalogBlock.slice(0, newline) !== CONTEXT_PACK_LIST_MARKER) return catalogBlock;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(catalogBlock.slice(newline + 1));
+  } catch {
+    return catalogBlock;
+  }
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries) || !Object.hasOwn(entries, packId)) return catalogBlock;
+  delete (entries as Record<string, unknown>)[packId];
+  return `${CONTEXT_PACK_LIST_MARKER}\n${pyJsonDumps(entries)}`;
+}
+
+/**
+ * Catalog-entry `notice` for a pack whose version went up on a refresh; it
+ * lasts until the next refresh. Port of
+ * `agentic_context.retrieval.pack_republished_notice`.
+ */
+export function packRepublishedNotice(previous: number | undefined | null, current: number | undefined | null): string | null {
+  if (previous === undefined || previous === null || current === undefined || current === null || current <= previous) return null;
+  return (
+    `Republished (version ${previous} -> ${current}) since this catalog was ` +
+    'last read. Results from earlier get_context_pack calls for this pack ' +
+    'are out of date; call it again before answering from them.'
+  );
+}
+
+/**
+ * The `context_pack_version` to send: the newest version the SDK knows wins
+ * over an omitted or older one. Port of
+ * `agentic_context.retrieval.resolve_pack_version`.
+ */
+export function resolvePackVersion(requested: number | null, known: number | null | undefined): number | null {
+  if (known === undefined || known === null) return requested;
+  if (requested === null || requested < known) return known;
+  return requested;
+}
+
+/**
+ * Result for a pack that existed and was deleted or deactivated mid-session
+ * (unlike `invalid_pack`, an id the model made up). Port of
+ * `agentic_context.retrieval.pack_removed_result`.
+ */
+export function packRemovedResult(
+  packId: string,
+  validPackIds: Iterable<string>,
+  extra: Record<string, unknown> = {},
+): { status: 'pack_removed'; context_pack_id: string; valid_pack_ids: string[]; message: string } & Record<string, unknown> {
+  const valid = [...validPackIds].sort();
+  return {
+    status: 'pack_removed',
+    ...extra,
+    context_pack_id: packId,
+    valid_pack_ids: valid,
+    message:
+      `'${packId}' is no longer available to this agent. Do not call it ` +
+      'again, and do not answer from results it returned earlier in this ' +
+      `conversation. Valid pack ids: ${valid.join(', ') || '(none)'}.`,
+  };
+}
+
 /** Name, description and schema of the memory tools, for providers that define tools as data (hosted agents). */
 export function toolSpecs(includeContextPack = false): Array<{ name: string; description: string; parameters: ToolParametersSchema }> {
   const specs = [{ name: RECALL_TOOL_NAME, description: RECALL_TOOL_DESCRIPTION, parameters: RECALL_TOOL_PARAMETERS }];
@@ -224,7 +291,7 @@ function pyStr(value: unknown): string {
 export function contextPackParams(rawParams: unknown, query: string, defaults: Record<string, unknown> = {}): Record<string, string> {
   let parsed: Record<string, unknown> = {};
   if (rawParams && typeof rawParams === 'object' && !Array.isArray(rawParams)) {
-    parsed = rawParams as Record<string, unknown>;
+    parsed = { ...(rawParams as Record<string, unknown>) };
   } else if (typeof rawParams === 'string' && rawParams.trim()) {
     try {
       const loaded: unknown = JSON.parse(rawParams);
@@ -233,6 +300,8 @@ export function contextPackParams(rawParams: unknown, query: string, defaults: R
       // Not JSON: no params.
     }
   }
+  // The owner is the authenticated session owner, never the model's choice.
+  delete parsed.owner_id;
   const params: Record<string, string> = {};
   for (const [key, value] of Object.entries({ ...defaults, ...parsed })) {
     if (value === null || value === undefined) continue;

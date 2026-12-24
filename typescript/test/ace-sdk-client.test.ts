@@ -239,6 +239,70 @@ describe('context packs', () => {
   }, 60_000);
 });
 
+describe('context pack versions and removal (Python get_context_pack parity)', () => {
+  const versioned = () => [{ ...PACKS[0]!, version: 3 }];
+  const packPosts = (fake: Fake) => posts(fake, '/api/v1/agentic/context').filter((s) => s.body?.context_pack);
+
+  it('pins reads to the catalog version and stamps it on ok', async () => {
+    const { fake, ace } = await setup({ packs: versioned() });
+    const seed = await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
+    expect(seed.pack_catalog).toMatchObject({ ActiveHealthPlanCoverageV2: { version: 3 } });
+    const out = await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2');
+    expect(out).toMatchObject({ status: 'ok', context_pack_version: 3 });
+    expect(JSON.stringify(packPosts(fake)[0]!.body)).toContain('3');
+    // An older model-supplied version loses to the known one; a newer one wins.
+    expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2', { contextPackVersion: '1' })).toMatchObject({ context_pack_version: 3 });
+    expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2', { contextPackVersion: 5 })).toMatchObject({ context_pack_version: 5 });
+  });
+
+  it('answers version_expired from the mismatch envelope and pins the next read to the latest version', async () => {
+    const mismatch = { userContext: [{ sourceType: 'contextPack', entry: 'name: ActiveHealthPlanCoverageV2\nversion: 4' }] };
+    const { ace } = await setup({ packs: versioned(), pack: mismatch });
+    await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
+    const out = await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2');
+    expect(out).toMatchObject({ status: 'version_expired', conversation_id: 'ses-1', requested_version: 3, latest_version: 4 });
+    expect(String(out.message)).toContain('ace_get_context_pack');
+    // The model tool forwards context_pack_version; the client already knows 4, so 4 is sent.
+    const retry = await ace.callTool('ace_get_context_pack', { context_pack_id: 'ActiveHealthPlanCoverageV2', context_pack_version: 2 });
+    expect(retry).toMatchObject({ status: 'version_expired', requested_version: 4 });
+  });
+
+  it('turns a 404 into pack_removed and stops sending that pack', async () => {
+    const { fake, ace } = await setup({
+      script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' && req.body?.context_pack ? 404 : 200),
+    });
+    await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
+    expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2')).toMatchObject({
+      status: 'pack_removed',
+      conversation_id: 'ses-1',
+      valid_pack_ids: [],
+    });
+    expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2')).toMatchObject({ status: 'pack_removed' });
+    expect(packPosts(fake)).toHaveLength(1);
+  }, 60_000);
+
+  it('refreshes the catalog past the TTL: dropped packs are pack_removed, republished ones carry a notice', async () => {
+    const packs: Array<Record<string, unknown>> = [
+      { ...PACKS[0]!, version: 1 },
+      { contextPackId: 'Other', description: 'o', version: 1 },
+    ];
+    const fake = await startFakeBeacon({ context: CONTEXT, packs, pack: {} });
+    stop = fake.close;
+    const ace = new AgentContextClient({ fetch: fake.fetch, logger: quietLogger, contextPackCatalogTtlMs: 0 });
+    await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
+    packs.splice(0, 2, { contextPackId: 'Other', description: 'o', version: 2 });
+    expect(await ace.getContextPack(undefined, 'ActiveHealthPlanCoverageV2')).toMatchObject({ status: 'pack_removed', valid_pack_ids: ['Other'] });
+    const seed = await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
+    expect(seed.pack_ids).toEqual(['Other']);
+    expect(String(seed.pack_catalog_text)).toContain('Republished (version 1 -> 2)');
+  });
+
+  it('rejects a negative or non-finite TTL', () => {
+    expect(() => new AgentContextClient({ contextPackCatalogTtlMs: -1 })).toThrow(/contextPackCatalogTtlMs/);
+    expect(() => new AgentContextClient({ contextPackCatalogTtlMs: Number.NaN })).toThrow(/contextPackCatalogTtlMs/);
+  });
+});
+
 describe('getContext', () => {
   it('always hits Beacon, and answers not_ready instead of throwing', async () => {
     const { fake, ace } = await setup({ script: (req) => (fake.seen.length > 6 && req.path === '/api/v1/agentic/context' ? 500 : 200) });

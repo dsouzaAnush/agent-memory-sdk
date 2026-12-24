@@ -355,9 +355,11 @@
           "kind": "class",
           "methods": [
             "capability",
+            "default_tools",
             "instructions",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
             "push",
-            "recall_tool",
             "run",
             "snapshot",
             "toolset"
@@ -397,6 +399,9 @@
         "SemanticKernelAdapter": {
           "kind": "class",
           "methods": [
+            "default_tools",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
             "plugin",
             "push_chat_history",
             "run",
@@ -725,6 +730,9 @@
           "from": "agentic_context",
           "kind": "reexport"
         },
+        "GET_CONTEXT_PACK_FUNCTION": {
+          "kind": "constant"
+        },
         "HerokuAdapter": {
           "kind": "class",
           "methods": [
@@ -899,9 +907,11 @@
           "kind": "class",
           "methods": [
             "capability",
+            "default_tools",
             "instructions",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
             "push",
-            "recall_tool",
             "run",
             "snapshot",
             "toolset"
@@ -929,6 +939,9 @@
         "SemanticKernelAdapter": {
           "kind": "class",
           "methods": [
+            "default_tools",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
             "plugin",
             "push_chat_history",
             "run",

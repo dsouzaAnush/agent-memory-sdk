@@ -154,7 +154,7 @@ describe('context modes', () => {
 describe('context packs', () => {
   it('answers ok, invalid_pack, invalid_version and not_ready', async () => {
     const { fake, rt } = await setup({ pack: { rules: ['30 days'] } });
-    rt.catalog.pin(['PlanRules'], 'Test');
+    rt.pinPacks(['PlanRules'], 'Test');
     const call = { auth: testAuth('alice') };
     expect(await rt.getContextPack('ses-1', call, 'PlanRules', { params: '{"plan": "gold", "blank": ""}' })).toEqual({
       status: 'ok',
@@ -172,7 +172,7 @@ describe('context packs', () => {
 
   it('a pack request failure is not_ready with only the error type', async () => {
     const { rt } = await setup({ script: (req) => (req.method === 'POST' && req.path === '/api/v1/agentic/context' ? 500 : 200) });
-    rt.catalog.pin(['PlanRules'], 'Test');
+    rt.pinPacks(['PlanRules'], 'Test');
     const result = await rt.getContextPack('ses-1', { auth: testAuth('alice') }, 'PlanRules', { timeoutMs: 1000 });
     expect(result).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: \w+$/) });
     await rt.close();

@@ -231,9 +231,8 @@ export class OpenAIAdapter extends RuntimeAdapter {
         return text;
       }
       const resolved = await runtime.resolve(sessionId, { auth: user, ownerId }, false);
-      await runtime.refreshCatalog(resolved);
+      const catalog = await runtime.refreshCatalog(resolved);
       const parts = text ? [text] : [];
-      const catalog = runtime.catalog;
       if (catalog.allowedIds.size) {
         const instruction = await catalog.prompt.get(sessionId, resolved.conn.client);
         if (!catalog.prompt.presentIn(text, instruction)) parts.push(instruction);
@@ -266,7 +265,7 @@ export class OpenAIAdapter extends RuntimeAdapter {
    */
   makeGetContextPackTool(validPackIds: string[], sessionId?: string, ownerId?: string, opts: ContextPackToolBuildOptions = {}): FunctionTool<any, any, any> {
     const user = this.runtime.bindAuth(opts.auth, sessionId, ownerId);
-    this.runtime.catalog.pin(validPackIds, NAME);
+    this.runtime.pinPacks(validPackIds, NAME);
     return tool({
       name: CONTEXT_PACK_TOOL_NAME,
       description: CONTEXT_PACK_TOOL_DESCRIPTION,

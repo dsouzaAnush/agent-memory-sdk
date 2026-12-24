@@ -26,7 +26,20 @@ import type { AceRecord } from './models.ts';
 import { pyJsonDumps } from './py-json.ts';
 import { describe } from './runtime.ts';
 import { SessionManager } from './session.ts';
-import { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_LIST_MARKER, CONTEXT_PACK_TIMEOUT_MS, contextPackParams } from './tool-specs.ts';
+import { lineageEntryId, type LineageEvent } from './lineage.ts';
+import { isPackRemovedError } from './retry.ts';
+import {
+  CONTEXT_PACK_INSTRUCTION,
+  CONTEXT_PACK_LIST_MARKER,
+  CONTEXT_PACK_TIMEOUT_MS,
+  contextPackParams,
+  packRemovedResult,
+  packRepublishedNotice,
+  patchPackVersionInCatalog,
+  removePackFromCatalog,
+  resolvePackVersion,
+  versionMismatchEntry,
+} from './tool-specs.ts';
 
 type Json = Record<string, unknown>;
 type Logger = Pick<Console, 'info' | 'warn'>;
@@ -99,16 +112,23 @@ function authIdentity(auth: unknown): AuthIdentity {
   return auth instanceof ContextAuth || auth instanceof UserContextAuth || auth instanceof ApiKeyAuth ? auth.identity : EMPTY_IDENTITY;
 }
 
-/** Build the same pack id → {description, dataNeeds} map adapters inject. */
-function packCatalogMap(packs: unknown[]): Json {
+/**
+ * The pack id → catalog entry map adapters inject, plus each pack's version.
+ * Entries carry an integer `version` when the server has one, and a republish
+ * `notice` when it went up since `previousVersions`. Malformed packs are
+ * skipped. Port of `_pack_catalog_map` in ace_sdk_client.py.
+ */
+function packCatalogMap(packs: unknown[], previousVersions?: Map<string, number>): { catalog: Json; versions: Map<string, number> } {
   const catalog: Json = {};
+  const versions = new Map<string, number>();
   for (const pack of packs) {
     if (!pack || typeof pack !== 'object' || Array.isArray(pack)) continue;
     const p = pack as Json;
     const packId = p.contextPackId || p.id || p.name;
     if (!packId) continue;
+    const id = String(packId);
     const needs = Array.isArray(p.dataNeeds) ? p.dataNeeds : [];
-    catalog[String(packId)] = {
+    const entry: Json = {
       description: p.description || '',
       dataNeeds: needs
         .filter((need): need is Json => !!need && typeof need === 'object' && !Array.isArray(need))
@@ -118,8 +138,22 @@ function packCatalogMap(packs: unknown[]): Json {
           parameters: need.parameters || [],
         })),
     };
+    if (Number.isInteger(p.version)) {
+      entry.version = p.version;
+      versions.set(id, p.version as number);
+      const notice = packRepublishedNotice(previousVersions?.get(id), p.version as number);
+      if (notice) entry.notice = notice;
+    }
+    catalog[id] = entry;
   }
-  return catalog;
+  return { catalog, versions };
+}
+
+/** A model-supplied `context_pack_version` as an integer, else `null`. Port of `_coerce_pack_version`. */
+function coercePackVersion(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return Number.parseInt(value.trim(), 10);
+  return null;
 }
 
 export interface AuthenticateOptions {
@@ -153,6 +187,12 @@ export type MessageOptions = Omit<IngestOptions, 'role' | 'content' | 'eventType
 export interface AgentContextClientOptions {
   /** Per-request timeout. Default 10 s. */
   timeoutMs?: number;
+  /**
+   * Milliseconds a conversation reuses its context-pack catalog before
+   * `getContextPack` refetches it. Unset (default): read once, at conversation
+   * start; `0`: refetch on every pack call. Python's `context_pack_catalog_ttl_s`.
+   */
+  contextPackCatalogTtlMs?: number;
   fetch?: typeof fetch;
   logger?: Logger;
 }
@@ -182,6 +222,13 @@ export class AgentContextClient {
   // Per conversation: set of allowed pack ids, or null if pack-list skipped
   private readonly allowedPacks = new Map<string, Set<string> | null>();
   private readonly packCatalogText = new Map<string, string>();
+  // Per conversation: pack id -> newest catalog version known (catalog or version_expired). Reads pin to it.
+  private readonly packVersions = new Map<string, Map<string, number>>();
+  // Per conversation: performance.now() of the last catalog fetch attempt (absent when the seed skipped the list).
+  private readonly catalogFetchedAt = new Map<string, number>();
+  // Per conversation: packs that were listed and are now gone (dropped on refresh, or 404/410) -> pack_removed.
+  private readonly removedPacks = new Map<string, Set<string>>();
+  private readonly catalogTtlMs: number | null;
   // Seeded start payload (context + catalog) for idempotent startConversation
   private readonly seedPayload = new Map<string, SeedPayload>();
   // Open turn interaction_id until the next user message
@@ -196,6 +243,11 @@ export class AgentContextClient {
 
   constructor(private readonly opts: AgentContextClientOptions = {}) {
     this.log = opts.logger ?? console;
+    const ttl = opts.contextPackCatalogTtlMs;
+    if (ttl !== undefined && (typeof ttl !== 'number' || !Number.isFinite(ttl) || ttl < 0)) {
+      throw new Error(`contextPackCatalogTtlMs must be a finite number >= 0, got ${String(ttl)}`);
+    }
+    this.catalogTtlMs = ttl ?? null;
   }
 
   // ─── reset ────────────────────────────────────────────────────
@@ -214,6 +266,9 @@ export class AgentContextClient {
     this.initialContextDone.clear();
     this.allowedPacks.clear();
     this.packCatalogText.clear();
+    this.packVersions.clear();
+    this.catalogFetchedAt.clear();
+    this.removedPacks.clear();
     this.seedPayload.clear();
     this.turnInteraction.clear();
     this.activeConversation = undefined;
@@ -399,11 +454,15 @@ export class AgentContextClient {
     let catalog: Json = {};
     let catalogFailed = false;
     if (includePackList) {
+      this.catalogFetchedAt.set(conversationId, performance.now());
       try {
         packs = (await client.getContextPackList(agentId)).contextPacks ?? [];
-        catalog = packCatalogMap(packs);
+        const mapped = packCatalogMap(packs, this.packVersions.get(conversationId));
+        catalog = mapped.catalog;
+        this.packVersions.set(conversationId, mapped.versions);
       } catch (error) {
         catalogFailed = true;
+        this.packVersions.delete(conversationId);
         this.log.warn(`getContextPackList failed during seed [agent=${agentId}]: ${describe(error)}`);
       }
     }
@@ -548,6 +607,42 @@ export class AgentContextClient {
     return { ok: true, conversation_id: cid, event_id: record.event_id, event_type: et, role: roleL, interaction_id: iid };
   }
 
+  /**
+   * Submit one metadata-only lineage step in an open conversation, as a
+   * `context_lineage` Trace entry whose id is the event revision's
+   * `ace-ln-{eventId}-r{revision}`. Returns that id. Beacon accepting it does
+   * not mean it is visible in the lakehouse yet. `observedAt` is when the host
+   * saw the step: a `Date`, or an ISO 8601 string with an offset (Python
+   * requires a timezone too). Port of `ingest_lineage`.
+   */
+  ingestLineage(
+    event: LineageEvent,
+    { interactionId, observedAt, conversationId }: { interactionId: string; observedAt: Date | string; conversationId?: string },
+  ): string {
+    const { agentId } = this.requireReady();
+    const cid = this.resolveConversation(conversationId);
+    const mgr = this.sessions.get(cid);
+    if (!mgr) throw new Error('open a conversation before recording lineage');
+    if (typeof observedAt === 'string' ? !/(Z|[+-]\d{2}:?\d{2})$/i.test(observedAt) : Number.isNaN(observedAt.getTime())) {
+      throw new Error('lineage source time requires a timezone');
+    }
+    mgr.ingest([
+      {
+        event_id: event.eventId,
+        session_id: cid,
+        agent_id: agentId,
+        event_type: 'context_lineage',
+        participant_id: agentId,
+        category: 'Trace',
+        interaction_id: interactionId,
+        variable: { Name: 'ACEContextLineage' },
+        timestamp: observedAt,
+        lineage: event,
+      },
+    ]);
+    return lineageEntryId(event);
+  }
+
   /** Ingest a customer message (user role). */
   ingestCustomerMessage(content: string, conversationId?: string, opts: MessageOptions = {}): Json {
     return this.ingest(conversationId, { ...opts, role: 'user', content });
@@ -595,10 +690,18 @@ export class AgentContextClient {
   /**
    * Fetch one context pack. Requires an open conversation.
    *
-   * Returns `ok` / `invalid_pack` / `not_ready`. Pass only catalog-declared
-   * keys in `params`.
+   * Returns `ok` / `invalid_pack` / `pack_removed` / `version_expired` /
+   * `not_ready`. Pass only catalog-declared keys in `params`. Refetches the
+   * pack catalog first once it is older than `contextPackCatalogTtlMs`. The
+   * read is pinned to the newest version the client knows for the pack (or
+   * `contextPackVersion` when that is newer), and an `ok` result carries the
+   * `context_pack_version` it was pinned to.
    */
-  async getContextPack(conversationId?: string, contextPackId?: string, { packId, params }: { packId?: string; params?: unknown } = {}): Promise<Json> {
+  async getContextPack(
+    conversationId?: string,
+    contextPackId?: string,
+    { packId, params, contextPackVersion }: { packId?: string; params?: unknown; contextPackVersion?: unknown } = {},
+  ): Promise<Json> {
     const { client, owner, agentId, ownerType } = this.requireReady();
     const cid = this.resolveConversation(conversationId);
     if (!this.sessions.has(cid)) {
@@ -607,7 +710,16 @@ export class AgentContextClient {
     const pid = contextPackId || packId;
     if (!pid) throw new Error('contextPackId (or packId) is required');
 
+    await this.maybeRefreshCatalog(cid);
     const allowed = this.allowedPacks.get(cid);
+    const removed = this.removedPacks.get(cid) ?? new Set<string>();
+    if (removed.has(pid)) {
+      return packRemovedResult(
+        pid,
+        [...(allowed ?? [])].filter((id) => !removed.has(id)),
+        { conversation_id: cid },
+      );
+    }
     if (allowed && !allowed.has(pid)) {
       const valid = [...allowed].sort();
       return {
@@ -620,23 +732,58 @@ export class AgentContextClient {
     }
 
     const sent = contextPackParams(params, '', {});
+    const version = resolvePackVersion(coercePackVersion(contextPackVersion), this.packVersions.get(cid)?.get(pid));
     let data: unknown;
     try {
       data = await client.getContextPack(
-        { conversation_id: cid, owner_id: owner, agent_id: agentId, owner_type: ownerType, context_pack: pid, params: sent },
+        { conversation_id: cid, owner_id: owner, agent_id: agentId, owner_type: ownerType, context_pack: pid, params: sent, context_pack_version: version },
         CONTEXT_PACK_TIMEOUT_MS,
       );
     } catch (error) {
+      if (isPackRemovedError(error)) {
+        this.log.info(`getContextPack ${JSON.stringify(pid)} gone on the server`);
+        this.forgetPack(cid, pid);
+        const gone = this.removedPacks.get(cid)!;
+        return packRemovedResult(
+          pid,
+          [...(this.allowedPacks.get(cid) ?? [])].filter((id) => !gone.has(id)),
+          { conversation_id: cid },
+        );
+      }
       this.log.warn(`getContextPack ${JSON.stringify(pid)} failed: ${describe(error)}`);
       return {
         status: 'not_ready',
         conversation_id: cid,
         context_pack_id: pid,
-        message: 'Context pack retrieval is a preview capability and is not available in this environment yet. ' + 'Fall back to the context you already have.',
+        message: 'Context pack retrieval is not available in this environment yet. Fall back to the context you already have.',
         detail: `request failed: ${errorName(error)}`,
       };
     }
-    return { status: 'ok', conversation_id: cid, context_pack_id: pid, params: sent, context: data };
+
+    const mismatch = version === null ? null : versionMismatchEntry(data);
+    if (mismatch) {
+      this.log.info(`getContextPack ${JSON.stringify(pid)} version_expired (requested=${version}, latest=${mismatch.version})`);
+      this.patchPackVersion(cid, pid, mismatch.version);
+      return {
+        status: 'version_expired',
+        conversation_id: cid,
+        context_pack_id: pid,
+        requested_version: version,
+        latest_version: mismatch.version,
+        latest: mismatch.entry,
+        message:
+          'The pack has been republished since this agent saw the catalog. Review the `latest` description, then retry ' +
+          'ace_get_context_pack with context_pack_version=latest_version if the new data needs still cover your plan.',
+      };
+    }
+    return {
+      status: 'ok',
+      conversation_id: cid,
+      context_pack_id: pid,
+      ...(version === null ? {} : { context_pack_version: version }),
+      context: data,
+      params: sent,
+    };
   }
 
   // ─── Host reads: list / load conversations ───────────────────
@@ -718,10 +865,88 @@ export class AgentContextClient {
 
     const cid = raw.conversation_id as string | undefined;
     if (name === 'ace_get_context') return this.getContext(cid);
-    return this.getContextPack(cid, raw.context_pack_id as string | undefined, { params: raw.params });
+    return this.getContextPack(cid, raw.context_pack_id as string | undefined, {
+      params: raw.params,
+      contextPackVersion: raw.context_pack_version,
+    });
   }
 
   // ─── internals ────────────────────────────────────────────────
+
+  /**
+   * Refetch the pack catalog once the cached copy passes its TTL, so packs
+   * added, removed or republished mid-conversation reach the allowlist and
+   * the catalog text. A failed refetch keeps the cache and waits a full TTL.
+   */
+  private async maybeRefreshCatalog(cid: string): Promise<void> {
+    const fetchedAt = this.catalogFetchedAt.get(cid);
+    if (fetchedAt === undefined || this.catalogTtlMs === null || performance.now() - fetchedAt < this.catalogTtlMs) return;
+    this.catalogFetchedAt.set(cid, performance.now());
+    const { client, agentId } = this.requireReady();
+    let catalog: Json;
+    let versions: Map<string, number>;
+    try {
+      const list = await client.getContextPackList(agentId);
+      ({ catalog, versions } = packCatalogMap(list.contextPacks ?? [], this.packVersions.get(cid)));
+    } catch (error) {
+      this.log.warn(`getContextPackList refresh failed [agent=${agentId}]: ${describe(error)}`);
+      return;
+    }
+    const ids = new Set(Object.keys(catalog));
+    const previous = this.allowedPacks.get(cid) ?? new Set<string>();
+    const removed = this.removedPacks.get(cid) ?? new Set<string>();
+    this.removedPacks.set(cid, new Set([...removed, ...[...previous].filter((id) => !ids.has(id))].filter((id) => !ids.has(id))));
+    this.allowedPacks.set(cid, ids);
+    this.packVersions.set(cid, versions);
+    const catalogText = `${CONTEXT_PACK_LIST_MARKER}\n${pyJsonDumps(catalog)}`;
+    this.packCatalogText.set(cid, catalogText);
+    this.updateSeedCatalog(cid, catalog, catalogText);
+  }
+
+  /** Keep the cached `startConversation` payload in step with the live catalog. */
+  private updateSeedCatalog(cid: string, catalog: Json, catalogText: string): void {
+    const seed = this.seedPayload.get(cid);
+    if (!seed) return;
+    seed.pack_ids = Object.keys(catalog).sort();
+    seed.pack_catalog = catalog;
+    seed.pack_catalog_text = catalogText;
+    seed.system_prompt_suffix = `${CONTEXT_PACK_INSTRUCTION}\n\n${catalogText}\n\n${CONTEXT_GUIDANCE}`;
+  }
+
+  /** Drop a pack the server reported gone from this conversation's catalog. */
+  private forgetPack(cid: string, pid: string): void {
+    this.allowedPacks.get(cid)?.delete(pid);
+    this.packVersions.get(cid)?.delete(pid);
+    const text = this.packCatalogText.get(cid);
+    if (text !== undefined) this.packCatalogText.set(cid, removePackFromCatalog(text, pid));
+    if (!this.removedPacks.has(cid)) this.removedPacks.set(cid, new Set());
+    this.removedPacks.get(cid)!.add(pid);
+    const seed = this.seedPayload.get(cid);
+    if (seed) {
+      const catalog = Object.fromEntries(Object.entries(seed.pack_catalog ?? {}).filter(([id]) => id !== pid));
+      this.updateSeedCatalog(cid, catalog, this.packCatalogText.get(cid) ?? `${CONTEXT_PACK_LIST_MARKER}\n${pyJsonDumps(catalog)}`);
+    }
+  }
+
+  /** Record the version a `version_expired` reply reported (or drop the pin when it has none). */
+  private patchPackVersion(cid: string, pid: string, latest: number | null): void {
+    if (!this.packVersions.has(cid)) this.packVersions.set(cid, new Map());
+    const versions = this.packVersions.get(cid)!;
+    if (Number.isInteger(latest)) versions.set(pid, latest!);
+    else versions.delete(pid);
+    const text = this.packCatalogText.get(cid);
+    if (text !== undefined) this.packCatalogText.set(cid, patchPackVersionInCatalog(text, pid, latest));
+    const seed = this.seedPayload.get(cid);
+    if (seed) {
+      const catalog = structuredClone<Json>(seed.pack_catalog ?? {});
+      const entry = catalog[pid];
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        if (versions.has(pid)) (entry as Json).version = versions.get(pid);
+        else delete (entry as Json).version;
+      }
+      this.updateSeedCatalog(cid, catalog, this.packCatalogText.get(cid) ?? `${CONTEXT_PACK_LIST_MARKER}\n${pyJsonDumps(catalog)}`);
+    }
+  }
 
   private resolveConversation(conversationId: string | undefined): string {
     const cid = (conversationId ?? '').trim() || this.activeConversation;

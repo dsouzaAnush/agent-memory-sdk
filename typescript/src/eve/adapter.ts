@@ -95,7 +95,7 @@ export class EveAdapter extends RuntimeAdapter {
   memoryProvider(opts: EveMemoryOptions): MemoryProvider {
     const runtime = this.runtime;
     const { formatter = defaultContextFormatter } = opts;
-    if (opts.validPackIds?.length) runtime.catalog.pin(opts.validPackIds, NAME);
+    if (opts.validPackIds?.length) runtime.pinPacks(opts.validPackIds, NAME);
     const sessionOf = (ctx: EveSession) => opts.sessionId?.(ctx) ?? ctx.session.id;
     const callOf = async (ctx: EveSession): Promise<CallOptions | undefined> => {
       const auth = await opts.auth(ctx);
@@ -113,10 +113,10 @@ export class EveAdapter extends RuntimeAdapter {
           const messages: Array<{ id: string; content: string }> = [];
           const seeded = await runtime.seedContext(resolved, formatter);
           if (seeded) messages.push({ id: CONTEXT_RECALL_ID, content: seeded });
-          await runtime.refreshCatalog(resolved);
-          if (runtime.catalog.allowedIds.size && runtime.catalog.block) {
+          const catalog = await runtime.refreshCatalog(resolved);
+          if (catalog.allowedIds.size && catalog.block) {
             const instruction = await runtime.getContextPackInstruction(resolved.sessionId!, call);
-            messages.push({ id: CONTEXT_PACKS_RECALL_ID, content: `${instruction}\n\n${runtime.catalog.block}` });
+            messages.push({ id: CONTEXT_PACKS_RECALL_ID, content: `${instruction}\n\n${catalog.block}` });
           }
           return messages.length ? { messages } : null;
         },

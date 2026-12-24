@@ -10,7 +10,14 @@
 
 import type { ContextClient } from './client.ts';
 import { pyJsonDumps } from './py-json.ts';
-import { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_LIST_MARKER, SYSTEM_PROMPT_TYPE_CONTEXT_PACK, patchPackVersionInCatalog } from './tool-specs.ts';
+import {
+  CONTEXT_PACK_INSTRUCTION,
+  CONTEXT_PACK_LIST_MARKER,
+  SYSTEM_PROMPT_TYPE_CONTEXT_PACK,
+  packRepublishedNotice,
+  patchPackVersionInCatalog,
+  removePackFromCatalog,
+} from './tool-specs.ts';
 
 type Logger = Pick<Console, 'info' | 'warn'>;
 
@@ -99,6 +106,8 @@ interface CatalogEntry {
   description: string;
   dataNeeds: Array<{ name: unknown; dataNeedDescription: string; parameters: unknown[] }>;
   version?: number;
+  /** Set on a refresh that saw this pack's version go up; cleared by the next refresh. */
+  notice?: string;
 }
 
 /**
@@ -114,6 +123,14 @@ export class PackCatalog {
   allowedIds = new Set<string>();
   block = '';
   versions = new Map<string, number>();
+  /** Packs that were listed and then dropped, or answered 404/410: the tool says `pack_removed`. */
+  removed = new Set<string>();
+  /** A server fetch has listed packs: from then on the server is authoritative, never the pinned ids. */
+  serverSeen = false;
+  /** A fetch has completed (listed or empty). */
+  loaded = false;
+  /** `performance.now()` of the last fetch attempt (for the TTL refresh), or `null`. */
+  fetchedAt: number | null = null;
   readonly prompt: SessionPrompt;
   /** Pack ids the integrator declared for the pack tool: the catalog when the server has none. */
   private pinned: string[] = [];
@@ -139,10 +156,20 @@ export class PackCatalog {
       );
     }
     this.pinned = next;
-    if (!this.allowedIds.size) this.publish(this.pinnedCatalog());
+    this.seedPinned();
   }
 
-  /** Replace the catalog with the server's pack list (`getContextPackList`); an empty list falls back to the pinned ids. */
+  /** Publish the pinned ids while nothing is published and the server has never listed packs. */
+  seedPinned(): void {
+    if (!this.serverSeen && !this.allowedIds.size) this.publish(this.pinnedCatalog());
+  }
+
+  /**
+   * Replace the catalog with the server's pack list (`getContextPackList`).
+   * An empty list falls back to the pinned ids only until the server has
+   * listed packs; after that it means no packs. Packs dropped since the last
+   * list answer `pack_removed`; a version bump puts a `notice` on its entry.
+   */
   update(list: { contextPacks?: Array<Record<string, unknown>> }): void {
     const map: Record<string, CatalogEntry> = {};
     const versions = new Map<string, number>();
@@ -160,10 +187,36 @@ export class PackCatalog {
       if (Number.isInteger(pack.version)) {
         entry.version = pack.version as number;
         versions.set(id, pack.version as number);
+        const notice = packRepublishedNotice(this.versions.get(id), entry.version);
+        if (notice) entry.notice = notice;
       }
       map[id] = entry;
     }
-    this.publish(Object.keys(map).length ? map : this.pinnedCatalog(), versions);
+    let next = map;
+    if (Object.keys(map).length) this.serverSeen = true;
+    else if (!this.serverSeen) next = this.pinnedCatalog();
+    const ids = new Set(Object.keys(next));
+    this.removed = new Set([...this.removed, ...[...this.allowedIds].filter((id) => !ids.has(id))].filter((id) => !ids.has(id)));
+    this.publish(next, versions);
+    this.loaded = true;
+  }
+
+  /** A failed or empty fetch: keep what is published, or publish the pinned ids if nothing is. */
+  fetchFailed(): void {
+    this.seedPinned();
+  }
+
+  /** Drop a pack the server answered 404/410 for. */
+  forget(packId: string): void {
+    this.allowedIds.delete(packId);
+    this.versions.delete(packId);
+    this.block = removePackFromCatalog(this.block, packId);
+    this.removed.add(packId);
+  }
+
+  /** The catalog is older than `ttlMs` (never stale without a TTL). */
+  isStale(ttlMs: number | null): boolean {
+    return ttlMs !== null && (this.fetchedAt === null || performance.now() - this.fetchedAt >= ttlMs);
   }
 
   /** After a "version_expired": remember the pack's latest version (or drop it) in the map and the block. */
@@ -174,7 +227,7 @@ export class PackCatalog {
   }
 
   private pinnedCatalog(): Record<string, CatalogEntry> {
-    return Object.fromEntries(this.pinned.map((id) => [id, { description: '', dataNeeds: [] }]));
+    return Object.fromEntries(this.pinned.filter((id) => !this.removed.has(id)).map((id) => [id, { description: '', dataNeeds: [] }]));
   }
 
   private publish(map: Record<string, CatalogEntry>, versions = new Map<string, number>()): void {

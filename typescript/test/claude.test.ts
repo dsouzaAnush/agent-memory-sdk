@@ -186,15 +186,19 @@ describe('tools', () => {
     await adapter.close();
   });
 
-  it('the pack tool answers invalid_pack until the catalog arrives', async () => {
+  it('the pack tool answers not_ready until the catalog arrives', async () => {
     const { fake, adapter } = await setup({ packs: PACKS, pack: { rules: ['30 days'] } }, { contextMode: 'manual' });
     const auth = testUserAuth('005ALICE');
     const [, pack] = adapter.defaultTools('ses-1', undefined, { auth });
-    expect(text(await pack!.handler({ context_pack_id: 'PlanRules' }, undefined))).toMatchObject({ status: 'invalid_pack', valid_pack_ids: [] });
+    expect(text(await pack!.handler({ context_pack_id: 'PlanRules' }, undefined))).toMatchObject({
+      status: 'not_ready',
+      detail: 'context-pack catalog not loaded yet',
+    });
     await fire(adapter.hooks('ses-1', undefined, { auth }), 'UserPromptSubmit');
     expect(text(await pack!.handler({ context_pack_id: 'PlanRules', params: '{"plan": "gold"}' }, undefined))).toEqual({
       status: 'ok',
       context_pack_id: 'PlanRules',
+      context_pack_version: 3,
       context: { rules: ['30 days'] },
     });
     await adapter.close();

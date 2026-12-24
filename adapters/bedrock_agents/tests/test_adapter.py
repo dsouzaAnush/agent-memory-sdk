@@ -113,7 +113,9 @@ def test_action_group_is_a_valid_create_agent_action_group_request() -> None:
     report = ParamValidator().validate(request, model.input_shape)
     assert not report.has_errors(), report.generate_report()
     names = [f["name"] for f in BedrockAgentsAdapter.action_group()["functionSchema"]["functions"]]
-    assert names == ["recall_customer_context"]
+    assert names == ["recall_customer_context", "get_context_pack"]
+    for function in BedrockAgentsAdapter.action_group()["functionSchema"]["functions"]:
+        assert len(function["description"]) <= 1200  # Bedrock's cap
 
 
 async def test_invoke_seeds_context_and_posts_traces(mock_async_clients) -> None:
@@ -178,7 +180,9 @@ async def test_recall_calls_are_answered_in_process(mock_async_clients) -> None:
 
     assert turn.text == "You're Gold tier."
     first, second = runtime.requests
-    assert "promptSessionAttributes" not in first.get("sessionState", {})  # manual mode: no seed
+    # manual mode: no FAST context, only the (here empty) context-pack catalog
+    assert first["sessionState"]["promptSessionAttributes"] == {
+        CONTEXT_ATTRIBUTE: "[Available context packs]\n{}"}
     assert "inputText" not in second
     assert second["sessionState"]["invocationId"] == "inv-1"
     [result] = second["sessionState"]["returnControlInvocationResults"]

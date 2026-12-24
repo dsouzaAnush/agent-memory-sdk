@@ -48,8 +48,11 @@ logger = logging.getLogger(__name__)
 
 AGENT_API = "https://api.salesforce.com/einstein/ai-agent/v1"
 CONTEXT_VARIABLE = "customer_context"
-# Agent API message types that carry text for the user.
-_SAYS = {"Inform", "Failure", "Escalation"}
+# Agent API response message types that carry text for the user: every type
+# whose schema has a ``message`` string in the Agent API spec
+# (developer.salesforce.com/static/genai/agentforce/agent-api/agents.yaml).
+# Escalate has no ``message``; there is no "Escalation" type.
+_SAYS = {"Inform", "Inquire", "Confirm", "Failure"}
 
 
 @dataclass
@@ -66,7 +69,7 @@ class AgentforceTurn:
 
     @property
     def escalated(self) -> bool:
-        return any(m.get("type") == "Escalation" for m in self.messages)
+        return any(m.get("type") == "Escalate" for m in self.messages)
 
 
 @dataclass
@@ -109,7 +112,8 @@ def items_from_messages(
 def reply_text(messages: list[dict[str, Any]]) -> str:
     return "\n".join(
         m["message"] for m in messages
-        if m.get("type") in _SAYS and isinstance(m.get("message"), str) and m.get("isContentSafe") is not False
+        if m.get("type") in _SAYS and isinstance(m.get("message"), str) and m["message"]
+        and m.get("isContentSafe") is not False
     )
 
 
