@@ -34,7 +34,7 @@ export interface Client {
    */
   get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
   /**
-   * Get context, optionally from a named Context Pack
+   * Retrieve context with a JSON request, optionally from a named Context Pack
    *
    * Returns source-labeled context for the next turn of a conversation, like
    * the GET request, and can also run one named Context Pack. Without
@@ -48,7 +48,7 @@ export interface Client {
    */
   getPack(request: GetPackRequest, options?: RequestOptions): Promise<GetPackResponse>;
   /**
-   * List the Context Packs an agent can use
+   * List the active Context Packs an agent can use
    *
    * Returns one page of the active Context Packs associated with an agent. Each
    * pack has a `contextPackId` and a `description` to choose it by, plus its

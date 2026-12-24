@@ -5,7 +5,7 @@
 // Derives the sf ace operation table from the Forge model plus x-agent-memory-cli hints.
 // Pure: no Forge runtime import, so the shapes are testable outside the sandbox.
 import type { Field, Forge, Json, Method, Type } from '@cloudflare/forge/plugin';
-import { auth, BINDING, BOUNDS, EXAMPLE, hint, READ_ONLY, type Bounds } from '../shared/facts.js';
+import { auth, BINDING_PLACEHOLDER, bindingOf, BOUNDS, exampleText, hint, READ_ONLY, type Bounds } from '../shared/facts.js';
 import { enumValues, objectOf, resolve } from '../shared/types.js';
 
 export const HINT = 'x-agent-memory-cli';
@@ -53,9 +53,7 @@ export type Help = {
   tips: string[];
   bodyFile: string;
   examples: Example[];
-  /** Flags that go together (both sides appear in every example). */
-  together: Array<[string, string]>;
-  /** Per flag: the example value from its hint, binding or spec example, before help.ts's fallbacks. */
+  /** Per flag: the example value from its hint, placeholder or spec example, before help.ts's fallbacks. */
   values: { [flag: string]: string };
 };
 /** One generated command, with the Forge method it comes from (for docs text). */
@@ -94,7 +92,7 @@ type ParameterHint = {
   min?: number;
   max?: number;
   also?: Parameter['also'];
-  /** The flag's value in examples, over the binding placeholder and the spec example. */
+  /** The flag's value in examples, over the placeholder and the spec example. */
   example?: string | number;
 };
 export type RootHint = { package: string; topic: string; bases: { runtime: string; configuration: string } };
@@ -116,8 +114,6 @@ const OPERATION_KEYS = [
 ];
 const PARAMETER_KEYS = ['hide', 'alias', 'flag', 'wire', 'required', 'options', 'kind', 'min', 'max', 'also', 'example'];
 const EXAMPLE_KEYS = ['summary', 'with', 'values', 'extra'];
-/** Example values for bound identity: the identity's kind, not one org's value. */
-const BINDING_PLACEHOLDER: { [binding: string]: string } = { agentId: 'AGENT_API_NAME' };
 const SURFACE = { beacon: 'runtime', instance: 'configuration' } as const;
 
 export function rootHint(forge: Forge): RootHint {
@@ -145,15 +141,15 @@ function kindOf(type: Type): Parameter['kind'] {
 
 type Located = { parameter: Parameter; binding?: string; alias: boolean; example?: string };
 
-/** A spec example as one flag value: scalars as text, an array's first item, a map's first `key=value`. */
-function flagValue(value: unknown): string | undefined {
-  if (typeof value === 'string' || typeof value === 'number') return String(value);
-  if (Array.isArray(value)) return flagValue(value[0]);
-  if (value && typeof value === 'object') {
-    const [entry] = Object.entries(value);
-    return entry && (typeof entry[1] === 'string' || typeof entry[1] === 'number') ? `${entry[0]}=${entry[1]}` : undefined;
-  }
-  return undefined;
+/**
+ * The example value of an identity or ID, over the spec's example: the spec's examples are one worked
+ * scenario (Employee_Case_Assistant, an employee owner), and help shows what the reader must replace.
+ * Bound identity takes its binding's placeholder, else `individual` (a customer) for an owner or
+ * profile type and EXAMPLE_ID for an ID; any other ID (wire name `…Id`, `…_id`, `…IdOrApiName`) EXAMPLE_ID.
+ */
+function placeholder(binding: string | undefined, wire: string): string | undefined {
+  if (binding) return BINDING_PLACEHOLDER[binding] ?? (binding.endsWith('Type') ? 'individual' : 'EXAMPLE_ID');
+  return /(^|_)id$|[a-z]Id(OrApiName)?$/.test(wire) ? 'EXAMPLE_ID' : undefined;
 }
 
 function parameterFor(field: Field, location: Location, where: string): Located | undefined {
@@ -173,9 +169,8 @@ function parameterFor(field: Field, location: Location, where: string): Located 
     also: h.also,
   };
   for (const key of Object.keys(parameter) as (keyof Parameter)[]) if (parameter[key] === undefined) delete parameter[key];
-  const bound = field.extension(BINDING);
-  const binding = typeof bound === 'string' ? bound : undefined;
-  const example = h.example !== undefined ? String(h.example) : ((binding && BINDING_PLACEHOLDER[binding]) ?? flagValue(field.extension(EXAMPLE)));
+  const binding = bindingOf(field);
+  const example = h.example !== undefined ? String(h.example) : (placeholder(binding, field.wireName) ?? exampleText(field));
   return { parameter, binding, alias: h.alias === true, example };
 }
 
@@ -296,7 +291,6 @@ export function commandsFor(forge: Forge): Command[] {
           tips: strings(h.tips, `${where} ${HINT}.tips`),
           bodyFile: h.bodyFile ?? 'request.json',
           examples,
-          together: h.together ?? [],
           values,
         };
         commands.push({ operation, method, help });

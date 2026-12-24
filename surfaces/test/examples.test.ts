@@ -10,12 +10,12 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { EXAMPLE } from '../plugins/shared/facts.js';
-import { run, stamp, stampExamples, wasmFor } from '../scripts/generate.js';
+import { run, stamp, wasmFor } from '../scripts/generate.js';
 import { ROOT } from './spec.js';
 
 type Node = { [key: string]: any };
 
-describe('stampExamples', () => {
+describe('stamp: examples', () => {
   it('copies example, the first of an examples array, and the first Example Object value', () => {
     const document: Node = {
       paths: {
@@ -42,7 +42,7 @@ describe('stampExamples', () => {
         },
       },
     };
-    stampExamples(document);
+    stamp(document);
     const thing = document.components.schemas.Thing;
     expect(thing[EXAMPLE]).toEqual({ id: 'thing-1' });
     expect(thing.properties.id[EXAMPLE]).toBe('first');
@@ -56,7 +56,7 @@ describe('stampExamples', () => {
 
   it('keeps an x-agent-memory-example the spec sets itself', () => {
     const document: Node = { paths: {}, components: { schemas: { A: { example: 'spec', [EXAMPLE]: 'explicit' } } } };
-    stampExamples(document);
+    stamp(document);
     expect(document.components.schemas.A[EXAMPLE]).toBe('explicit');
   });
 });

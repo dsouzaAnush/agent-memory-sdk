@@ -26,7 +26,7 @@ export interface ClientOptions extends BaseClientOptions {
 
 export interface Client {
   /**
-   * Add entries to a conversation
+   * Add messages, traces, or entries to a conversation
    *
    * Adds messages and traces to a session of a conversation, in order, so later
    * turns and memory extraction can use them. Message entries need non-empty
@@ -35,7 +35,7 @@ export interface Client {
    */
   addEntries(request: AddEntriesRequest, options?: RequestOptions): Promise<AddEntriesResponse>;
   /**
-   * Close a conversation
+   * Submit a request to close a conversation
    *
    * Closes a conversation once its work is finished, together with any sessions
    * still open. No more entries can be added afterwards. The request is

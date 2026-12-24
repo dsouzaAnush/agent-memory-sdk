@@ -6,7 +6,6 @@
 // objects become dot paths (`owner.id`), array items `[]` paths
 // (`memories[].content`), the naming the hand-written reference uses.
 import type { Field, Model, Type } from '@cloudflare/forge/plugin';
-import { hint } from '../shared/facts.js';
 import { enumValues as values, objectsOf, resolve, unwrap } from '../shared/types.js';
 
 export const HINT = 'x-agent-memory-docs';
@@ -22,7 +21,7 @@ export interface Row {
   deprecated?: boolean;
   /** `x-ace-extension`: present in the SDKs but not in the published reference. */
   extension?: string;
-  /** A warning Badge before the description: the field's `x-agent-memory-docs.badge`, or the operation's `badges`. */
+  /** A warning Badge before the description, from the operation's `x-agent-memory-docs.badges`. */
   badge?: string;
   children: Row[];
 }
@@ -106,10 +105,8 @@ export function row(field: Field, prefix = '', seen: ReadonlySet<Model> = new Se
     default: field.default,
     deprecated: field.deprecated || undefined,
     extension: text(field.extension('x-ace-extension')),
-    badge: hint<{ badge?: string }>(field.extension(HINT), ['badge'], `${name} ${HINT}`)?.badge,
     children: [],
   };
-  if (result.badge === undefined) delete result.badge;
   if (t.kind === 'model' && seen.has(t.model)) return result;
   const elem = element(field.type);
   if (elem) {

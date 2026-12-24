@@ -1,6 +1,6 @@
 ---
 title: "Read memories"
-description: "Read the memories of a profile. Returns one page of the memories stored for a profile in one category, with their IDs."
+description: "Read memories in an explicitly selected profile category. Returns one page of the memories stored for a profile in one category, with their IDs."
 mode: wide
 api: GET /api/v1/agentic/memory
 authMethod: bearer
@@ -106,7 +106,7 @@ Returns one page of the memories stored for a profile in one category, with thei
 
 ## Example values
 
-For example, set `PROFILE_ID=005000000000001AAA`, `PROFILE_TYPE=employee`, and `CATEGORY=sys_PROFILE_FACT` to read facts for the authenticated employee. For a customer, use that customer's authorized profile ID and `individual`. Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from the runtime token exchange and keep `ACE_RUNTIME_TOKEN` in your secret store. See [Category names](/api/memory#category-names).
+For example, set `PROFILE_ID=005000000000001AAA` and `PROFILE_TYPE=employee` to read facts for the authenticated employee. For a customer, use that customer's authorized profile ID and `individual`. Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from the runtime token exchange and keep `ACE_RUNTIME_TOKEN` in your secret store. See [Category names](/api/memory#category-names).
 
 ## Query parameters
 

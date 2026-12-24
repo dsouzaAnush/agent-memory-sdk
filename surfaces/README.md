@@ -53,14 +53,15 @@ Most of the CLI help and the reference pages is derived; write only what can't b
 
 ### Derived, so don't write it
 
-| Fact                             | CLI help (`plugins/cli/help.ts`)                                                                                                                 | Reference page (`plugins/docs`)                                                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| a write (non-GET, not read-only) | the write-approval paragraph; `--dry-run` in examples                                                                                            | the "Write request" comment in the code samples                                                                             |
-| `x-agent-memory-read-only`       | "Read-only: needs no write approval."                                                                                                            | read comment                                                                                                                |
-| `body` (CLI) / a JSON body       | the `--body-file` paragraph; `--body-file request.json` in examples                                                                              | `request.json`                                                                                                              |
-| paginated / paging parameters    | "To read the next page, run the command in result.continuation." (page style adds "Pages start at 1…")                                           | `## Pagination`, from `page_token`, `page`+`hasMore` or `offset`+`limit`                                                    |
-| required flags, `together` pairs | in every example line                                                                                                                            | required parameters in the samples                                                                                          |
-| example values                   | `x-agent-memory-cli.example` › binding placeholder (`AGENT_API_NAME`, `EXAMPLE_ID`) › spec `example` › first enum value › minimum › `EXAMPLE_ID` | spec `example` › default › first enum value › placeholder; query and header values that bind no identity are sent literally |
+| Fact                             | CLI help (`plugins/cli/help.ts`)                                                                                                                                                                                                                                                                | Reference page (`plugins/docs`)                                                                                             |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| a write (non-GET, not read-only) | the write-approval paragraph; `--dry-run` in examples                                                                                                                                                                                                                                           | the "Write request" comment in the code samples                                                                             |
+| `x-agent-memory-read-only`       | "Read-only: needs no write approval."                                                                                                                                                                                                                                                           | read comment                                                                                                                |
+| `body` (CLI) / a JSON body       | the `--body-file` paragraph; `--body-file request.json` in examples                                                                                                                                                                                                                             | `request.json`                                                                                                              |
+| a write without a body           |                                                                                                                                                                                                                                                                                                 | "No request body is required." opening `## Result`                                                                          |
+| paginated / paging parameters    | "To read the next page, run the command in result.continuation." (page style adds "Pages start at 1…")                                                                                                                                                                                          | `## Pagination`, from `page_token`, `page`+`hasMore` or `offset`+`limit`                                                    |
+| required flags, `together` pairs | in every example line                                                                                                                                                                                                                                                                           | required parameters in the samples                                                                                          |
+| example values                   | `x-agent-memory-cli.example` › placeholder for identity and IDs (`BINDING_PLACEHOLDER` in `plugins/shared/facts.ts`, else `individual` for an owner or profile type, `EXAMPLE_ID` for any other bound value or `…Id`/`…_id` field) › spec `example` › first enum value › minimum › `EXAMPLE_ID` | spec `example` › default › first enum value › placeholder; query and header values that bind no identity are sent literally |
 
 ### `x-agent-memory-cli` help keys (`spec/cli-overlay.yaml`, its "help" section)
 
@@ -78,9 +79,11 @@ x-agent-memory-cli:
       with: [owner-id, latency-budget] # optional flags to add (booleans render bare)
       values: { owner-type: employee, status: CLOSED } # values; naming a flag also adds it
       extra: { source: conversation } # flags outside the operation table, appended
-# on a parameter or body property
+# on a parameter or body property, only when neither the spec example nor a placeholder will do
 x-agent-memory-cli: { example: VERIFIED_CATEGORY } # its example value in every line
 ```
+
+Prefer the spec's own `summary` and `description` to `summary`, `description` and `tips` here: a better wording there improves the docs and MCP tools too.
 
 Flag names in `with`/`values` are checked against the command; a typo fails generation. Quote YAML flow values that contain commas.
 
@@ -90,7 +93,6 @@ Flag names in `with`/`values` are checked against the command; a typo fails gene
 # on an operation
 x-agent-memory-docs:
   result: Deletion is permanent. Read the memory IDs first. # MDX, "## Result" after the response fields
-  pagination: 'Repeat the query parameter: `fields=id&fields=name`.' # MDX appended to the derived paragraph
   sections: # guide sections
     - title: Choose starter or named retrieval # anchor: the title lower-cased, dashed
       id: starter-or-named # only when the anchor must differ
@@ -100,8 +102,6 @@ x-agent-memory-docs:
   badges: { profile_id: Required for profile-scoped categories, 'entries[].content': Required for Message }
   requestExample: { memories: [{ content: Prefers email }] } # replaces request.json
   responseExample: { memories: [] } # replaces the response example
-# on a parameter or property (an operation's badges win)
-x-agent-memory-docs: { badge: Required for Message }
 ```
 
 Bodies are MDX for the site (links, inline code, fences), not escaped. Prefer a spec `example:` to `requestExample`/`responseExample`; use those only when one operation needs a body its schema's example can't show (memory create vs update share one POST).

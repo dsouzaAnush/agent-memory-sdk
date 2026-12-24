@@ -289,7 +289,7 @@ paths:
   /api/v1/agentic/conversations/{conversationId}/sessions:
     get:
       operationId: listSessions
-      summary: List the sessions of a conversation
+      summary: List sessions in an authorized conversation
       tags: [retrieval]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -333,7 +333,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     post:
       operationId: createSession
-      summary: Create a session in a conversation
+      summary: Create a conversation session with participants
       tags: [ingestion]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -377,7 +377,7 @@ paths:
   /api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants:
     post:
       operationId: addParticipants
-      summary: Add participants to a session
+      summary: Add participants to a conversation session
       tags: [ingestion]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -420,7 +420,7 @@ paths:
   /api/v1/agentic/conversations/{conversationId}/entries:
     post:
       operationId: addEntries
-      summary: Add entries to a conversation
+      summary: Add messages, traces, or entries to a conversation
       tags: [ingestion]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -477,7 +477,7 @@ paths:
   /api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close:
     post:
       operationId: closeSession
-      summary: Close a session
+      summary: Submit a request to close a session
       tags: [ingestion]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -505,7 +505,7 @@ paths:
   /api/v1/agentic/conversations/{conversationId}/close:
     post:
       operationId: closeConversation
-      summary: Close a conversation
+      summary: Submit a request to close a conversation
       tags: [ingestion]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -617,7 +617,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     post:
       operationId: getContextPack
-      summary: Get context, optionally from a named Context Pack
+      summary: Retrieve context with a JSON request, optionally from a named Context Pack
       tags: [retrieval]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -720,7 +720,7 @@ paths:
   /api/v1/agentic/runtime-context-packs:
     get:
       operationId: listContextPacks
-      summary: List the Context Packs an agent can use
+      summary: List the active Context Packs an agent can use
       tags: [retrieval]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -775,7 +775,7 @@ paths:
   /api/v1/agentic/memory:
     get:
       operationId: listMemory
-      summary: Read the memories of a profile
+      summary: Read memories in an explicitly selected profile category
       tags: [memory]
       x-agent-memory-auth: beacon
       x-agent-memory-mcp:
@@ -976,7 +976,7 @@ paths:
           instance: { default: example.my.salesforce.com }
     get:
       operationId: listAgents
-      summary: List agent registrations
+      summary: List Agent Memory agent registrations
       tags: [agentConfiguration]
       x-agent-memory-auth: instance
       x-agent-memory-mcp:
@@ -1119,7 +1119,7 @@ paths:
           instance: { default: example.my.salesforce.com }
     get:
       operationId: getAgent
-      summary: Get an agent registration
+      summary: Get an Agent Memory agent registration by ID or API name
       tags: [agentConfiguration]
       x-agent-memory-auth: instance
       x-agent-memory-mcp:
@@ -1159,7 +1159,7 @@ paths:
         default: { $ref: '#/components/responses/Error' }
     delete:
       operationId: deleteAgent
-      summary: Delete an agent registration
+      summary: Irreversibly delete an Agent Memory agent and its associated data
       tags: [agentConfiguration]
       x-agent-memory-auth: instance
       x-agent-memory-mcp:
@@ -1282,7 +1282,7 @@ paths:
           instance: { default: example.my.salesforce.com }
     get:
       operationId: getMemoryCategory
-      summary: Read a custom memory category
+      summary: Read a custom memory category by API name
       tags: [memoryConfiguration]
       x-agent-memory-auth: instance
       x-agent-memory-mcp:
@@ -1346,7 +1346,7 @@ paths:
         useWhen: >-
           Use this when the user explicitly asks to delete a custom memory category. Delete its
           prompt first. Permanent; never retry automatically.
-      description: Deletes a custom memory category. Delete the prompt that references it first.
+      description: Deletes a custom memory category. Delete the prompt that references the category first.
       security:
         - salesforceOAuth: []
       parameters:

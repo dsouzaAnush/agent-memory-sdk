@@ -93,7 +93,7 @@ export const tools: readonly Tool[] = [
   {
     name: "memory_categories_delete",
     title: "Delete a custom memory category",
-    description: "Deletes a custom memory category. Delete the prompt that references it first.\n\nDELETE /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
+    description: "Deletes a custom memory category. Delete the prompt that references the category first.\n\nDELETE /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
     inputSchema: {
       type: "object",
       properties: {
@@ -169,7 +169,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "memory_categories_get",
-    title: "Read a custom memory category",
+    title: "Read a custom memory category by API name",
     description: "Returns one custom memory category by its API name.\n\nGET /services/data/v{version}/ssot/agentic/memory-category/{memoryCategoryName}",
     inputSchema: {
       type: "object",
@@ -210,7 +210,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Read a custom memory category"
+      "title": "Read a custom memory category by API name"
     },
     [OPERATION]: {
       method: "GET",

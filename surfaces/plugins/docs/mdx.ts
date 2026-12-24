@@ -31,13 +31,6 @@ export function firstSentence(text: string): string {
   return m ? m[1] : flat;
 }
 
-export function sentence(text: string): string {
-  const t = text.trim();
-  if (!t) return t;
-  const capital = t[0].toUpperCase() + t.slice(1);
-  return /[.!?]$/.test(capital) ? capital : capital + '.';
-}
-
 const STATUS: Record<string, string> = {
   '200': 'OK',
   '201': 'Created',

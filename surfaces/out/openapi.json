@@ -550,7 +550,7 @@
     "/api/v1/agentic/conversations/{conversationId}/sessions": {
       "get": {
         "operationId": "sessions.list",
-        "summary": "List the sessions of a conversation",
+        "summary": "List sessions in an authorized conversation",
         "tags": [
           "retrieval"
         ],
@@ -665,7 +665,7 @@
       },
       "post": {
         "operationId": "sessions.create",
-        "summary": "Create a session in a conversation",
+        "summary": "Create a conversation session with participants",
         "tags": [
           "ingestion"
         ],
@@ -782,7 +782,7 @@
     "/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants": {
       "post": {
         "operationId": "sessions.add_participants",
-        "summary": "Add participants to a session",
+        "summary": "Add participants to a conversation session",
         "tags": [
           "ingestion"
         ],
@@ -886,7 +886,7 @@
     "/api/v1/agentic/conversations/{conversationId}/entries": {
       "post": {
         "operationId": "conversations.add_entries",
-        "summary": "Add entries to a conversation",
+        "summary": "Add messages, traces, or entries to a conversation",
         "tags": [
           "ingestion"
         ],
@@ -1023,7 +1023,7 @@
     "/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close": {
       "post": {
         "operationId": "sessions.close",
-        "summary": "Close a session",
+        "summary": "Submit a request to close a session",
         "tags": [
           "ingestion"
         ],
@@ -1082,7 +1082,7 @@
     "/api/v1/agentic/conversations/{conversationId}/close": {
       "post": {
         "operationId": "conversations.close",
-        "summary": "Close a conversation",
+        "summary": "Submit a request to close a conversation",
         "tags": [
           "ingestion"
         ],
@@ -1325,7 +1325,7 @@
       },
       "post": {
         "operationId": "context.get_pack",
-        "summary": "Get context, optionally from a named Context Pack",
+        "summary": "Retrieve context with a JSON request, optionally from a named Context Pack",
         "tags": [
           "retrieval"
         ],
@@ -1505,7 +1505,7 @@
     "/api/v1/agentic/runtime-context-packs": {
       "get": {
         "operationId": "context.list_packs",
-        "summary": "List the Context Packs an agent can use",
+        "summary": "List the active Context Packs an agent can use",
         "tags": [
           "retrieval"
         ],
@@ -1630,7 +1630,7 @@
     "/api/v1/agentic/memory": {
       "get": {
         "operationId": "memory.list",
-        "summary": "Read the memories of a profile",
+        "summary": "Read memories in an explicitly selected profile category",
         "tags": [
           "memory"
         ],
@@ -2080,7 +2080,7 @@
       ],
       "get": {
         "operationId": "agents.list",
-        "summary": "List agent registrations",
+        "summary": "List Agent Memory agent registrations",
         "tags": [
           "agentConfiguration"
         ],
@@ -2416,7 +2416,7 @@
       ],
       "get": {
         "operationId": "agents.get",
-        "summary": "Get an agent registration",
+        "summary": "Get an Agent Memory agent registration by ID or API name",
         "tags": [
           "agentConfiguration"
         ],
@@ -2511,7 +2511,7 @@
       },
       "delete": {
         "operationId": "agents.delete",
-        "summary": "Delete an agent registration",
+        "summary": "Irreversibly delete an Agent Memory agent and its associated data",
         "tags": [
           "agentConfiguration"
         ],
@@ -2748,7 +2748,7 @@
       ],
       "get": {
         "operationId": "memory.categories.get",
-        "summary": "Read a custom memory category",
+        "summary": "Read a custom memory category by API name",
         "tags": [
           "memoryConfiguration"
         ],
@@ -2870,7 +2870,7 @@
         "x-agent-memory-mcp": {
           "useWhen": "Use this when the user explicitly asks to delete a custom memory category. Delete its prompt first. Permanent; never retry automatically."
         },
-        "description": "Deletes a custom memory category. Delete the prompt that references it first.",
+        "description": "Deletes a custom memory category. Delete the prompt that references the category first.",
         "security": [
           {
             "salesforceOAuth": []

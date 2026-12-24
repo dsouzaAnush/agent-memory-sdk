@@ -16,7 +16,8 @@
 // Example lines: --target-org, then in flag order every required flag, both flags of each
 // `together` pair, and any flag an `examples` entry names; its `extra` flags; then --body-file, --dry-run (writes), --json.
 import { isWrite } from '../shared/facts.js';
-import type { Command, Example, Parameter } from './derive.js';
+import { sentence, shellWord } from '../shared/text.js';
+import type { Command, Example, Operation, Parameter } from './derive.js';
 
 export const READ_ONLY = 'Read-only: needs no write approval.';
 export const WRITE =
@@ -26,7 +27,7 @@ export const PAGE_STYLE = 'Pages start at 1; continue while hasMore is true.';
 export const CONTINUATION = 'To read the next page, run the command in result.continuation.';
 
 export function summary({ method, help }: Command): string {
-  return (help.summary ?? method.summary).trim().replace(/\.?$/, '.');
+  return sentence(help.summary ?? method.summary);
 }
 
 export function description({ operation: o, method, help }: Command): string {
@@ -39,10 +40,13 @@ export function description({ operation: o, method, help }: Command): string {
   return paragraphs.filter(Boolean).join('\n\n');
 }
 
-/** A value as one shell word: quoted when it holds anything but plain characters. */
-const word = (value: string) => (/^[\w@%+=:,./-]+$/.test(value) ? value : `"${value.replace(/(["\\$`])/g, '\\$1')}"`);
+/** Flags of the `together` pairs: those `requires` holds both ways round. */
+function paired(o: Operation): Set<string> {
+  const requires = o.requires ?? [];
+  return new Set(requires.filter(([a, b]) => requires.some(([c, d]) => c === b && d === a)).flat());
+}
 
-/** A flag's example value: the entry's, the flag's (hint, binding, spec example), its first option, its minimum, or a placeholder. */
+/** A flag's example value: the entry's, the flag's (hint, placeholder, spec example), its first option, its minimum, or EXAMPLE_ID. */
 function valueOf(p: Parameter, command: Command, entry: Example): string | undefined {
   const given = entry.values?.[p.name];
   if (p.kind === 'boolean') return given === false ? undefined : '';
@@ -52,16 +56,16 @@ function valueOf(p: Parameter, command: Command, entry: Example): string | undef
 
 function exampleLine(command: Command, entry: Example): string {
   const { operation: o, method, help } = command;
-  const paired = new Set(help.together.flat());
+  const together = paired(o);
   const named = new Set([...(entry.with ?? []), ...Object.keys(entry.values ?? {})]);
   const flags = ['--target-org my-org'];
   for (const p of o.parameters) {
-    if (!p.required && !paired.has(p.name) && !named.has(p.name)) continue;
+    if (!p.required && !together.has(p.name) && !named.has(p.name)) continue;
     const value = valueOf(p, command, entry);
     if (value === undefined) continue;
-    flags.push(value === '' ? `--${p.name}` : `--${p.name} ${word(value)}`);
+    flags.push(value === '' ? `--${p.name}` : `--${p.name} ${shellWord(value)}`);
   }
-  for (const [name, value] of Object.entries(entry.extra ?? {})) flags.push(value === true ? `--${name}` : `--${name} ${word(String(value))}`);
+  for (const [name, value] of Object.entries(entry.extra ?? {})) flags.push(value === true ? `--${name}` : `--${name} ${shellWord(String(value))}`);
   if (o.body) flags.push(`--body-file ${help.bodyFile}`);
   if (isWrite(method)) flags.push('--dry-run');
   flags.push('--json');

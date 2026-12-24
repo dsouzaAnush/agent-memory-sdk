@@ -26,7 +26,7 @@ import {
 export const tools: readonly Tool[] = [
   {
     name: "conversations_addEntries",
-    title: "Add entries to a conversation",
+    title: "Add messages, traces, or entries to a conversation",
     description: "Adds messages and traces to a session of a conversation, in order, so later turns and memory extraction can use them. Message entries need non-empty `content`; trace details go in `variable`. Acceptance does not mean memory extraction has finished.\n\nPOST /api/v1/agentic/conversations/{conversationId}/entries",
     inputSchema: {
       type: "object",
@@ -93,7 +93,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Add entries to a conversation"
+      "title": "Add messages, traces, or entries to a conversation"
     },
     [OPERATION]: {
       method: "POST",
@@ -149,7 +149,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "conversations_close",
-    title: "Close a conversation",
+    title: "Submit a request to close a conversation",
     description: "Closes a conversation once its work is finished, together with any sessions still open. No more entries can be added afterwards. The request is accepted asynchronously; acceptance does not mean memory extraction has finished.\n\nPOST /api/v1/agentic/conversations/{conversationId}/close",
     inputSchema: {
       type: "object",
@@ -207,7 +207,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Close a conversation"
+      "title": "Submit a request to close a conversation"
     },
     [OPERATION]: {
       method: "POST",

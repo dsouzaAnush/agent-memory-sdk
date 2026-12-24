@@ -121,14 +121,15 @@ describe('generated sf ace surface', () => {
 
   it('writes the help paragraphs each operation fact calls for, and only those', () => {
     for (const op of generated) {
-      const description = paragraphs(sections(messagesOf(op.command)).description ?? '');
+      const messages = sections(messagesOf(op.command));
+      const description = paragraphs(messages.description ?? '');
       const write = op.method !== 'GET' && !op.readOnly;
       expect(description[0], op.command).toMatch(new RegExp(`^${String(op.method)} /\\S*${String(op.path).replace(/[{}]/g, '\\$&')}$`));
       expect(description.includes(WRITE), `${op.command}: write paragraph`).toBe(write);
       expect(description.includes(READ_ONLY), `${op.command}: read-only paragraph`).toBe(op.readOnly === true);
       expect(description.includes(BODY), `${op.command}: body paragraph`).toBe(op.body !== undefined);
       expect(description.includes(CONTINUATION), `${op.command}: paging paragraph`).toBe(op.paginated === true);
-      const examples = sections(messagesOf(op.command)).examples ?? '';
+      const examples = messages.examples ?? '';
       expect(examples.includes('--dry-run'), `${op.command}: --dry-run in examples`).toBe(write);
       expect(examples.includes('--body-file '), `${op.command}: --body-file in examples`).toBe(op.body !== undefined);
       for (const p of op.parameters.filter((p) => p.required)) expect(examples, `${op.command}: --${p.name} in examples`).toContain(`--${p.name}`);

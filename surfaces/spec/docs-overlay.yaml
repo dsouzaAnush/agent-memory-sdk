@@ -2,7 +2,7 @@
 # Only what the spec cannot say: where each page lives on the ace-docs site
 # (so existing /api/... links keep working; `page` only where it differs from
 # <group>/<method>), its nav title and order, group titles, and prose the spec
-# cannot hold (result, pagination, sections, badges, request/response example
+# cannot hold (result, sections, badges, request/response example
 # overrides; shapes in surfaces/README.md). Everything else comes from the spec.
 overlay: 1.0.0
 info:
@@ -108,8 +108,8 @@ actions:
     update: { x-agent-memory-docs: { title: Delete memory category prompt, order: 5 } }
 
   # ================================================================ prose
-  # Page prose the spec cannot hold (plugins/docs): result, pagination (appended to the
-  # derived paragraph), sections and badges. Bodies are MDX written for the site.
+  # Page prose the spec cannot hold (plugins/docs): result, sections and badges. Bodies are
+  # MDX written for the site. A write without a body gets "No request body is required." itself.
   - target: "$.paths['/services/data/v{version}/ssot/agentic/agent'].post"
     update:
       x-agent-memory-docs:
@@ -134,31 +134,20 @@ actions:
               for the response schema. Registration status and the returned `configuration` answer different questions.
               Compare the returned profile, context data space, and memory settings with the ones the recipe relies on
               before running a turn. Runtime reads separately establish whether the registration has propagated.
-  - target: "$.paths['/services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}'].delete"
-    update:
-      x-agent-memory-docs:
-        result: The published operation requires no body.
-
   - target: "$.paths['/api/v1/agentic/conversations'].post"
     update:
       x-agent-memory-docs:
         result: '[Get Conversation](/api/conversations/get) returns 404 until the conversation has a session. [Create a session](/api/conversations/create-session) next.'
-  - target: "$.paths['/api/v1/agentic/conversations'].get"
-    update: { x-agent-memory-docs: { pagination: 'When selecting fields, repeat the query parameter: `fields=id&fields=name`.' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].get"
     update:
       { x-agent-memory-docs: { result: 'Session objects use `sessionId`; List Sessions summaries use `id`. Nullable response fields can contain `null`.' } }
-  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}'].delete"
-    update: { x-agent-memory-docs: { result: 'No request body is required.' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/close'].post"
-    update: { x-agent-memory-docs: { result: 'No request body is required. Closing the conversation also closes its remaining sessions.' } }
+    update: { x-agent-memory-docs: { result: 'Closing the conversation also closes its remaining sessions.' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/entries'].post"
     update:
       x-agent-memory-docs:
         result: Message entries need nonempty `content`. Trace payloads belong in `variable`. Attachments use `contentType` and `contentUrl`. Acceptance does not prove extraction.
         badges: { 'entries[].content': Required for Message }
-  - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].get"
-    update: { x-agent-memory-docs: { pagination: 'When selecting fields, repeat the query parameter: `fields=id&fields=name`.' } }
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions'].post"
     update:
       x-agent-memory-docs:
@@ -191,7 +180,7 @@ actions:
   - target: "$.paths['/api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close'].post"
     update:
       x-agent-memory-docs:
-        result: No request body is required. HTTP 202 acknowledges the close request; it does not establish extraction or a closed state in subsequent reads. Verify session readback and memory separately. Session-close behavior can differ by deployment.
+        result: HTTP 202 acknowledges the close request; it does not establish extraction or a closed state in subsequent reads. Verify session readback and memory separately. Session-close behavior can differ by deployment.
 
   - target: "$.paths['/api/v1/agentic/memory'].get"
     update:
@@ -200,7 +189,7 @@ actions:
         sections:
           - title: Example values
             at: intro
-            body: For example, set `PROFILE_ID=005000000000001AAA`, `PROFILE_TYPE=employee`, and `CATEGORY=sys_PROFILE_FACT` to read facts for the authenticated employee. For a customer, use that customer's authorized profile ID and `individual`. Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from the runtime token exchange and keep `ACE_RUNTIME_TOKEN` in your secret store. See [Category names](/api/memory#category-names).
+            body: For example, set `PROFILE_ID=005000000000001AAA` and `PROFILE_TYPE=employee` to read facts for the authenticated employee. For a customer, use that customer's authorized profile ID and `individual`. Set `ACE_RUNTIME_ORIGIN` to the HTTPS origin from the runtime token exchange and keep `ACE_RUNTIME_TOKEN` in your secret store. See [Category names](/api/memory#category-names).
   - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
     update:
       x-agent-memory-docs:
@@ -208,7 +197,7 @@ actions:
         sections:
           - title: Example values
             at: intro
-            body: Set `MEMORY_ID` to a `memoryId` from [Read memories](/api/memory/read). Send the same profile and category you used for that read. See [Category names](/api/memory#category-names).
+            body: Set `MEMORY_ID` to a `memoryId` from [Read memories](/api/memory/read). See [Category names](/api/memory#category-names).
   - target: "$.paths['/api/v1/agentic/memory'].post"
     update:
       x-agent-memory-docs:

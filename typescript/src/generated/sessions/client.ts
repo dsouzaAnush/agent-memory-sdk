@@ -23,7 +23,7 @@ export interface ClientOptions extends BaseClientOptions {
 
 export interface Client {
   /**
-   * Add participants to a session
+   * Add participants to a conversation session
    *
    * Adds participants, such as a registered agent or an employee, to an active
    * session so their part in the conversation is explicit. At least one
@@ -31,7 +31,7 @@ export interface Client {
    */
   addParticipants(request: AddParticipantsRequest, options?: RequestOptions): Promise<AddParticipantsResponse>;
   /**
-   * Close a session
+   * Submit a request to close a session
    *
    * Closes a session when the interaction ends, which starts the final memory
    * extraction for it. The request is accepted asynchronously: acceptance does
@@ -40,7 +40,7 @@ export interface Client {
    */
   close(request: CloseRequest, options?: RequestOptions): Promise<CloseResponse>;
   /**
-   * Create a session in a conversation
+   * Create a conversation session with participants
    *
    * Starts a session in an existing conversation for the next interaction and
    * declares its first participants. The owner must match the conversation's
@@ -48,7 +48,7 @@ export interface Client {
    */
   create(request: CreateRequest, options?: RequestOptions): Promise<CreateResponse>;
   /**
-   * List the sessions of a conversation
+   * List sessions in an authorized conversation
    *
    * Returns one page of session summaries for a conversation, using the same
    * owner and filters as the conversation read. Summaries carry `id`, where the

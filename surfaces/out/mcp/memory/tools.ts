@@ -287,7 +287,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "memory_list",
-    title: "Read the memories of a profile",
+    title: "Read memories in an explicitly selected profile category",
     description: "Returns one page of the memories stored for a profile in one category, with their IDs. Read each category separately. Pass `nextPageToken` as `page_token` for the next page.\n\nGET /api/v1/agentic/memory",
     inputSchema: {
       type: "object",
@@ -373,7 +373,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Read the memories of a profile"
+      "title": "Read memories in an explicitly selected profile category"
     },
     [OPERATION]: {
       method: "GET",

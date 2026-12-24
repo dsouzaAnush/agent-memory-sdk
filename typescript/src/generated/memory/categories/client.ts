@@ -36,12 +36,12 @@ export interface Client {
   /**
    * Delete a custom memory category
    *
-   * Deletes a custom memory category. Delete the prompt that references it
-   * first.
+   * Deletes a custom memory category. Delete the prompt that references the
+   * category first.
    */
   delete(request: DeleteRequest, options?: RequestOptions): Promise<DeleteResponse>;
   /**
-   * Read a custom memory category
+   * Read a custom memory category by API name
    *
    * Returns one custom memory category by its API name.
    */

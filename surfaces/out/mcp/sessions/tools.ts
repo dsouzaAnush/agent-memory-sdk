@@ -16,7 +16,7 @@ import {
 export const tools: readonly Tool[] = [
   {
     name: "sessions_addParticipants",
-    title: "Add participants to a session",
+    title: "Add participants to a conversation session",
     description: "Adds participants, such as a registered agent or an employee, to an active session so their part in the conversation is explicit. At least one participant is required.\n\nPOST /api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/participants",
     inputSchema: {
       type: "object",
@@ -98,7 +98,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Add participants to a session"
+      "title": "Add participants to a conversation session"
     },
     [OPERATION]: {
       method: "POST",
@@ -150,7 +150,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "sessions_close",
-    title: "Close a session",
+    title: "Submit a request to close a session",
     description: "Closes a session when the interaction ends, which starts the final memory extraction for it. The request is accepted asynchronously: acceptance does not mean extraction has finished or that later reads show the session closed. Whether memory is extracted depends on the agent's configuration.\n\nPOST /api/v1/agentic/conversations/{conversationId}/sessions/{sessionId}/close",
     inputSchema: {
       type: "object",
@@ -213,7 +213,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Close a session"
+      "title": "Submit a request to close a session"
     },
     [OPERATION]: {
       method: "POST",
@@ -263,7 +263,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "sessions_create",
-    title: "Create a session in a conversation",
+    title: "Create a conversation session with participants",
     description: "Starts a session in an existing conversation for the next interaction and declares its first participants. The owner must match the conversation's owner, and at least one participant is required.\n\nPOST /api/v1/agentic/conversations/{conversationId}/sessions",
     inputSchema: {
       type: "object",
@@ -329,7 +329,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Create a session in a conversation"
+      "title": "Create a conversation session with participants"
     },
     [OPERATION]: {
       method: "POST",
@@ -391,7 +391,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "sessions_list",
-    title: "List the sessions of a conversation",
+    title: "List sessions in an authorized conversation",
     description: "Returns one page of session summaries for a conversation, using the same owner and filters as the conversation read. Summaries carry `id`, where the conversation read uses `sessionId`. Some orgs leave closed sessions out of this list; the conversation read still returns them.\n\nGET /api/v1/agentic/conversations/{conversationId}/sessions",
     inputSchema: {
       type: "object",
@@ -497,7 +497,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "List the sessions of a conversation"
+      "title": "List sessions in an authorized conversation"
     },
     [OPERATION]: {
       method: "GET",

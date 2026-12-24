@@ -1,6 +1,6 @@
 ---
 title: "List sessions"
-description: "List the sessions of a conversation. Returns one page of session summaries for a conversation, using the same owner and filters as the conversation read."
+description: "List sessions in an authorized conversation. Returns one page of session summaries for a conversation, using the same owner and filters as the conversation read."
 mode: wide
 api: GET /api/v1/agentic/conversations/{conversationId}/sessions
 authMethod: bearer
@@ -197,7 +197,7 @@ Token for the next page; absent on the last page.
 
 ## Pagination
 
-Pass the returned `nextPageToken` as `page_token` and keep the same filters. When selecting fields, repeat the query parameter: `fields=id&fields=name`.
+Pass the returned `nextPageToken` as `page_token` and keep the same filters.
 
 ## Errors
 

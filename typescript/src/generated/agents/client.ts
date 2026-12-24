@@ -29,7 +29,7 @@ export interface Client {
    */
   create(request: CreateRequest, options?: RequestOptions): Promise<CreateResponse>;
   /**
-   * Delete an agent registration
+   * Irreversibly delete an Agent Memory agent and its associated data
    *
    * Permanently deletes an agent registration, together with the agent's
    * conversations, sessions and extracted memory. It can't be undone. After an
@@ -37,7 +37,7 @@ export interface Client {
    */
   delete(request: DeleteRequest, options?: RequestOptions): Promise<DeleteResponse>;
   /**
-   * Get an agent registration
+   * Get an Agent Memory agent registration by ID or API name
    *
    * Returns one agent registration by ID or API name: its data space, profile
    * and context configuration, and status. Use it to follow a new registration
@@ -46,7 +46,7 @@ export interface Client {
    */
   get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
   /**
-   * List agent registrations
+   * List Agent Memory agent registrations
    *
    * Returns one page of the Agent Memory agent registrations the caller can
    * see, with their API names, data spaces and status. Page with `limit` and

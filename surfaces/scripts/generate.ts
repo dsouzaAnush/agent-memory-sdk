@@ -47,9 +47,6 @@ const JOBS: Job[] = [
   { name: 'docs', plugin: 'plugins/docs', overlay: 'spec/docs-overlay.yaml' },
 ];
 
-for (const file of [SPEC, ...SHARED, ...JOBS.flatMap((job) => ('plugin' in job ? [join(ROOT, job.plugin, 'plugin.ts'), join(ROOT, job.overlay)] : []))])
-  if (!existsSync(file)) throw new Error(`missing input: ${relative(ROOT, file)}`);
-
 /** Runs a tool, optionally feeding `input` on stdin; resolves with stdout, rejects with stderr. */
 export function run(command: string, args: string[], input?: string): Promise<string> {
   return new Promise((done, fail) => {
@@ -84,56 +81,13 @@ function exampleOf(node: Node): { value: unknown } | undefined {
 }
 
 /**
- * Copies `example`/`examples` into x-agent-memory-example on every schema (components,
- * properties, items, compositions), parameter and media type, in place. Walks only the
- * places a schema can sit, so a property named `example` is not mistaken for the keyword.
+ * Stamps the derived facts (see the top of this file) in place, in one walk of the components'
+ * schemas and of every operation's parameters (following `$ref`), bodies and responses.
+ * Examples are copied into x-agent-memory-example on every schema (properties, items,
+ * compositions), parameter and media type. The walk visits only the places a schema can sit,
+ * so a property named `example` is not mistaken for the keyword.
  */
-export function stampExamples(document: Node): void {
-  const seen = new Set<Node>();
-  const mark = (node: Node) => {
-    const found = exampleOf(node);
-    if (found && !(EXAMPLE in node)) node[EXAMPLE] = found.value;
-  };
-  const schema = (value: unknown): void => {
-    if (!value || typeof value !== 'object' || Array.isArray(value) || seen.has(value as Node)) return;
-    const node = value as Node;
-    seen.add(node);
-    mark(node);
-    for (const child of Object.values((node.properties as Record<string, unknown>) ?? {})) schema(child);
-    for (const key of ['allOf', 'oneOf', 'anyOf', 'prefixItems'] as const) for (const child of (node[key] as unknown[]) ?? []) schema(child);
-    for (const key of ['items', 'additionalProperties', 'not'] as const) schema(node[key]);
-    for (const child of Object.values((node.$defs as Record<string, unknown>) ?? {})) schema(child);
-  };
-  const parameter = (value: unknown) => {
-    if (!value || typeof value !== 'object') return;
-    mark(value as Node);
-    schema((value as Node).schema);
-  };
-  const content = (value: unknown) => {
-    for (const media of Object.values(((value as Node | undefined)?.content as Record<string, Node>) ?? {})) {
-      mark(media);
-      schema(media.schema);
-    }
-  };
-  const components = (document.components ?? {}) as Record<string, Record<string, unknown>>;
-  for (const child of Object.values(components.schemas ?? {})) schema(child);
-  for (const child of Object.values(components.parameters ?? {})) parameter(child);
-  for (const child of Object.values(components.requestBodies ?? {})) content(child);
-  for (const child of Object.values(components.responses ?? {})) content(child);
-  for (const item of Object.values((document.paths as Record<string, Node>) ?? {})) {
-    for (const child of (item.parameters as unknown[]) ?? []) parameter(child);
-    for (const method of HTTP) {
-      const operation = item[method] as Node | undefined;
-      if (!operation) continue;
-      for (const child of (operation.parameters as unknown[]) ?? []) parameter(child);
-      content(operation.requestBody);
-      for (const response of Object.values((operation.responses as Record<string, unknown>) ?? {})) content(response);
-    }
-  }
-}
-
 export function stamp(document: Node): void {
-  stampExamples(document);
   const deref = (value: unknown): Node => {
     let node = value as Node;
     for (let hops = 0; typeof node?.$ref === 'string'; hops++) {
@@ -145,20 +99,48 @@ export function stamp(document: Node): void {
     }
     return node;
   };
-  const bound = (target: Node, schema: unknown) => {
-    const { minimum, maximum } = deref(schema) ?? {};
+  const mark = (node: Node) => {
+    const found = exampleOf(node);
+    if (found && !(EXAMPLE in node)) node[EXAMPLE] = found.value;
+  };
+  const seen = new Set<Node>();
+  // A schema's own `example` sits beside any `$ref`; the referenced component is walked as a component.
+  const schema = (value: unknown): void => {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || seen.has(value as Node)) return;
+    const node = value as Node;
+    seen.add(node);
+    mark(node);
+    for (const child of Object.values((node.properties as Record<string, unknown>) ?? {})) schema(child);
+    for (const key of ['allOf', 'oneOf', 'anyOf', 'prefixItems'] as const) for (const child of (node[key] as unknown[]) ?? []) schema(child);
+    for (const key of ['items', 'additionalProperties', 'not'] as const) schema(node[key]);
+    for (const child of Object.values((node.$defs as Record<string, unknown>) ?? {})) schema(child);
+  };
+  const content = (value: unknown) => {
+    for (const media of Object.values((deref(value)?.content as Record<string, Node>) ?? {})) {
+      mark(media);
+      schema(media.schema);
+    }
+  };
+  const bound = (target: Node, value: unknown) => {
+    const { minimum, maximum } = deref(value) ?? {};
     if (typeof minimum === 'number' || typeof maximum === 'number') target['x-agent-memory-bounds'] = { minimum, maximum };
   };
-  for (const item of Object.values(document.paths as Record<string, Node>)) {
+
+  for (const child of Object.values(((document.components as Node | undefined)?.schemas as Record<string, unknown>) ?? {})) schema(child);
+  for (const item of Object.values((document.paths as Record<string, Node>) ?? {})) {
     for (const method of HTTP) {
       const operation = item[method] as Node | undefined;
       if (!operation) continue;
       const bindings: Array<{ location: string; wire: string; binding: string }> = [];
       for (const parameter of [...((item.parameters as unknown[]) ?? []), ...((operation.parameters as unknown[]) ?? [])].map(deref)) {
+        mark(parameter);
+        schema(parameter.schema);
         bound(parameter, parameter.schema);
         const binding = parameter['x-agent-memory-binding'];
         if (typeof binding === 'string') bindings.push({ location: String(parameter.in), wire: String(parameter.name), binding });
       }
+      content(operation.requestBody);
+      for (const response of Object.values((operation.responses as Record<string, unknown>) ?? {})) content(response);
       const body = deref(deref(operation.requestBody)?.content && (deref(operation.requestBody).content as Node)['application/json'])?.schema;
       for (const [wire, node] of Object.entries((deref(body)?.properties as Record<string, Node>) ?? {})) {
         const property = deref(node);
@@ -185,11 +167,12 @@ function sources(dir: string): string[] {
     .sort();
 }
 
-const FORGE_VERSION = (JSON.parse(readFileSync(join(ROOT, 'node_modules/@cloudflare/forge/package.json'), 'utf8')) as { version: string }).version;
+let forgeVersion: string | undefined;
 
 /** The plugin's WebAssembly component, built only when its sources or Forge changed. */
 export async function wasmFor(name: string, plugin: string): Promise<string> {
-  const hash = createHash('sha256').update(FORGE_VERSION);
+  forgeVersion ??= (JSON.parse(readFileSync(join(ROOT, 'node_modules/@cloudflare/forge/package.json'), 'utf8')) as { version: string }).version;
+  const hash = createHash('sha256').update(forgeVersion);
   for (const file of [...sources(join(ROOT, plugin)), ...sources(join(ROOT, 'plugins/shared'))])
     hash.update(`\0${relative(ROOT, file)}\0`).update(readFileSync(file));
   const wasm = join(CACHE, `${name}-${hash.digest('hex').slice(0, 16)}.wasm`);
@@ -205,6 +188,8 @@ export async function wasmFor(name: string, plugin: string): Promise<string> {
 // --- Generate ----------------------------------------------------------------
 
 async function main(): Promise<void> {
+  for (const file of [SPEC, ...SHARED, ...JOBS.flatMap((job) => ('plugin' in job ? [join(ROOT, job.plugin, 'plugin.ts'), join(ROOT, job.overlay)] : []))])
+    if (!existsSync(file)) throw new Error(`missing input: ${relative(ROOT, file)}`);
   const started = performance.now();
   const document = parse(await run('forge', ['openapi', 'overlay', SPEC, ...SHARED])) as Node;
   stamp(document);
@@ -238,5 +223,5 @@ async function main(): Promise<void> {
   if (failed) process.exitCode = 1;
 }
 
-// Imported by tests for stamp(); run as a script to generate.
+// Imported by tests for stamp(), run() and wasmFor(), without I/O; run as a script to generate.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();

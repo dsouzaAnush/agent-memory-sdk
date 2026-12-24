@@ -194,7 +194,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "context_getPack",
-    title: "Get context, optionally from a named Context Pack",
+    title: "Retrieve context with a JSON request, optionally from a named Context Pack",
     description: "Returns source-labeled context for the next turn of a conversation, like the GET request, and can also run one named Context Pack. Without `context_pack` it returns the in-session summary and facts about the owner from other conversations (an empty object on a brand-new conversation). With `context_pack`, a `contextPackId` from the list of packs the agent may use, it returns one entry per data need of that pack, filled from `params`. A 200 response can hold partial results: check each entry's `status` before using it. This call only reads; nothing is stored. Named-pack reads are a preview and can return 404 or 405 where they are not deployed.\n\nPOST /api/v1/agentic/context",
     inputSchema: {
       type: "object",
@@ -248,7 +248,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Get context, optionally from a named Context Pack"
+      "title": "Retrieve context with a JSON request, optionally from a named Context Pack"
     },
     [OPERATION]: {
       method: "POST",
@@ -320,7 +320,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "context_listPacks",
-    title: "List the Context Packs an agent can use",
+    title: "List the active Context Packs an agent can use",
     description: "Returns one page of the active Context Packs associated with an agent. Each pack has a `contextPackId` and a `description` to choose it by, plus its version, status, dates and data needs. Pages start at 1; read the next page while `hasMore` is true. An unknown agent, or one with no packs, gets an empty page. This preview operation needs Context Packs enabled in the org.\n\nGET /api/v1/agentic/runtime-context-packs",
     inputSchema: {
       type: "object",
@@ -387,7 +387,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "List the Context Packs an agent can use"
+      "title": "List the active Context Packs an agent can use"
     },
     [OPERATION]: {
       method: "GET",

@@ -47,7 +47,7 @@ export interface Client {
    */
   get(request: GetRequest, options?: RequestOptions): Promise<GetResponse>;
   /**
-   * Read the memories of a profile
+   * Read memories in an explicitly selected profile category
    *
    * Returns one page of the memories stored for a profile in one category, with
    * their IDs. Read each category separately. Pass `nextPageToken` as

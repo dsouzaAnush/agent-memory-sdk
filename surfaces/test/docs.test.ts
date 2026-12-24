@@ -225,7 +225,8 @@ describe.skipIf(!haveDocs)('comparison with hand-written ace-docs pages', () => 
   it.each(samePath)('%s: generated page has the hand-written sections and badges', (_, handFile, genFile) => {
     const hand = readFileSync(handFile, 'utf8');
     const gen = readFileSync(genFile, 'utf8');
-    expect(headings(hand).filter((h) => !headings(gen).includes(h))).toEqual([]);
+    const generatedHeadings = new Set(headings(gen));
+    expect(headings(hand).filter((h) => !generatedHeadings.has(h))).toEqual([]);
     expect(badges(gen)).toEqual(badges(hand));
   });
 });

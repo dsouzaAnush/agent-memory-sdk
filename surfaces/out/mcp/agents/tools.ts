@@ -115,7 +115,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "agents_delete",
-    title: "Delete an agent registration",
+    title: "Irreversibly delete an Agent Memory agent and its associated data",
     description: "Permanently deletes an agent registration, together with the agent's conversations, sessions and extracted memory. It can't be undone. After an uncertain outcome, read the agent before sending the request again.\n\nDELETE /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
     inputSchema: {
       type: "object",
@@ -150,7 +150,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false,
-      "title": "Delete an agent registration"
+      "title": "Irreversibly delete an Agent Memory agent and its associated data"
     },
     [OPERATION]: {
       method: "DELETE",
@@ -184,7 +184,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "agents_get",
-    title: "Get an agent registration",
+    title: "Get an Agent Memory agent registration by ID or API name",
     description: "Returns one agent registration by ID or API name: its data space, profile and context configuration, and status. Use it to follow a new registration until it is Active. An Active status does not prove runtime calls already work; they can lag for several minutes.\n\nGET /services/data/v{version}/ssot/agentic/agent/{agentIdOrApiName}",
     inputSchema: {
       type: "object",
@@ -229,7 +229,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "Get an agent registration"
+      "title": "Get an Agent Memory agent registration by ID or API name"
     },
     [OPERATION]: {
       method: "GET",
@@ -269,7 +269,7 @@ export const tools: readonly Tool[] = [
   },
   {
     name: "agents_list",
-    title: "List agent registrations",
+    title: "List Agent Memory agent registrations",
     description: "Returns one page of the Agent Memory agent registrations the caller can see, with their API names, data spaces and status. Page with `limit` and `offset`.\n\nGET /services/data/v{version}/ssot/agentic/agents",
     inputSchema: {
       type: "object",
@@ -336,7 +336,7 @@ export const tools: readonly Tool[] = [
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true,
-      "title": "List agent registrations"
+      "title": "List Agent Memory agent registrations"
     },
     [OPERATION]: {
       method: "GET",
