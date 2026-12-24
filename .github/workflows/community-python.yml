@@ -12,9 +12,9 @@ name: community-python
 on:
   push:
     branches: ["**"]
-    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/formal/**", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+    paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/formal/**", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
   pull_request:
-    paths: ["src/**", "adapters/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/formal/**", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+    paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/formal/**", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
   workflow_dispatch:
 
 permissions:
@@ -31,13 +31,23 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked --extra dev
+      - name: Core is upstream's release plus the recorded overlay
+        run: python3 community/upstream_check.py
+      - name: Tests of the upstream check
+        run: uv run pytest community -q -p no:cacheprovider
+      # Community adapters = adapters/* minus upstream's own (community/upstream.json),
+      # so a new adapter is linted, type-checked and tested without editing this file.
       - name: Ruff on community code
-        run: uv run ruff check adapters/pydantic_ai adapters/semantic_kernel adapters/bedrock_agents adapters/agentforce adapters/heroku adapters/fin typescript/scripts typescript/formal
+        run: uv run ruff check $(python3 community/upstream_check.py adapters | sed 's|[^ ]*|adapters/&|g') community typescript/scripts typescript/formal
+      - name: Mypy (strict) on community adapters
+        run: uv run mypy --config-file community/mypy.ini $(python3 community/upstream_check.py adapters | sed 's|[^ ]*|adapters/&/src|g')
       - name: Core tests
         run: uv run pytest tests -q -p no:cacheprovider
       - name: Community adapter tests
         run: |
-          for adapter in pydantic_ai bedrock_agents agentforce heroku fin; do
+          # semantic_kernel runs in its own job below.
+          for adapter in $(python3 community/upstream_check.py adapters); do
+            [ "$adapter" = semantic_kernel ] && continue
             echo "::group::$adapter"
             (cd "adapters/$adapter" && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider)
             echo "::endgroup::"

@@ -185,12 +185,15 @@ def items_from_messages(messages: Sequence[Any]) -> tuple[list[dict[str, Any]], 
 
 def _as_messages(messages: Any) -> Sequence[Any]:
     """``ModelMessage``s as given; JSON text/bytes or dicts validated first."""
+    validated: Sequence[Any]
     if isinstance(messages, (str, bytes)):
-        return _require_sdk("push").messages.ModelMessagesTypeAdapter.validate_json(messages)
-    messages = list(messages or [])
-    if messages and isinstance(messages[0], dict):
-        return _require_sdk("push").messages.ModelMessagesTypeAdapter.validate_python(messages)
-    return messages
+        validated = _require_sdk("push").messages.ModelMessagesTypeAdapter.validate_json(messages)
+        return validated
+    given: list[Any] = list(messages or [])
+    if given and isinstance(given[0], dict):
+        validated = _require_sdk("push").messages.ModelMessagesTypeAdapter.validate_python(given)
+        return validated
+    return given
 
 
 @functools.cache
@@ -198,7 +201,8 @@ def _capability_class() -> type:
     capabilities = importlib.import_module("pydantic_ai.capabilities")
 
     @dataclass
-    class AgentContextCapability(capabilities.AbstractCapability):
+    # pydantic-ai is optional and imported at call time, so its base class is Any here.
+    class AgentContextCapability(capabilities.AbstractCapability):  # type: ignore[misc,name-defined]
         """Recall tool, seeded instructions and run ingestion for one conversation."""
 
         adapter: Any = None
