@@ -184,7 +184,7 @@
           "na": "subpath export ./fin: importing the core never loads a framework SDK"
         },
         "HerokuAdapter": {
-          "na": "Heroku Managed Inference speaks the OpenAI chat API: use agent-context-sdk/vercel-ai or /openai with its URL"
+          "na": "Heroku Managed Inference speaks the OpenAI chat API: use @anushdsouza/agent-memory-sdk/vercel-ai or /openai with its URL"
         },
         "PydanticAIAdapter": {
           "na": "Pydantic AI is Python-only"
@@ -345,15 +345,15 @@
     },
     "agentic_context_heroku": {
       "entry": null,
-      "na": "Heroku Managed Inference speaks the OpenAI chat API: use agent-context-sdk/vercel-ai or /openai with its URL (test/inference.live.test.ts)"
+      "na": "Heroku Managed Inference speaks the OpenAI chat API: use @anushdsouza/agent-memory-sdk/vercel-ai or /openai with its URL (test/inference.live.test.ts)"
     },
     "agentic_context_agentforce": {
       "entry": "./agentforce",
-      "pending": "agent-context-sdk/agentforce has its own API (openSession, sendMessage); align with Python send/start/end/push_messages"
+      "pending": "@anushdsouza/agent-memory-sdk/agentforce has its own API (openSession, sendMessage); align with Python send/start/end/push_messages"
     },
     "agentic_context_bedrock_agents": {
       "entry": "./bedrock-agents",
-      "pending": "agent-context-sdk/bedrock-agents has its own API (invoke, ingestInvocation); add action_group and push_invocations"
+      "pending": "@anushdsouza/agent-memory-sdk/bedrock-agents has its own API (invoke, ingestInvocation); add action_group and push_invocations"
     },
     "agentic_context_fin": {
       "entry": "./fin",

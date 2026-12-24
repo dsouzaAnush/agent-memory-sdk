@@ -1,4 +1,4 @@
-# agent-context-sdk (TypeScript)
+# @anushdsouza/agent-memory-sdk (TypeScript)
 
 The TypeScript counterpart of the Python `agent-context-sdk`: the same Context
 Service client, the same auth types, the same record shape and the same
@@ -8,26 +8,27 @@ TypeScript SDK. Names are the Python names in camelCase. It also has adapters
 for JavaScript frameworks Python doesn't cover, such as the Vercel AI SDK and
 eve.
 
-> **Community package.** Maintained alongside the Python SDK, not an
-> official Salesforce release, and published under the same license
+> **Community package.** Its npm name is `@anushdsouza/agent-memory-sdk`, so it
+> doesn't take the official SDK's name, `agent-context-sdk`. Maintained alongside
+> the Python SDK, not an official Salesforce release, and published under the same license
 > (`LICENSE.txt`, shipped in the package). Tested offline against a fake Beacon and
 > live against a Data 360 org with Heroku Managed Inference.
 
 ## Install
 
 ```sh
-npm install agent-context-sdk
+npm install @anushdsouza/agent-memory-sdk
 ```
 
 Node 22 or later. The core has no dependencies; each adapter imports its
 framework, so install the one you use (for example `@langchain/core` for
-`agent-context-sdk/langgraph`).
+`@anushdsouza/agent-memory-sdk/langgraph`).
 
 ## Build and release
 
 ```sh
 npm run build      # dist/ (JavaScript + types), skills/, LICENSE.txt
-npm pack           # builds, then writes agent-context-sdk-<version>.tgz
+npm pack           # builds, then writes anushdsouza-agent-memory-sdk-<version>.tgz
 ```
 
 Releases run from `.github/workflows/typescript.yml`:
@@ -63,7 +64,7 @@ One session serves one owner. `release(auth)` ends a user's connection;
 `close()` drains deliveries at shutdown.
 
 ```ts
-import { ContextAuth } from 'agent-context-sdk';
+import { ContextAuth } from '@anushdsouza/agent-memory-sdk';
 
 const auth = new ContextAuth({
   privateKey: readFileSync('server.key', 'utf8'),
@@ -77,7 +78,7 @@ const auth = new ContextAuth({
 
 ## Adapters
 
-**LangGraph** (`agent-context-sdk/langgraph`)
+**LangGraph** (`@anushdsouza/agent-memory-sdk/langgraph`)
 
 ```ts
 const adapter = new LangGraphAdapter({ agentId: 'support-bot' });
@@ -85,14 +86,14 @@ const tools = [...myTools, ...adapter.defaultTools(['PlanRules'])];   // once, a
 await graph.invoke(input, { callbacks: [adapter.handler({ auth })], configurable: { thread_id: sessionId } });
 ```
 
-**OpenAI Agents SDK** (`agent-context-sdk/openai`)
+**OpenAI Agents SDK** (`@anushdsouza/agent-memory-sdk/openai`)
 
 ```ts
 const adapter = new OpenAIAdapter({ agentId: 'support-bot' });
 const result = await adapter.run(agent, input, { sessionId, auth, validPackIds: ['PlanRules'] });
 ```
 
-**Claude Agent SDK** (`agent-context-sdk/claude`)
+**Claude Agent SDK** (`@anushdsouza/agent-memory-sdk/claude`)
 
 ```ts
 const adapter = new ClaudeAdapter({ agentId: 'support-bot' });
@@ -100,7 +101,7 @@ const options = adapter.applyTo({ model, systemPrompt: MY_PROMPT }, sessionId, u
 for await (const message of query({ prompt, options })) { /* ... */ }
 ```
 
-**Google ADK** (`agent-context-sdk/adk`)
+**Google ADK** (`@anushdsouza/agent-memory-sdk/adk`)
 
 ```ts
 const adapter = new GoogleAdkAdapter({ agentId: 'support-bot' });
@@ -126,7 +127,7 @@ Same per-call `auth` model; no Python counterpart, so `parity.json` doesn't
 list them. Each is pinned by its own tests, and the mappers by
 `test/fixtures/frameworks/*.json`.
 
-**Vercel AI SDK** (`agent-context-sdk/vercel-ai`)
+**Vercel AI SDK** (`@anushdsouza/agent-memory-sdk/vercel-ai`)
 
 ```ts
 const adapter = new VercelAiAdapter({ agentId: 'support-bot' });
@@ -139,7 +140,7 @@ const result = await generateText({
 });
 ```
 
-**eve** (`agent-context-sdk/eve`): a memory provider, so agent code doesn't change.
+**eve** (`@anushdsouza/agent-memory-sdk/eve`): a memory provider, so agent code doesn't change.
 
 ```ts
 export default defineMemory({

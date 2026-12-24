@@ -67,12 +67,12 @@ jobs:
           npm pack --pack-destination "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
           npm init -y >/dev/null && npm pkg set type=module
-          npm install "$RUNNER_TEMP"/agent-context-sdk-*.tgz
-          node -e "import('agent-context-sdk').then(m => m.AgentContextClient.toolSkillDir())"
+          npm install "$RUNNER_TEMP"/anushdsouza-agent-memory-sdk-*.tgz
+          node -e "import('@anushdsouza/agent-memory-sdk').then(m => m.AgentContextClient.toolSkillDir())"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: npm-package
-          path: ${{ runner.temp }}/agent-context-sdk-*.tgz
+          path: ${{ runner.temp }}/anushdsouza-agent-memory-sdk-*.tgz
 
   publish:
     needs: check
