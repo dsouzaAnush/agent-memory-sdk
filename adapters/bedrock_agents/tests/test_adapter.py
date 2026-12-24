@@ -274,6 +274,20 @@ async def test_resuming_with_nothing_to_send_is_a_clear_error(mock_async_clients
     await adapter.close()
 
 
+async def test_ending_the_session_drops_a_held_round(mock_async_clients) -> None:
+    mock_async_clients["retrieval"].get_context.return_value = CONTEXT
+    auth = ctx_auth("gil", aid="bot")
+    runtime = FakeRuntime(
+        [return_control("inv-12", function_input("agent_context", "recall_customer_context", topic="tier"))])
+    adapter = _adapter(runtime, context_mode="manual")
+
+    await adapter.invoke("Tier?", session_id="ses-12", auth=auth, max_round_trips=1)
+    await adapter.end_session("ses-12")
+    with pytest.raises(ValueError, match="needs return_control_results"):
+        await adapter.invoke(None, session_id="ses-12", auth=auth, invocation_id="inv-12")
+    await adapter.close()
+
+
 async def test_sub_agent_traces_are_opt_in_but_the_collaborator_call_is_kept(mock_async_clients) -> None:
     events = [
         trace({"invocationInput": {"traceId": "c-1", "invocationType": "AGENT_COLLABORATOR",

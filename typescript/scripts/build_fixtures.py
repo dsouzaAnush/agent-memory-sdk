@@ -587,7 +587,7 @@ def fin_adapter() -> dict[str, Any]:
     }
 
 
-BEDROCK_TURNS = FIXTURES / "frameworks" / "bedrock_agents_turns.json"
+BEDROCK_INVOCATIONS = FIXTURES / "frameworks" / "bedrock_agents_invocations.json"
 
 
 def _bedrock_decode(value: Any) -> Any:
@@ -604,12 +604,10 @@ def _bedrock_decode(value: Any) -> Any:
 
 
 def bedrock_agents_turns() -> dict[str, Any]:
-    """Expected records for the InvokeAgent calls kept in the fixture itself
-    (its name, session_id, include_collaborator_traces and invocations are
-    the input; turn_key and records are regenerated)."""
+    """Expected records for the InvokeAgent calls in frameworks/bedrock_agents_invocations.json."""
     from agentic_context_bedrock_agents import BedrockAgentsAdapter, turn_key
 
-    current = json.loads(BEDROCK_TURNS.read_text())
+    current = json.loads(BEDROCK_INVOCATIONS.read_text())
     cases = []
     for case in current["cases"]:
         invocations = _bedrock_decode(case["invocations"])
@@ -630,8 +628,8 @@ def bedrock_agents_turns() -> dict[str, Any]:
     return {
         "description": (
             "Golden Bedrock Agents InvokeAgent calls -> records, from agentic_context_bedrock_agents "
-            "(agent support-bot, owner alice) by typescript/scripts/build_fixtures.py. Each case's "
-            "invocations are the input, kept here; turn_key and records are generated. "
+            "(agent support-bot, owner alice) by typescript/scripts/build_fixtures.py, for the cases "
+            "in frameworks/bedrock_agents_invocations.json (invocations copied here). "
             "{\"$bytes\"} is UTF-8 bytes, {\"$datetime\"} a UTC datetime. Timestamps are left out: "
             "records without an eventTime are stamped now."
         ),

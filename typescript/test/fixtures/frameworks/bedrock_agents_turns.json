@@ -1,5 +1,5 @@
 {
-  "description": "Golden Bedrock Agents InvokeAgent calls -> records, from agentic_context_bedrock_agents (agent support-bot, owner alice) by typescript/scripts/build_fixtures.py. Each case's invocations are the input, kept here; turn_key and records are generated. {\"$bytes\"} is UTF-8 bytes, {\"$datetime\"} a UTC datetime. Timestamps are left out: records without an eventTime are stamped now.",
+  "description": "Golden Bedrock Agents InvokeAgent calls -> records, from agentic_context_bedrock_agents (agent support-bot, owner alice) by typescript/scripts/build_fixtures.py, for the cases in frameworks/bedrock_agents_invocations.json (invocations copied here). {\"$bytes\"} is UTF-8 bytes, {\"$datetime\"} a UTC datetime. Timestamps are left out: records without an eventTime are stamped now.",
   "cases": [
     {
       "name": "every trace type across a return-control round",
