@@ -131,4 +131,11 @@ class ContextClientTest {
     IllegalStateException error = assertThrows(IllegalStateException.class, () -> client().baseUrl());
     assertTrue(error.getMessage().contains("allowlist"), error.getMessage());
   }
+
+  @Test
+  void anEmptyNextPageTokenEndsPagination() {
+    beacon.on("GET", "/api/v1/agentic/memory", call -> FakeContextService.Reply.json(200, Map.of("memories", List.of(Map.of("memoryId", "m1", "content", "x")), "nextPageToken", "")));
+    assertEquals(1, client().listMemory(CALLER, null).size());
+    assertEquals(1, beacon.calls("GET", "/api/v1/agentic/memory").size());
+  }
 }

@@ -442,7 +442,7 @@ public final class ContextClient {
       Page<T> result = fetchPage.apply(pageToken);
       items.addAll(result.items());
       pageToken = result.next();
-      if (pageToken == null) break;
+      if (pageToken == null || pageToken.isEmpty()) break; // Python normalizes "" to None
     }
     return items;
   }
