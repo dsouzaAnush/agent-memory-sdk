@@ -86,6 +86,9 @@ it('lets the model call the bound recall tool and returns the one seed read ever
   const alice = testAuth('alice');
   const seeded = await ace.seedContext('ses-1', { auth: alice });
   expect(seeded).toContain('Gold tier');
+  // The pack catalog follows the context, as on the official adapters.
+  expect(seeded.endsWith('[Available context packs]\n{}')).toBe(true);
+  expect(await ace.seedContext('ses-1', { auth: alice, contextPackTool: false })).not.toContain('[Available context packs]');
   expect(await ace.seedContext('ses-1', { auth: alice })).toBe(seeded);
   expect(fake.seen.filter((s) => s.path === '/api/v1/agentic/context')).toHaveLength(1);
 
@@ -101,13 +104,24 @@ it('lets the model call the bound recall tool and returns the one seed read ever
   expect(reads.at(-1)!.query).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
 });
 
-it('adds the context-pack tool only with pack ids, and needs auth per turn', async () => {
+it('offers the context-pack tool by default, and needs auth per turn', async () => {
   const { ace } = await setup();
-  expect(Object.keys(ace.tools('ses-1', { auth: testAuth() }))).toEqual([RECALL_TOOL_NAME]);
+  expect(Object.keys(ace.tools('ses-1', { auth: testAuth() }))).toEqual([RECALL_TOOL_NAME, 'get_context_pack']);
+  expect(Object.keys(ace.tools('ses-1', { auth: testAuth(), contextPackTool: false }))).toEqual([RECALL_TOOL_NAME]);
   const tools = ace.tools('ses-1', { validPackIds: ['PlanRules'] });
   expect(Object.keys(tools)).toEqual([RECALL_TOOL_NAME, 'get_context_pack']);
   // No auth: never a throw into the model loop, a status.
   const out = await (tools.get_context_pack as any).execute({ context_pack_id: 'PlanRules', params: '{}' }, { toolCallId: 'x', messages: [] });
   expect(out).toMatchObject({ status: 'not_ready', detail: 'no open connection for this turn' });
   await expect(ace.seedContext('ses-1')).rejects.toThrow(/auth is required/);
+});
+
+it('lists the tool’s fallback pack ids in the prompt catalog until the server’s loads', async () => {
+  const fake = await startFakeBeacon({ script: (req) => (req.path.endsWith('/runtime-context-packs') ? 500 : 200) });
+  stop = fake.close;
+  const ace = new VercelAiAdapter({ agentId: 'support-bot', fetch: fake.fetch, logger: quietLogger });
+  const auth = testAuth('alice');
+  ace.tools('ses-1', { auth, validPackIds: ['PlanRules'] });
+  expect(await ace.seedContext('ses-1', { auth })).toMatch(/\[Available context packs\]\n\{"PlanRules"/);
+  await ace.close();
 });

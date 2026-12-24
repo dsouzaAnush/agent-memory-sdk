@@ -45,6 +45,7 @@ function fakeOpenAI(script: any[], items: any[] = []) {
       create: async (body: any) => {
         requests.push(body);
         const response = script.shift();
+        if (response instanceof Error) throw response;
         // Foundry stores the request input with server-assigned item ids.
         stored.set(
           response.id,
@@ -116,6 +117,8 @@ it('answers recall client-side, seeds once as a developer message, and ships one
   expect(first.agent).toEqual({ name: 'support', type: 'agent_reference', version: '3' });
   expect(first.input[0].role).toBe('developer');
   expect(first.input[0].content).toContain('Gold tier');
+  // The pack catalog rides along with the seed; unchanged, it is not resent.
+  expect(first.input[0].content).toContain('[Available context packs]\n{}');
   expect(first.input[1]).toEqual({ role: 'user', content: 'What tier am I?' });
   expect(answer.input).toEqual([{ type: 'function_call_output', call_id: 'call_1', output: JSON.stringify(CONTEXT) }]);
   expect(secondTurn.input).toEqual([{ role: 'user', content: 'Thanks' }]);
@@ -190,10 +193,10 @@ it('snapshots a stored conversation with Azure-specific items, stable across re-
   expect(fake.entries()).toHaveLength(5);
 });
 
-it('defines strict function tools, with the pack tool opt-in', async () => {
+it('defines strict function tools, with the pack tool on by default', async () => {
   const { ace } = await setup(fakeOpenAI([]).openai);
-  expect(ace.toolDefinitions().map((t) => t.name)).toEqual([RECALL_TOOL_NAME]);
-  expect(ace.toolDefinitions({ validPackIds: ['PlanRules'] }).map((t) => [t.type, t.name, t.strict])).toEqual([
+  expect(ace.toolDefinitions({ contextPackTool: false }).map((t) => t.name)).toEqual([RECALL_TOOL_NAME]);
+  expect(ace.toolDefinitions().map((t) => [t.type, t.name, t.strict])).toEqual([
     ['function', RECALL_TOOL_NAME, true],
     ['function', 'get_context_pack', true],
   ]);
@@ -234,4 +237,15 @@ it('answers parallel memory calls in order, and a mapping failure never fails th
   expect(JSON.parse(outputs[0].output).status).toBe('ok');
   expect(JSON.parse(outputs[1].output)).toEqual(CONTEXT);
   expect(fake.entryPosts()).toHaveLength(0);
+});
+
+it('resends the pack catalog after a request that failed', async () => {
+  const { openai, requests } = fakeOpenAI([new Error('foundry down'), response('resp_1', T0, message('msg_1', 'Hi'))]);
+  const { ace } = await setup(openai, { contextMode: 'manual' });
+  const opts = { conversationId: 'conv_1', agentName: 'support', auth: ALICE };
+  await expect(ace.respond('Hello', opts)).rejects.toThrow(/foundry down/);
+  await ace.respond('Hello', opts);
+  await ace.close();
+  expect(requests.map((r) => r.input[0].role)).toEqual(['developer', 'developer']);
+  expect(requests[1].input[0].content).toContain('[Available context packs]');
 });

@@ -460,9 +460,10 @@ export class LangGraphAdapter extends RuntimeAdapter {
   }
 
   /**
-   * `base` plus the conversation's context ("auto" mode). Graphs rebuild the
+   * `base` plus the conversation's context ("auto" mode), the context-pack
+   * instruction and the `[Available context packs]` catalog. Graphs rebuild the
    * prompt every call and persist none of it, so call it every turn: the one
-   * read is cached and the same text comes back each time.
+   * context read is cached, and the catalog refreshes as the official adapters'.
    */
   async instructions(
     base: string | undefined,
@@ -473,7 +474,8 @@ export class LangGraphAdapter extends RuntimeAdapter {
     const text = base ?? '';
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
     const seeded = await this.runtime.seededContext(resolved, formatter);
-    return seeded ? (text ? `${text}\n\n${seeded}` : seeded) : text;
+    // The pack instruction and catalog ride along every turn, in either context mode.
+    return [text, seeded, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
   }
 
   /**
@@ -514,11 +516,12 @@ export class LangGraphAdapter extends RuntimeAdapter {
     ) as AceTool;
   }
 
-  /** The recall tool, plus the pack tool when `validPackIds` is given. */
+  /**
+   * The recall tool and the pack tool, as on the official adapters. The pack
+   * tool reads the server's catalog; `validPackIds` stand in until it loads.
+   */
   defaultTools(validPackIds?: string[]): AceTool[] {
-    const tools = [this.makeContextRetrievalTool()];
-    if (validPackIds?.length) tools.push(this.makeGetContextPackTool(validPackIds));
-    return tools;
+    return [this.makeContextRetrievalTool(), this.makeGetContextPackTool(validPackIds ?? [])];
   }
 
   /** Pure mapping of LangChain messages to records (Python's `snapshot`, from messages you hold). */

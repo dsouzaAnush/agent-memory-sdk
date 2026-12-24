@@ -11,6 +11,7 @@ import { PackCatalog } from './retrieval.ts';
 import { SessionManager, type IngestionCallbacks } from './session.ts';
 import {
   CONTEXT_PACK_INSTRUCTION,
+  CONTEXT_PACK_LIST_MARKER,
   CONTEXT_PACK_TIMEOUT_MS,
   CONTEXT_PACK_TOOL_NAME,
   RECALL_TOOL_NAME,
@@ -21,6 +22,9 @@ import {
   versionMismatchEntry,
 } from './tool-specs.ts';
 import { isPackRemovedError } from './retry.ts';
+
+/** The catalog block before any pack is known. */
+const EMPTY_PACK_LIST = `${CONTEXT_PACK_LIST_MARKER}\n{}`;
 
 export type ContextMode = 'auto' | 'manual';
 export type ContextFormatter = (context: ContextResponse) => string;
@@ -739,18 +743,34 @@ export class ContextRuntime {
   }
 
   /**
+   * The context-pack instruction (when the catalog lists a pack) and the
+   * `[Available context packs]` block (`{}` when empty) for this turn's
+   * instructions, as the official adapters add them in either context mode.
+   * Refreshes the catalog on the session's first turn and once it is stale.
+   */
+  async contextPackBlock(resolved: Resolved): Promise<string> {
+    const catalog = await this.refreshCatalog(resolved);
+    const parts: string[] = [];
+    if (catalog.allowedIds.size && resolved.sessionId) parts.push(await catalog.prompt.get(resolved.sessionId, resolved.conn.client));
+    parts.push(catalog.block || EMPTY_PACK_LIST);
+    return parts.join('\n\n');
+  }
+
+  /**
    * Declare the pack tool's ids for every org's catalog. One adapter has one
    * pinned set: a different second set throws (build a second adapter).
    */
   pinPacks(validPackIds: readonly string[], adapter: string): void {
     const next = [...validPackIds];
+    // An empty set leaves the pins as they are (Python's pin_context_packs), so a
+    // default pack tool built without ids never conflicts with a pinned one.
+    if (!next.length) return;
     if (this.pinnedPackIds.length && JSON.stringify(this.pinnedPackIds) !== JSON.stringify(next)) {
       throw new Error(
         `${adapter}: the context-pack tool was already built with pinned ids ${JSON.stringify(this.pinnedPackIds)}; ` +
           `a second set ${JSON.stringify(next)} would change the catalog under the first tool. Build a second adapter for it.`,
       );
     }
-    if (!next.length) return;
     this.pinnedPackIds = next;
     for (const catalog of this.catalogs.values()) catalog.pin(next, adapter);
   }

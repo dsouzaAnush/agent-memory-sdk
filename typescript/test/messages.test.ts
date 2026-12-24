@@ -464,12 +464,14 @@ describe('tools', () => {
   it.each(TOOL_FORMATS)('%s matches the Python definitions byte for byte', async (format) => {
     const { ace } = await setup();
     expect(JSON.stringify(ace.tools(format, { contextPacks: ['orders'] }))).toBe(PYTHON[format]);
-    // Without packs: only recall (Gemini: one Tool with one declaration).
+    // The pack tool is on by default, as on the official adapters.
+    expect(JSON.stringify(ace.tools(format))).toBe(PYTHON[format]);
+    expect(JSON.stringify(ace.tools(format, { contextPacks: [] }))).toBe(PYTHON[format]);
+    // Opted out: only recall (Gemini: one Tool with one declaration).
     const recallOnly = JSON.parse(PYTHON[format]) as any[];
     if (format === 'gemini') recallOnly[0].functionDeclarations.splice(1);
     else recallOnly.splice(1);
-    expect(JSON.stringify(ace.tools(format))).toBe(JSON.stringify(recallOnly));
-    expect(JSON.stringify(ace.tools(format, { contextPacks: [] }))).toBe(JSON.stringify(recallOnly));
+    expect(JSON.stringify(ace.tools(format, { contextPackTool: false }))).toBe(JSON.stringify(recallOnly));
   });
 
   it('defaults to Chat Completions and type-checks against the SDK tool types', async () => {
@@ -555,12 +557,14 @@ describe('instructions', () => {
     expect(first).toBe(second);
     expect(first.startsWith('Be brief.\n\n')).toBe(true);
     expect(first.split('Gold tier')).toHaveLength(2);
+    expect(first.endsWith('[Available context packs]\n{}')).toBe(true);
     expect(reads()).toHaveLength(1);
   });
 
-  it('is the base prompt in manual mode', async () => {
+  it('is the base prompt plus the pack catalog in manual mode, and reads no context', async () => {
     const { ace, reads } = await setup({ contextMode: 'manual' }, CONTEXT);
-    expect(await ace.instructions('Be brief.', 'ses-1', { auth: ALICE })).toBe('Be brief.');
+    expect(await ace.instructions('Be brief.', 'ses-1', { auth: ALICE })).toBe('Be brief.\n\n[Available context packs]\n{}');
+    expect(await ace.instructions('Be brief.', 'ses-1', { auth: ALICE, contextPackTool: false })).toBe('Be brief.');
     await ace.close();
     expect(reads()).toEqual([]);
   });
