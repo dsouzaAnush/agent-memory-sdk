@@ -7,7 +7,6 @@
 import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentContextClient, allocateSessionId } from '../src/index.ts';
-import { CONTEXT_PACK_INSTRUCTION } from '../src/tool-specs.ts';
 import { quietLogger, startFakeBeacon, testAuth, testUserAuth, type FakeBeaconOptions } from './fake-beacon.ts';
 
 const PACKS = [
@@ -346,5 +345,4 @@ it('reset drains deliveries and forgets the identity', async () => {
   expect(await ace.reset()).toEqual({ ok: true, closed_conversations: ['ses-1'] });
   expect(fake.entries()).toHaveLength(1);
   expect(() => ace.allocateSessionId()).toThrow(/authenticate\(\) first/);
-  expect(CONTEXT_PACK_INSTRUCTION).toBeTruthy();
 });
