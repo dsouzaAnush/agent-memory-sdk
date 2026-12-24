@@ -295,7 +295,7 @@ public final class SessionManager implements AutoCloseable {
    * {@code Float} into the double Python would see ({@code 0.1}, not {@code 0.10000000149011612}).
    */
   static long payloadSize(Object entry) {
-    return PyJson.dumps(Json.read(Json.write(entry), Object.class), true).length();
+    return PyJson.dumpsCompact(Json.read(Json.write(entry), Object.class)).length();
   }
 
   private void ensureLifecycle(String sid) {

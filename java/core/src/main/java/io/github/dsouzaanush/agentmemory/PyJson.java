@@ -6,70 +6,97 @@ package io.github.dsouzaanush.agentmemory;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Python's text forms of JSON values, so the catalog block and pack params the
- * model sees are byte-identical to what the Python SDK sends: {@code json.dumps}
- * (default separators, {@code ensure_ascii}) and {@code str()}.
+ * Python's text forms of JSON values, so the text the SDK and its adapters
+ * send is byte-identical to what the Python SDK sends: {@code json.dumps}
+ * (default separators, {@code ensure_ascii}, optional {@code sort_keys}), the
+ * adapters' compact {@code _to_text}, {@code str()} / {@code repr()} and
+ * {@code datetime.isoformat()}. Values that are not JSON are written as
+ * Python's {@code default=str} would: {@code byte[]} as {@code b'...'}, an
+ * {@link Instant} as a UTC datetime.
  */
-final class PyJson {
+public final class PyJson {
+  private static final DateTimeFormatter SECONDS = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
+  private static final DateTimeFormatter ISO_SECONDS = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss").withZone(ZoneOffset.UTC);
+
   private PyJson() {}
 
   private static final char[] HEX = "0123456789abcdef".toCharArray();
 
   /** Python {@code json.dumps(value)}. */
-  static String dumps(Object value) {
+  public static String dumps(Object value) {
     return dumps(value, false);
   }
 
-  /** Python {@code json.dumps(value)}, or with {@code separators=(",", ":")} when {@code compact}. */
-  static String dumps(Object value, boolean compact) {
+  /** Python {@code json.dumps(value, sort_keys=sortKeys, default=str)}: default separators, {@code ensure_ascii}. */
+  public static String dumps(Object value, boolean sortKeys) {
     StringBuilder out = new StringBuilder();
-    dump(value, out, compact ? "," : ", ", compact ? ":" : ": ");
+    dump(value, sortKeys, ", ", ": ", true, out);
     return out.toString();
   }
 
-  private static void dump(Object value, StringBuilder out, String comma, String colon) {
+  /** Python {@code json.dumps(value, separators=(",", ":"))}: compact, {@code ensure_ascii}. */
+  static String dumpsCompact(Object value) {
+    StringBuilder out = new StringBuilder();
+    dump(value, false, ",", ":", true, out);
+    return out.toString();
+  }
+
+  /** The adapters' {@code _to_text}: text as is, anything else as compact JSON without {@code ensure_ascii}. */
+  public static String toText(Object value) {
+    if (value instanceof String s) return s;
+    StringBuilder out = new StringBuilder();
+    dump(value, false, ",", ":", false, out);
+    return out.toString();
+  }
+
+  private static void dump(Object value, boolean sortKeys, String itemSep, String keySep, boolean ascii, StringBuilder out) {
     if (value == null) {
       out.append("null");
     } else if (value instanceof Boolean b) {
       out.append(b ? "true" : "false");
     } else if (value instanceof String s) {
-      escape(s, out);
-    } else if (value instanceof Double || value instanceof Float) {
+      escape(s, ascii, out);
+    } else if (value instanceof Double || value instanceof Float || value instanceof BigDecimal) {
       out.append(pyFloat(((Number) value).doubleValue(), "NaN", "Infinity"));
-    } else if (value instanceof BigDecimal d) {
-      out.append(pyFloat(d.doubleValue(), "NaN", "Infinity"));
     } else if (value instanceof Number n) {
-      out.append(n.toString());
+      out.append(n);
     } else if (value instanceof Map<?, ?> map) {
+      List<Map.Entry<?, ?>> entries = new ArrayList<>(map.entrySet());
+      if (sortKeys) entries.sort((a, b) -> String.valueOf(a.getKey()).compareTo(String.valueOf(b.getKey())));
       out.append('{');
-      Iterator<? extends Map.Entry<?, ?>> it = map.entrySet().iterator();
+      Iterator<Map.Entry<?, ?>> it = entries.iterator();
       while (it.hasNext()) {
         Map.Entry<?, ?> e = it.next();
-        escape(String.valueOf(e.getKey()), out);
-        out.append(colon);
-        dump(e.getValue(), out, comma, colon);
-        if (it.hasNext()) out.append(comma);
+        escape(String.valueOf(e.getKey()), ascii, out);
+        out.append(keySep);
+        dump(e.getValue(), sortKeys, itemSep, keySep, ascii, out);
+        if (it.hasNext()) out.append(itemSep);
       }
       out.append('}');
     } else if (value instanceof List<?> list) {
       out.append('[');
       for (int i = 0; i < list.size(); i++) {
-        if (i > 0) out.append(comma);
-        dump(list.get(i), out, comma, colon);
+        if (i > 0) out.append(itemSep);
+        dump(list.get(i), sortKeys, itemSep, keySep, ascii, out);
       }
       out.append(']');
     } else {
-      escape(String.valueOf(value), out);
+      escape(scalarStr(value), ascii, out);
     }
   }
 
   /** {@code ensure_ascii}: everything outside printable ASCII as UTF-16 {@code \}{@code uXXXX} units. */
-  private static void escape(String value, StringBuilder out) {
+  private static void escape(String value, boolean ascii, StringBuilder out) {
     out.append('"');
     for (int i = 0; i < value.length(); i++) {
       char c = value.charAt(i);
@@ -82,7 +109,7 @@ final class PyJson {
         case '\b' -> out.append("\\b");
         case '\f' -> out.append("\\f");
         default -> {
-          if (c < 0x20 || c > 0x7e) {
+          if (c < 0x20 || (ascii && c > 0x7e)) {
             out.append("\\u").append(HEX[c >> 12]).append(HEX[(c >> 8) & 0xf]).append(HEX[(c >> 4) & 0xf]).append(HEX[c & 0xf]);
           }
           else out.append(c);
@@ -92,19 +119,32 @@ final class PyJson {
     out.append('"');
   }
 
-  /** Python {@code str(value)} of a JSON value. */
-  static String str(Object value) {
+  /**
+   * Python {@code str(value)}: text as is, {@code b'...'} for bytes,
+   * {@code 2026-11-04 12:00:00+00:00} for an {@link Instant}, otherwise
+   * {@link #repr} ({@code {'a': [1, True, None]}}).
+   */
+  public static String str(Object value) {
     if (value instanceof String s) return s;
+    if (value instanceof byte[] || value instanceof Instant) return scalarStr(value);
     return repr(value);
   }
 
+  private static String scalarStr(Object value) {
+    if (value instanceof byte[] bytes) return bytesRepr(bytes);
+    if (value instanceof Instant at) return isoformat(at.getEpochSecond() * 1_000_000L + at.getNano() / 1000, SECONDS);
+    return String.valueOf(value);
+  }
+
   /** Python {@code repr()} of a JSON value: {@code {'a': [1, True, None]}}. */
-  static String repr(Object value) {
+  public static String repr(Object value) {
     if (value == null) return "None";
     if (value instanceof Boolean b) return b ? "True" : "False";
     if (value instanceof String s) return reprString(s);
-    if (value instanceof Double || value instanceof Float) return pyFloat(((Number) value).doubleValue(), "nan", "inf");
-    if (value instanceof BigDecimal d) return pyFloat(d.doubleValue(), "nan", "inf");
+    if (value instanceof byte[] bytes) return bytesRepr(bytes);
+    if (value instanceof Double || value instanceof Float || value instanceof BigDecimal) {
+      return pyFloat(((Number) value).doubleValue(), "nan", "inf");
+    }
     if (value instanceof Number n) return n.toString();
     if (value instanceof Map<?, ?> map) {
       StringBuilder out = new StringBuilder("{");
@@ -174,6 +214,46 @@ final class PyJson {
   private static boolean isPySpace(char c) {
     if (c >= 0x09 && c <= 0x0d || c >= 0x1c && c <= 0x20 || c == 0x85) return true;
     return Character.getType(c) == Character.SPACE_SEPARATOR || c == 0x2028 || c == 0x2029;
+  }
+
+  /** Python {@code repr(bytes)}: {@code b'...'}, double quotes when the bytes hold a single quote and no double quote. */
+  public static String bytesRepr(byte[] bytes) {
+    boolean single = contains(bytes, (byte) '\'') && !contains(bytes, (byte) '"');
+    char quote = single ? '"' : '\'';
+    StringBuilder out = new StringBuilder("b").append(quote);
+    for (byte raw : bytes) {
+      int b = raw & 0xff;
+      if (b == '\\') out.append("\\\\");
+      else if (b == quote) out.append('\\').append(quote);
+      else if (b == '\t') out.append("\\t");
+      else if (b == '\n') out.append("\\n");
+      else if (b == '\r') out.append("\\r");
+      else if (b < 0x20 || b >= 0x7f) out.append(String.format("\\x%02x", b));
+      else out.append((char) b);
+    }
+    return out.append(quote).toString();
+  }
+
+  private static boolean contains(byte[] bytes, byte target) {
+    for (byte b : bytes) if (b == target) return true;
+    return false;
+  }
+
+  /** UTF-8 text of {@code byte[]}; anything else as {@code String.valueOf}, null as "". */
+  public static String utf8(Object bytes) {
+    if (bytes instanceof byte[] raw) return new String(raw, StandardCharsets.UTF_8);
+    return bytes == null ? "" : String.valueOf(bytes);
+  }
+
+  /** Python's {@code datetime.isoformat()} in UTC of epoch microseconds: six fraction digits unless all zero, then {@code +00:00}. */
+  public static String isoformat(long micros) {
+    return isoformat(micros, ISO_SECONDS);
+  }
+
+  private static String isoformat(long micros, DateTimeFormatter seconds) {
+    long fraction = Math.floorMod(micros, 1_000_000L);
+    String base = seconds.format(Instant.ofEpochSecond(Math.floorDiv(micros, 1_000_000L)));
+    return base + (fraction == 0 ? "" : String.format(".%06d", fraction)) + "+00:00";
   }
 
   /** Python float repr: shortest round-trip digits, exponent form below 1e-4 or from 1e16. */

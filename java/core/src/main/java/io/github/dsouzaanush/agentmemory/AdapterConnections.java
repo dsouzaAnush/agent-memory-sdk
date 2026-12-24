@@ -61,6 +61,11 @@ public final class AdapterConnections {
     }
   }
 
+  /** True if {@code auth} can no longer be used (released, or the adapter closed). */
+  public synchronized boolean gone(Object auth) {
+    return closed || (auth != null && releasedAuths.contains(auth));
+  }
+
   /** {@code auth}'s connection, opened on first use. */
   public synchronized Connection connection(PerCallAuth auth) {
     checkUsable(auth);

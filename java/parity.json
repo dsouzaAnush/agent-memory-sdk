@@ -1,10 +1,18 @@
 {
-  "$comment": "Python name -> Java name ({java}: Class, Class.member, or Class for a protocol), or why there is none ({na}), or not ported yet ({pending}). Methods default to camelCase. Checked by ParityTest against typescript/spec/sdk-surface.json.",
+  "$comment": "Python name -> Java name ({java}: Class, Class.member, or Class for a protocol), or why there is none ({na}), or not ported yet ({pending}). Methods default to camelCase. Checked by ParityTest against typescript/spec/sdk-surface.json. A package ported in an adapter module names it ({module}) and its Java package under io.github.dsouzaanush.agentmemory ({javaPackage}); that module's own test checks its symbols.",
   "packages": {
     "agentic_context": {
       "symbols": {
         "AgentContextClient": {
-          "pending": "the single-user tool facade (MCP server / agent skill); not ported yet, adapters use ContextRuntime"
+          "java": "AgentContextClient",
+          "methods": {
+            "ingest_lineage": {
+              "na": "Java core has no lineage model yet (no LineageEvent / context_lineage records); ingest_lineage comes with it"
+            },
+            "tool_skill_dir": {
+              "na": "the jar ships no skills/ directory (a classpath resource is not a filesystem path); the skill is skills/ace-mid-turn-tools/SKILL.md in the repository, named by toolSkillName()"
+            }
+          }
         },
         "AgentforceAdapter": {
           "na": "re-exported Python framework adapter; see its package entry below"
@@ -195,13 +203,87 @@
       }
     },
     "agentic_context_adk": {
-      "pending": "Google ADK for Java (com.google.adk) exists; adapter not built yet"
+      "module": "adk",
+      "javaPackage": "adk",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "java": "ToolSpecs.CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "java": "ToolSpecs.CONTEXT_PACK_TIMEOUT"
+        },
+        "GoogleAdkAdapter": {
+          "java": "GoogleAdkAdapter",
+          "methods": {
+            "callback_kwargs": {
+              "java": "callbacks"
+            }
+          }
+        },
+        "HttpObserver": {
+          "na": "Python's opt-in httpx request/response observer; in Java every Beacon call already goes through AdapterOptions.transport, a Transport the app can wrap to observe traffic"
+        }
+      }
     },
     "agentic_context_agentforce": {
-      "pending": "framework-free Agent API client; not ported yet"
+      "module": "agentforce",
+      "javaPackage": "agentforce",
+      "symbols": {
+        "AGENT_API": {
+          "java": "AgentforceAdapter.AGENT_API"
+        },
+        "AgentforceAdapter": {
+          "java": "AgentforceAdapter"
+        },
+        "AgentforceTurn": {
+          "java": "AgentforceTurn"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "java": "ToolSpecs.CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "java": "ToolSpecs.CONTEXT_PACK_TIMEOUT"
+        },
+        "CONTEXT_VARIABLE": {
+          "java": "AgentforceAdapter.CONTEXT_VARIABLE"
+        },
+        "items_from_messages": {
+          "java": "AgentforceAdapter.itemsFromMessages"
+        },
+        "reply_text": {
+          "java": "AgentforceAdapter.replyText"
+        }
+      }
     },
     "agentic_context_bedrock_agents": {
-      "pending": "AWS SDK for Java v2 has Bedrock Agent Runtime; adapter not built yet"
+      "module": "bedrock-agents",
+      "javaPackage": "bedrock",
+      "symbols": {
+        "ACTION_GROUP": {
+          "java": "BedrockAgentsAdapter.ACTION_GROUP"
+        },
+        "BedrockAgentTurn": {
+          "java": "BedrockAgentTurn"
+        },
+        "BedrockAgentsAdapter": {
+          "java": "BedrockAgentsAdapter"
+        },
+        "CONTEXT_ATTRIBUTE": {
+          "java": "BedrockAgentsAdapter.CONTEXT_ATTRIBUTE"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "java": "ToolSpecs.CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "java": "ToolSpecs.CONTEXT_PACK_TIMEOUT"
+        },
+        "items_from_invocations": {
+          "java": "BedrockAgentsAdapter.itemsFromInvocations"
+        },
+        "turn_key": {
+          "java": "BedrockAgentsAdapter.turnKey"
+        }
+      }
     },
     "agentic_context_claude": {
       "na": "the Claude Agent SDK has no Java edition"
@@ -210,7 +292,47 @@
       "na": "CrewAI is Python-only"
     },
     "agentic_context_fin": {
-      "pending": "Intercom Fin data connector; not ported yet"
+      "module": "fin",
+      "javaPackage": "fin",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "java": "ToolSpecs.CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "java": "ToolSpecs.CONTEXT_PACK_TIMEOUT"
+        },
+        "FinAdapter": {
+          "java": "FinAdapter"
+        },
+        "LOOKUP_TOOL": {
+          "java": "FinAdapter.LOOKUP_TOOL"
+        },
+        "MemorySavedParts": {
+          "java": "MemorySavedParts",
+          "methods": {
+            "new": {
+              "java": "unsent"
+            }
+          }
+        },
+        "SavedParts": {
+          "java": "SavedParts",
+          "methods": {
+            "new": {
+              "java": "unsent"
+            }
+          }
+        },
+        "conversation_parts": {
+          "java": "FinAdapter.conversationParts"
+        },
+        "items_from_conversation": {
+          "java": "FinAdapter.itemsFromConversation"
+        },
+        "plain_text": {
+          "java": "FinAdapter.plainText"
+        }
+      }
     },
     "agentic_context_foundry": {
       "na": "Microsoft Agent Framework has no Java SDK"
@@ -228,13 +350,46 @@
       "na": "the OpenAI Agents SDK has no Java edition; Spring AI and LangChain4j cover OpenAI models"
     },
     "agentic_context_otel": {
-      "pending": "OpenTelemetry bridge; not ported yet"
+      "module": "otel",
+      "javaPackage": "otel",
+      "symbols": {
+        "AGENT_MEMORY_PROVIDER": {
+          "java": "AgentMemoryInstrumentor.AGENT_MEMORY_PROVIDER"
+        },
+        "AgentMemoryInstrumentor": {
+          "java": "AgentMemoryInstrumentor"
+        },
+        "CAPTURE_CONTENT_ENV": {
+          "java": "AgentMemoryInstrumentor.CAPTURE_CONTENT_ENV"
+        },
+        "capture_content_from_env": {
+          "java": "AgentMemoryInstrumentor.captureContentFromEnv"
+        }
+      }
     },
     "agentic_context_pydantic_ai": {
       "na": "Pydantic AI is Python-only"
     },
     "agentic_context_semantic_kernel": {
-      "pending": "Semantic Kernel for Java exists; adapter not built yet"
+      "module": "semantic-kernel",
+      "javaPackage": "semantickernel",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "java": "ToolSpecs.CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "java": "ToolSpecs.CONTEXT_PACK_TIMEOUT"
+        },
+        "PLUGIN_NAME": {
+          "java": "SemanticKernelAdapter.PLUGIN_NAME"
+        },
+        "SemanticKernelAdapter": {
+          "java": "SemanticKernelAdapter"
+        },
+        "items_from_messages": {
+          "java": "SemanticKernelAdapter.itemsFromMessages"
+        }
+      }
     },
     "agentic_context_strands": {
       "na": "Strands Agents has no Java SDK"

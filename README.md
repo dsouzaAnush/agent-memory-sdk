@@ -10,7 +10,7 @@
 |---|---|
 | Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin, Strands Agents, CrewAI, LlamaIndex |
 | TypeScript SDK | The same client and auth, with LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, Mastra, eve, Strands, Azure, Codex, Bedrock Agents, Agentforce, ElevenLabs, Fin, chat messages and OpenTelemetry adapters |
-| Java SDK | The same client and auth, with Spring AI and LangChain4j adapters ([java/](java/)) |
+| Java SDK | The same client and auth, with Spring AI, LangChain4j, Google ADK, Agentforce, Bedrock Agents, Semantic Kernel, Intercom Fin and OpenTelemetry adapters ([java/](java/)) |
 | Tests | A smoke tier that drives the adapters with a real model on Heroku Managed Inference |
 
 Give your AI agent the customer's context in every conversation, backed by
