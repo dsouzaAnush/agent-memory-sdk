@@ -408,13 +408,18 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     let results = [...(opts.returnControlResults ?? [])];
     let invocationId = opts.invocationId;
     const held = this.held.get(sessionId)?.get(opts.auth);
-    this.held.get(sessionId)?.delete(opts.auth);
     // Held results go with the caller's own, or alone when the caller
-    // resumes a round that ran out of round trips (its invocationId).
-    if (held && (invocationId === undefined || invocationId === held[0]) && (results.length || invocationId !== undefined)) {
-      invocationId = held[0];
-      results = [...held[1], ...results];
+    // resumes (undefined text) a round that ran out of round trips.
+    if (held && (invocationId === undefined || invocationId === held[0]) && (results.length || inputText === undefined)) {
+      invocationId = held[0] || invocationId;
+      // Our action group's calls are answered already: drop any answer the caller gave them.
+      results = [...held[1], ...results.filter((r) => unwrap(r).actionGroup !== this.actionGroupName)];
+    } else if (inputText === undefined && !results.length) {
+      throw new Error(
+        'BedrockAgentsAdapter.invoke(undefined, ...) needs returnControlResults, or the ' + 'invocationId of a round handed back with turn.returnControl',
+      );
     }
+    this.held.get(sessionId)?.delete(opts.auth);
 
     const invocations: BedrockInvocation[] = [];
     const allEvents: Obj[] = [];

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.dsouzaanush.agentmemory.AceRecord;
@@ -200,6 +201,34 @@ class BedrockAgentsAdapterTest {
     List<InvocationResultMember> results = resumed.returnControlInvocationResults();
     assertEquals(1, results.size());
     assertTrue(results.get(0).functionResult().responseBody().get("TEXT").body().contains("Prefers email"));
+  }
+
+  @Test
+  void resumingIgnoresCallerAnswersToOurCalls() {
+    FakeBedrock bedrock = new FakeBedrock(List.of(List.of(control("inv-10", memoryCall("tier"))), List.of(chunk("Gold."))));
+    adapter = new BedrockAgentsAdapter(options, bedrock, "AG", "AL");
+    ContextAuth erin = beacon.contextAuth("erin");
+
+    BedrockAgentTurn turn = adapter.invoke("Tier?", InvokeOptions.builder("s10", CallOptions.of(erin)).maxRoundTrips(1).build());
+    InvocationResultMember theirs = result(BedrockAgentsAdapter.ACTION_GROUP, ToolSpecs.RECALL_TOOL_NAME, "?");
+    adapter.invoke(
+        null,
+        InvokeOptions.builder("s10", CallOptions.of(erin)).returnControlResults(List.of(theirs)).invocationId(turn.returnControl().invocationId()).build());
+    adapter.endSession("s10");
+
+    List<InvocationResultMember> results = bedrock.requests.get(1).sessionState().returnControlInvocationResults();
+    assertEquals(1, results.size());
+    assertTrue(results.get(0).functionResult().responseBody().get("TEXT").body().contains("Prefers email"));
+  }
+
+  @Test
+  void resumingWithNothingToSendIsAClearError() {
+    adapter = new BedrockAgentsAdapter(options, new FakeBedrock(List.of()), "AG", "AL");
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> adapter.invoke(null, InvokeOptions.builder("s11", CallOptions.of(beacon.contextAuth("f"))).invocationId("nope").build()));
+    assertTrue(e.getMessage().contains("needs returnControlResults"));
   }
 
   @Test

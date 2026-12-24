@@ -179,6 +179,30 @@ describe('BedrockAgentsAdapter.invoke', () => {
     });
   });
 
+  it("resuming ignores the caller's answers to our own calls", async () => {
+    const t = await setup([[{ returnControl: { invocationId: 'inv-10', invocationInputs: [memoryCall('tier')] } }], [chunk('Gold.')]]);
+    const auth = testAuth('erin');
+    const turn = await t.ace.invoke('Tier?', { sessionId: 'ses-10', auth, maxRoundTrips: 1 });
+    const theirs = {
+      functionResult: { actionGroup: ACTION_GROUP, function: 'recall_customer_context', responseState: 'FAILURE', responseBody: { TEXT: { body: '?' } } },
+    };
+    await t.ace.invoke(undefined, { sessionId: 'ses-10', auth, returnControlResults: [theirs], invocationId: turn.returnControl?.invocationId });
+    await t.ace.close();
+
+    const results = t.requests[1].sessionState.returnControlInvocationResults;
+    expect(results).toHaveLength(1);
+    expect(JSON.parse(results[0].functionResult.responseBody.TEXT.body)).toEqual({
+      userContext: [{ sourceType: 'memory', entry: 'Prefers email' }],
+    });
+  });
+
+  it('resuming with nothing to send is a clear error', async () => {
+    const t = await setup([]);
+    await expect(t.ace.invoke(undefined, { sessionId: 'ses-11', auth: testAuth('f'), invocationId: 'nope' })).rejects.toThrow('needs returnControlResults');
+    expect(t.requests).toHaveLength(0);
+    await t.ace.close();
+  });
+
   it('a failed memory read answers FAILURE instead of ending the turn', async () => {
     const t = await setup([[{ returnControl: { invocationId: 'inv-3', invocationInputs: [memoryCall('x')] } }], [chunk('ok')]]);
     t.recall.mockRejectedValueOnce(new TypeError('network'));

@@ -219,13 +219,19 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
 
     List<InvocationResultMember> results = new ArrayList<>(opts.returnControlResults);
     String invocationId = opts.invocationId;
-    Held kept = takeHeld(sessionId, call.auth());
-    // Held results go with the caller's own, or alone when the caller resumes a
-    // round that ran out of round trips (its invocationId).
-    if (kept != null && (invocationId == null || invocationId.equals(kept.invocationId())) && (!results.isEmpty() || invocationId != null)) {
-      invocationId = kept.invocationId();
+    Held kept = peekHeld(sessionId, call.auth());
+    // Held results go with the caller's own, or alone when the caller resumes
+    // (inputText null) a round that ran out of round trips.
+    if (kept != null && (invocationId == null || invocationId.equals(kept.invocationId())) && (!results.isEmpty() || inputText == null)) {
+      if (kept.invocationId() != null && !kept.invocationId().isEmpty()) invocationId = kept.invocationId();
+      // Our action group's calls are answered already: drop any answer the caller gave them.
+      results.removeIf(r -> ACTION_GROUP.equals(resultGroupOf(r)));
       results.addAll(0, kept.results());
+    } else if (inputText == null && results.isEmpty()) {
+      throw new IllegalArgumentException(
+          NAME + ".invoke(null, ...) needs returnControlResults, or the invocationId of a round handed back with turn.returnControl");
     }
+    removeHeld(sessionId, call.auth());
 
     List<BedrockInvocation> invocations = new ArrayList<>();
     List<ResponseStream> allEvents = new ArrayList<>();
@@ -342,13 +348,26 @@ public final class BedrockAgentsAdapter extends RuntimeAdapter {
     return InvocationResultMember.fromFunctionResult(result.build());
   }
 
-  private Held takeHeld(String sessionId, PerCallAuth auth) {
+  /** The action group a return-control result answers. */
+  private static String resultGroupOf(InvocationResultMember result) {
+    if (result.functionResult() != null) return result.functionResult().actionGroup();
+    if (result.apiResult() != null) return result.apiResult().actionGroup();
+    return null;
+  }
+
+  private Held peekHeld(String sessionId, PerCallAuth auth) {
     synchronized (held) {
       Map<PerCallAuth, Held> byAuth = held.get(sessionId);
-      if (byAuth == null) return null;
-      Held kept = byAuth.remove(auth);
+      return byAuth == null ? null : byAuth.get(auth);
+    }
+  }
+
+  private void removeHeld(String sessionId, PerCallAuth auth) {
+    synchronized (held) {
+      Map<PerCallAuth, Held> byAuth = held.get(sessionId);
+      if (byAuth == null) return;
+      byAuth.remove(auth);
       if (byAuth.isEmpty()) held.remove(sessionId);
-      return kept;
     }
   }
 
