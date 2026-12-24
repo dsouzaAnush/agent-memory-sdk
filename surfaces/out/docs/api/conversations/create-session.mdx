@@ -27,13 +27,13 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "sessionId": "example-session-id",
-  "conversationOwnerId": "example-conversation-owner-id",
+  "sessionId": "example_session_id",
+  "conversationOwnerId": "example_conversation_owner_id",
   "ownerType": "individual",
   "participants": [
     {
-      "id": "example-id",
-      "type": "example-type",
+      "id": "example_id",
+      "type": "example_type",
       "role": "owner"
     }
   ]
@@ -56,13 +56,13 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "sessionId": "example-session-id",
-    "conversationOwnerId": "example-conversation-owner-id",
+    "sessionId": "example_session_id",
+    "conversationOwnerId": "example_conversation_owner_id",
     "ownerType": "individual",
     "participants": [
       {
-        "id": "example-id",
-        "type": "example-type",
+        "id": "example_id",
+        "type": "example_type",
         "role": "owner"
       }
     ]
@@ -90,13 +90,13 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "sessionId": "example-session-id",
-        "conversationOwnerId": "example-conversation-owner-id",
+        "sessionId": "example_session_id",
+        "conversationOwnerId": "example_conversation_owner_id",
         "ownerType": "individual",
         "participants": [
             {
-                "id": "example-id",
-                "type": "example-type",
+                "id": "example_id",
+                "type": "example_type",
                 "role": "owner"
             }
         ]
@@ -116,9 +116,9 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example-status-code",
-  "conversationId": "example-conversation-id",
-  "sessionId": "example-session-id"
+  "statusCode": "example_status_code",
+  "conversationId": "example_conversation_id",
+  "sessionId": "example_session_id"
 }
 ```
 

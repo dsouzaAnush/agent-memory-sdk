@@ -41,6 +41,12 @@ export const ContextPackRequest: JSONObject = {
       "type": "string"
     },
     "params": {
+      "properties": {
+        "owner_id": {
+          "description": "Owner the pack resolves for. Always the request's owner.",
+          "type": "string"
+        }
+      },
       "type": "object"
     }
   },

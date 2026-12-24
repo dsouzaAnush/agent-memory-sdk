@@ -1035,6 +1035,11 @@
             "location": "body",
             "wire": "agent_id",
             "binding": "agentId"
+          },
+          {
+            "location": "body",
+            "wire": "params.owner_id",
+            "binding": "ownerId"
           }
         ]
       }
@@ -3149,7 +3154,14 @@
           },
           "params": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "properties": {
+              "owner_id": {
+                "type": "string",
+                "description": "Owner the pack resolves for. Always the request's owner.",
+                "x-agent-memory-binding": "ownerId"
+              }
+            }
           },
           "context_pack_version": {
             "type": "integer",

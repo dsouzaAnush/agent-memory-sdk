@@ -31,7 +31,7 @@ curl --fail-with-body -X DELETE \
 {
   "memories": [
     {
-      "memoryId": "example-memory-id"
+      "memoryId": "example_memory_id"
     }
   ]
 }
@@ -57,7 +57,7 @@ const response = await fetch(url, {
   body: JSON.stringify({
     "memories": [
       {
-        "memoryId": "example-memory-id"
+        "memoryId": "example_memory_id"
       }
     ]
   })
@@ -90,7 +90,7 @@ response = requests.request(
     json={
         "memories": [
             {
-                "memoryId": "example-memory-id"
+                "memoryId": "example_memory_id"
             }
         ]
     },
@@ -109,11 +109,11 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example-status-code",
+  "statusCode": "example_status_code",
   "memories": [
     {
-      "memoryId": "example-memory-id",
-      "content": "example-content",
+      "memoryId": "example_memory_id",
+      "content": "example_content",
       "metadata": {
         "key": "value"
       }

@@ -28,10 +28,10 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "conversation_id": "example-conversation-id",
-  "owner_id": "example-owner-id",
-  "agent_id": "example-agent-id",
-  "context_pack": "example-context-pack"
+  "conversation_id": "example_conversation_id",
+  "owner_id": "example_owner_id",
+  "agent_id": "example_agent_id",
+  "context_pack": "example_context_pack"
 }
 ```
 
@@ -52,10 +52,10 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "conversation_id": "example-conversation-id",
-    "owner_id": "example-owner-id",
-    "agent_id": "example-agent-id",
-    "context_pack": "example-context-pack"
+    "conversation_id": "example_conversation_id",
+    "owner_id": "example_owner_id",
+    "agent_id": "example_agent_id",
+    "context_pack": "example_context_pack"
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -81,10 +81,10 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "conversation_id": "example-conversation-id",
-        "owner_id": "example-owner-id",
-        "agent_id": "example-agent-id",
-        "context_pack": "example-context-pack"
+        "conversation_id": "example_conversation_id",
+        "owner_id": "example_owner_id",
+        "agent_id": "example_agent_id",
+        "context_pack": "example_context_pack"
     },
     timeout=30, allow_redirects=False,
 )
@@ -166,7 +166,13 @@ application/json.
 <ParamField body="context_pack" type="string" required>
 </ParamField>
 
-<ParamField body="params" type="map">
+<ParamField body="params" type="object">
+
+<Expandable title="params fields">
+<ParamField body="params.owner_id" type="string">
+Owner the pack resolves for. Always the request's owner.
+</ParamField>
+</Expandable>
 </ParamField>
 
 <ParamField body="context_pack_version" type="integer">

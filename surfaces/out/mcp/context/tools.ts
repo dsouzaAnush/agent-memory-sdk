@@ -275,6 +275,11 @@ export const tools: readonly Tool[] = [
             "binding": "agentId",
             "location": "body",
             "wire": "agent_id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "body",
+            "wire": "params.owner_id"
           }
         ],
         "x-agent-memory-read-only": true

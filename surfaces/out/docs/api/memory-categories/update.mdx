@@ -26,7 +26,7 @@ curl --fail-with-body -X PUT \
 
 ```json request.json
 {
-  "label": "example-label",
+  "label": "example_label",
   "decayDurationSeconds": 1
 }
 ```
@@ -46,7 +46,7 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "label": "example-label",
+    "label": "example_label",
     "decayDurationSeconds": 1
   })
 });
@@ -71,7 +71,7 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "label": "example-label",
+        "label": "example_label",
         "decayDurationSeconds": 1
     },
     timeout=30, allow_redirects=False,

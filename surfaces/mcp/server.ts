@@ -109,7 +109,15 @@ type ObjectSchema = JsonObject & { properties?: JsonObject; required?: string[];
 /** `schema` without the `names` properties, or undefined when none are left. */
 function without(schema: ObjectSchema, names: string[]): ObjectSchema | undefined {
   if (!schema.properties) return schema;
-  const properties = Object.fromEntries(Object.entries(schema.properties).filter(([name]) => !names.includes(name)));
+  const properties = Object.fromEntries(
+    Object.entries(schema.properties)
+      .filter(([name]) => !names.includes(name))
+      .map(([name, value]) => {
+        // `params.owner_id` takes `owner_id` out of `params` (an emptied object stays, it may allow more).
+        const inner = names.filter((n) => n.startsWith(`${name}.`)).map((n) => n.slice(name.length + 1));
+        return [name, inner.length ? (without(value as ObjectSchema, inner) ?? { ...(value as ObjectSchema), properties: {} }) : value];
+      }),
+  );
   if (Object.keys(properties).length === 0) return undefined;
   return { ...schema, properties, ...(schema.required && { required: schema.required.filter((name) => !names.includes(name)) }) };
 }
@@ -154,7 +162,13 @@ function bindArgs(args: Args, bound: Bound): Args {
     // A missing body still carries the bound identity; a non-object body has nowhere to put it.
     if (location === 'body' && given !== undefined && (typeof given !== 'object' || given === null || Array.isArray(given)))
       throw new Error('This tool binds identity fields in the request body, so the body must be a JSON object.');
-    out[location] = { ...(given as JsonObject | undefined), ...values };
+    const merged: JsonObject = { ...(given as JsonObject | undefined) };
+    for (const [wire, value] of Object.entries(values)) {
+      const [outer, inner] = wire.split('.', 2) as [string, string | undefined];
+      if (inner === undefined) merged[outer] = value;
+      else merged[outer] = { ...(merged[outer] as JsonObject | undefined), [inner]: value };
+    }
+    out[location] = merged;
   }
   return out;
 }

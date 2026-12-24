@@ -29,8 +29,8 @@ curl --fail-with-body -X POST \
 {
   "participants": [
     {
-      "id": "example-id",
-      "type": "example-type",
+      "id": "example_id",
+      "type": "example_type",
       "role": "owner"
     }
   ]
@@ -55,8 +55,8 @@ const response = await fetch(url, {
   body: JSON.stringify({
     "participants": [
       {
-        "id": "example-id",
-        "type": "example-type",
+        "id": "example_id",
+        "type": "example_type",
         "role": "owner"
       }
     ]
@@ -86,8 +86,8 @@ response = requests.request(
     json={
         "participants": [
             {
-                "id": "example-id",
-                "type": "example-type",
+                "id": "example_id",
+                "type": "example_type",
                 "role": "owner"
             }
         ]
@@ -107,9 +107,9 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example-status-code",
-  "conversationId": "example-conversation-id",
-  "sessionId": "example-session-id"
+  "statusCode": "example_status_code",
+  "conversationId": "example_conversation_id",
+  "sessionId": "example_session_id"
 }
 ```
 

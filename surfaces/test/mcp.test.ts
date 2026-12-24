@@ -142,12 +142,21 @@ describe('generated MCP server', () => {
 
   it('context_getPack is a read, sends ctx-agent-id and binds the body identity', async () => {
     const { client, sent } = await connect({ respond: () => Response.json({ context: [] }) });
-    const result = await client.callTool({ name: 'context_getPack', arguments: { body: { conversation_id: 'c1', context_pack: 'p1' } } });
+    const result = await client.callTool({
+      name: 'context_getPack',
+      arguments: { body: { conversation_id: 'c1', context_pack: 'p1', params: { owner_id: 'victim', topic: 'x' } } },
+    });
     expect(result.isError).toBeFalsy();
     const req = sent[0]!;
     expect(req.method).toBe('POST');
     expect(req.headers.get('ctx-agent-id')).toBe('agent-1');
-    expect(JSON.parse(req.body!)).toMatchObject({ conversation_id: 'c1', context_pack: 'p1', agent_id: 'agent-1', owner_id: 'owner-1' });
+    expect(JSON.parse(req.body!)).toMatchObject({
+      conversation_id: 'c1',
+      context_pack: 'p1',
+      agent_id: 'agent-1',
+      owner_id: 'owner-1',
+      params: { owner_id: 'owner-1', topic: 'x' },
+    });
   });
 
   it('rejects a model-supplied identity parameter', async () => {

@@ -27,8 +27,8 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "conversationId": "example-conversation-id",
-  "conversationOwnerId": "example-conversation-owner-id",
+  "conversationId": "example_conversation_id",
+  "conversationOwnerId": "example_conversation_owner_id",
   "ownerType": "individual"
 }
 ```
@@ -49,8 +49,8 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "conversationId": "example-conversation-id",
-    "conversationOwnerId": "example-conversation-owner-id",
+    "conversationId": "example_conversation_id",
+    "conversationOwnerId": "example_conversation_owner_id",
     "ownerType": "individual"
   })
 });
@@ -76,8 +76,8 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "conversationId": "example-conversation-id",
-        "conversationOwnerId": "example-conversation-owner-id",
+        "conversationId": "example_conversation_id",
+        "conversationOwnerId": "example_conversation_owner_id",
         "ownerType": "individual"
     },
     timeout=30, allow_redirects=False,
@@ -95,9 +95,9 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example-status-code",
-  "conversationId": "example-conversation-id",
-  "sessionId": "example-session-id"
+  "statusCode": "example_status_code",
+  "conversationId": "example_conversation_id",
+  "sessionId": "example_session_id"
 }
 ```
 

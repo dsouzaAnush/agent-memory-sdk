@@ -32,7 +32,8 @@ export function example(type: Type, request: boolean, hint = 'value', seen: Read
         case 'null':
           return null;
         default:
-          return `example-${hint}`;
+          // Underscores: also a valid API name (memory category names allow letters, digits and single underscores).
+          return `example_${hint.replace(/-/g, '_')}`;
       }
     case 'enum':
       return t.values[0];

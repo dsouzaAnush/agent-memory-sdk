@@ -86,7 +86,8 @@ function operationHints(method: Method, where: string): OperationHint[] {
 function kindOf(type: Type): Parameter['kind'] {
   const resolved = resolve(type);
   if (resolved.kind === 'array') return 'multiple';
-  if (resolved.kind === 'object' && resolved.fields.length === 0 && resolved.extra) return 'map';
+  // An open object takes repeated key=value pairs, whatever fields it also names.
+  if (resolved.kind === 'object' && resolved.extra) return 'map';
   if (resolved.kind === 'scalar' && resolved.scalar === 'boolean') return 'boolean';
   if (resolved.kind === 'scalar' && resolved.scalar === 'number' && /^u?int/.test(resolved.number)) return 'integer';
   return undefined;

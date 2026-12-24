@@ -27,7 +27,7 @@ curl --fail-with-body -X PATCH \
 
 ```json request.json
 {
-  "name": "example-name"
+  "name": "example_name"
 }
 ```
 
@@ -47,7 +47,7 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "name": "example-name"
+    "name": "example_name"
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -72,7 +72,7 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "name": "example-name"
+        "name": "example_name"
     },
     timeout=30, allow_redirects=False,
 )
@@ -89,9 +89,9 @@ print(response.text)
 
 ```json JSON
 {
-  "statusCode": "example-status-code",
-  "conversationId": "example-conversation-id",
-  "sessionId": "example-session-id"
+  "statusCode": "example_status_code",
+  "conversationId": "example_conversation_id",
+  "sessionId": "example_session_id"
 }
 ```
 

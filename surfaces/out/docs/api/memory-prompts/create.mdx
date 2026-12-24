@@ -26,9 +26,9 @@ curl --fail-with-body -X POST \
 
 ```json request.json
 {
-  "label": "example-label",
-  "dataspaceName": "example-dataspace-name",
-  "promptContent": "example-prompt-content"
+  "label": "example_label",
+  "dataspaceName": "example_dataspace_name",
+  "promptContent": "example_prompt_content"
 }
 ```
 
@@ -47,9 +47,9 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "label": "example-label",
-    "dataspaceName": "example-dataspace-name",
-    "promptContent": "example-prompt-content"
+    "label": "example_label",
+    "dataspaceName": "example_dataspace_name",
+    "promptContent": "example_prompt_content"
   })
 });
 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -73,9 +73,9 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "label": "example-label",
-        "dataspaceName": "example-dataspace-name",
-        "promptContent": "example-prompt-content"
+        "label": "example_label",
+        "dataspaceName": "example_dataspace_name",
+        "promptContent": "example_prompt_content"
     },
     timeout=30, allow_redirects=False,
 )

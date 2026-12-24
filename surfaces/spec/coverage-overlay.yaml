@@ -542,6 +542,12 @@ actions:
     update: { x-agent-memory-binding: ownerId }
   - target: $.components.schemas.ContextPackRequest.properties.owner_type
     update: { x-agent-memory-binding: ownerType }
+  # The pack resolver also reads params.owner_id; the SDKs overwrite it with the
+  # trusted owner (typescript/src/client.ts, retrieval.py), and so must every surface.
+  - target: $.components.schemas.ContextPackRequest.properties.params
+    update:
+      properties:
+        owner_id: { type: string, description: Owner the pack resolves for. Always the request's owner., x-agent-memory-binding: ownerId }
   # The conversation owner is identity too. (dataspaceName in agent and memory
   # category bodies stays an argument: choosing the data space is what those
   # admin configuration writes are for.)

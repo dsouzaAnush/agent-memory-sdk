@@ -100,6 +100,11 @@ function stamp(document: Node): void {
         bound(property, property);
         const binding = node['x-agent-memory-binding'] ?? property['x-agent-memory-binding'];
         if (typeof binding === 'string') bindings.push({ location: 'body', wire, binding });
+        // One level down (`params.owner_id`): a nested field the server also trusts.
+        for (const [inner, child] of Object.entries((property.properties as Record<string, Node>) ?? {})) {
+          const nested = child['x-agent-memory-binding'] ?? deref(child)['x-agent-memory-binding'];
+          if (typeof nested === 'string') bindings.push({ location: 'body', wire: `${wire}.${inner}`, binding: nested });
+        }
       }
       if (bindings.length) operation['x-agent-memory-bindings'] = bindings;
     }

@@ -26,9 +26,9 @@ curl --fail-with-body -X PATCH \
 
 ```json request.json
 {
-  "promptContent": "example-prompt-content",
+  "promptContent": "example_prompt_content",
   "memoryCategory": {
-    "name": "example-name"
+    "name": "example_name"
   },
   "isActive": true
 }
@@ -49,9 +49,9 @@ const response = await fetch(url, {
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
-    "promptContent": "example-prompt-content",
+    "promptContent": "example_prompt_content",
     "memoryCategory": {
-      "name": "example-name"
+      "name": "example_name"
     },
     "isActive": true
   })
@@ -77,9 +77,9 @@ response = requests.request(
         "Content-Type": "application/json"
     },
     json={
-        "promptContent": "example-prompt-content",
+        "promptContent": "example_prompt_content",
         "memoryCategory": {
-            "name": "example-name"
+            "name": "example_name"
         },
         "isActive": True
     },
