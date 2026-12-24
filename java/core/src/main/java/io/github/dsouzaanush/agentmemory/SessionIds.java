@@ -1,0 +1,22 @@
+// Copyright (c) 2026, Salesforce, Inc.,
+// All rights reserved.
+// For full license text, see the LICENSE.txt file
+
+package io.github.dsouzaanush.agentmemory;
+
+import java.util.UUID;
+
+/** Client-allocated conversation ids (the same string serves as the session id). */
+public final class SessionIds {
+  private SessionIds() {}
+
+  /** {@code ses-} + 12 hex characters. */
+  public static String allocate() {
+    return allocate("ses");
+  }
+
+  /** {@code prefix-} + 12 hex characters. */
+  public static String allocate(String prefix) {
+    return prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+  }
+}

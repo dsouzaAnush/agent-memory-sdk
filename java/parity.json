@@ -1,0 +1,237 @@
+{
+  "$comment": "Python name -> Java name ({java}: Class, Class.member, or Class for a protocol), or why there is none ({na}), or not ported yet ({pending}). Methods default to camelCase. Checked by ParityTest against typescript/spec/sdk-surface.json.",
+  "packages": {
+    "agentic_context": {
+      "symbols": {
+        "AgentContextClient": {
+          "pending": "the single-user tool facade (MCP server / agent skill); not ported yet, adapters use ContextRuntime"
+        },
+        "AgentforceAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "ApiKeyAuth": {
+          "java": "ApiKeyAuth",
+          "methods": {
+            "attach": {
+              "na": "Python wires auth into an httpx client; Java clients take the auth directly"
+            },
+            "detach": {
+              "na": "Python wires auth into an httpx client; Java clients take the auth directly"
+            }
+          }
+        },
+        "AsyncIngestionClient": {
+          "na": "Java is blocking; the sync class serves any thread, virtual threads included"
+        },
+        "AsyncRetrievalClient": {
+          "na": "Java is blocking; the sync class serves any thread, virtual threads included"
+        },
+        "AsyncSessionManager": {
+          "na": "Java is blocking; the sync class serves any thread, virtual threads included"
+        },
+        "AuthorizationRequest": {
+          "java": "AuthorizationRequest"
+        },
+        "BedrockAgentsAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "CONTEXT_PACK_INSTRUCTION": {
+          "java": "ToolSpecs.CONTEXT_PACK_INSTRUCTION"
+        },
+        "CONTEXT_PACK_LIST_MARKER": {
+          "java": "ToolSpecs.CONTEXT_PACK_LIST_MARKER"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "java": "ToolSpecs.CONTEXT_PACK_TIMEOUT"
+        },
+        "CONTEXT_PACK_VERSION_GUIDANCE": {
+          "java": "ToolSpecs.CONTEXT_PACK_VERSION_GUIDANCE"
+        },
+        "Capabilities": {
+          "java": "Capabilities"
+        },
+        "ClaudeAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "ContextAuth": {
+          "java": "ContextAuth",
+          "methods": {
+            "attach": {
+              "na": "Python wires auth into an httpx client; Java clients take the auth directly"
+            },
+            "detach": {
+              "na": "Python wires auth into an httpx client; Java clients take the auth directly"
+            }
+          }
+        },
+        "ContextSource": {
+          "java": "ContextSource"
+        },
+        "CrewAIAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "FileLoginStateStore": {
+          "java": "FileLoginStateStore"
+        },
+        "FileRefreshTokenStore": {
+          "java": "FileRefreshTokenStore"
+        },
+        "FinAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "FoundryAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "GoogleAdkAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "HerokuAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "InMemoryLoginStateStore": {
+          "java": "InMemoryLoginStateStore"
+        },
+        "InMemoryRefreshTokenStore": {
+          "java": "InMemoryRefreshTokenStore"
+        },
+        "IngestionCallbacks": {
+          "java": "IngestionCallbacks"
+        },
+        "IngestionClient": {
+          "java": "ContextClient",
+          "methods": {
+            "close": {
+              "na": "the JDK HttpClient is shared and has nothing to close on Java 17"
+            }
+          }
+        },
+        "IngestionError": {
+          "java": "IngestionError"
+        },
+        "IngestionResponse": {
+          "java": "ContextClient.WriteResult"
+        },
+        "LangGraphAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "LoginStateStore": {
+          "java": "LoginStateStore"
+        },
+        "OpenAIAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "PydanticAIAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "ReauthRequired": {
+          "java": "ReauthRequired"
+        },
+        "Record": {
+          "java": "AceRecord"
+        },
+        "RefreshTokenStore": {
+          "java": "RefreshTokenStore"
+        },
+        "RetrievalClient": {
+          "java": "ContextClient",
+          "methods": {
+            "close": {
+              "na": "the JDK HttpClient is shared and has nothing to close on Java 17"
+            }
+          }
+        },
+        "SYSTEM_PROMPT_TYPE_CONTEXT_PACK": {
+          "java": "ToolSpecs.SYSTEM_PROMPT_TYPE_CONTEXT_PACK"
+        },
+        "SemanticKernelAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "SessionManager": {
+          "java": "SessionManager",
+          "methods": {
+            "create_session": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient, as in TypeScript"
+            },
+            "get_context": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient, as in TypeScript"
+            },
+            "get_session": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient, as in TypeScript"
+            },
+            "list_sessions": {
+              "na": "reads and session helpers live on ContextRuntime / ContextClient, as in TypeScript"
+            }
+          }
+        },
+        "StrandsAdapter": {
+          "na": "re-exported Python framework adapter; see its package entry below"
+        },
+        "UserContextAuth": {
+          "java": "UserContextAuth",
+          "methods": {
+            "attach": {
+              "na": "Python wires auth into an httpx client; Java clients take the auth directly"
+            },
+            "detach": {
+              "na": "Python wires auth into an httpx client; Java clients take the auth directly"
+            }
+          }
+        },
+        "UserLogin": {
+          "java": "UserLogin"
+        },
+        "allocate_session_id": {
+          "java": "SessionIds.allocate"
+        },
+        "patch_pack_version_in_catalog": {
+          "java": "ToolSpecs.patchPackVersionInCatalog"
+        },
+        "version_mismatch_entry": {
+          "java": "ToolSpecs.versionMismatchEntry"
+        }
+      }
+    },
+    "agentic_context_adk": {
+      "pending": "Google ADK for Java (com.google.adk) exists; adapter not built yet"
+    },
+    "agentic_context_agentforce": {
+      "pending": "framework-free Agent API client; not ported yet"
+    },
+    "agentic_context_bedrock_agents": {
+      "pending": "AWS SDK for Java v2 has Bedrock Agent Runtime; adapter not built yet"
+    },
+    "agentic_context_claude": {
+      "na": "the Claude Agent SDK has no Java edition"
+    },
+    "agentic_context_crewai": {
+      "na": "CrewAI is Python-only"
+    },
+    "agentic_context_fin": {
+      "pending": "Intercom Fin data connector; not ported yet"
+    },
+    "agentic_context_foundry": {
+      "na": "Microsoft Agent Framework has no Java SDK"
+    },
+    "agentic_context_heroku": {
+      "na": "Heroku Managed Inference speaks the OpenAI chat API: use the Spring AI or LangChain4j adapter with its URL"
+    },
+    "agentic_context_langgraph": {
+      "na": "LangGraph has no official Java SDK"
+    },
+    "agentic_context_openai": {
+      "na": "the OpenAI Agents SDK has no Java edition; Spring AI and LangChain4j cover OpenAI models"
+    },
+    "agentic_context_otel": {
+      "pending": "OpenTelemetry bridge; not ported yet"
+    },
+    "agentic_context_pydantic_ai": {
+      "na": "Pydantic AI is Python-only"
+    },
+    "agentic_context_semantic_kernel": {
+      "pending": "Semantic Kernel for Java exists; adapter not built yet"
+    },
+    "agentic_context_strands": {
+      "na": "Strands Agents has no Java SDK"
+    }
+  }
+}

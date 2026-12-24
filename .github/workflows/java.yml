@@ -1,0 +1,45 @@
+# Copyright (c) 2026, Salesforce, Inc.,
+# All rights reserved.
+# For full license text, see the LICENSE.txt file
+
+# Java SDK (java/): check every change. Nothing is published.
+#
+# The tests read the OpenAPI spec, the Python surface snapshot and the golden
+# fixtures under typescript/, so changes there run this too. The runner's
+# preinstalled JDKs and Maven are used (no setup action); the build runs on the
+# oldest supported Java (17) and the current LTS (21).
+#
+# Actions are pinned to commit SHAs (the comment names the tag).
+name: java
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["java/**", "typescript/spec/**", "typescript/test/fixtures/**", ".github/workflows/java.yml"]
+  pull_request:
+    paths: ["java/**", "typescript/spec/**", "typescript/test/fixtures/**", ".github/workflows/java.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: java
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["17", "21"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Use the preinstalled JDK ${{ matrix.java }}
+        run: |
+          home_var="JAVA_HOME_${{ matrix.java }}_X64"
+          echo "JAVA_HOME=${!home_var}" >> "$GITHUB_ENV"
+      - run: java -version && mvn -version
+      - name: Compile (-Werror), enforcer, tests
+        run: mvn --batch-mode --no-transfer-progress verify
