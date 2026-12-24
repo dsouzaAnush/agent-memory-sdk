@@ -52,13 +52,14 @@ EXPECTED_PACKAGES = {
     "agentic_context_heroku",
     "agentic_context_fin",
     "agentic_context_strands",
+    "agentic_context_crewai",
 }
 
 # Framework extras that must NOT be advertised: the framework SDKs are neither
 # core deps nor opt-in extras — a single `pip install agent-context-sdk` is it.
 FORBIDDEN_EXTRAS = {
     "langgraph", "adk", "claude", "foundry", "openai",
-    "pydantic-ai", "semantic-kernel", "bedrock-agents", "strands", "all",
+    "pydantic-ai", "semantic-kernel", "bedrock-agents", "strands", "crewai", "all",
 }
 
 # The framework SDK distributions that must NOT appear as runtime dependencies.
@@ -74,6 +75,7 @@ FRAMEWORK_SDKS = (
     "semantic-kernel",
     "boto3",
     "strands-agents",
+    "crewai",
 )
 
 
@@ -287,6 +289,7 @@ FORBIDDEN_SDIST_SUBSTRINGS = (
     "/adapters/heroku/tests/",
     "/adapters/fin/tests/",
     "/adapters/strands/tests/",
+    "/adapters/crewai/tests/",
     "/adapters/adk/pyproject.toml",
     "/adapters/claude/pyproject.toml",
     "/adapters/langgraph/pyproject.toml",
@@ -299,6 +302,7 @@ FORBIDDEN_SDIST_SUBSTRINGS = (
     "/adapters/heroku/pyproject.toml",
     "/adapters/fin/pyproject.toml",
     "/adapters/strands/pyproject.toml",
+    "/adapters/crewai/pyproject.toml",
     "/adapters/adk/README.md",
     "/adapters/claude/README.md",
     "/adapters/langgraph/README.md",
@@ -311,6 +315,7 @@ FORBIDDEN_SDIST_SUBSTRINGS = (
     "/adapters/heroku/README.md",
     "/adapters/fin/README.md",
     "/adapters/strands/README.md",
+    "/adapters/crewai/README.md",
     "/adapters/README.md",
     # Dev-only smoke suite; never part of the published sdist.
     "/smoke/",
@@ -333,6 +338,7 @@ EXPECTED_SDIST_SUBSTRINGS = (
     "/adapters/heroku/src/agentic_context_heroku/__init__.py",
     "/adapters/fin/src/agentic_context_fin/__init__.py",
     "/adapters/strands/src/agentic_context_strands/__init__.py",
+    "/adapters/crewai/src/agentic_context_crewai/__init__.py",
     "/tests/",
     "/README.md",
     "/pyproject.toml",

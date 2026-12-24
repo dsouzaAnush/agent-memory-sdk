@@ -169,6 +169,17 @@
             "snapshot"
           ]
         },
+        "CrewAIAdapter": {
+          "kind": "class",
+          "methods": [
+            "default_tools",
+            "kickoff",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
+            "push",
+            "snapshot"
+          ]
+        },
         "FileLoginStateStore": {
           "kind": "class",
           "methods": [
@@ -624,6 +635,30 @@
             "release_sync",
             "set_context_mode",
             "start_session"
+          ]
+        }
+      }
+    },
+    "agentic_context_crewai": {
+      "source": "adapters/crewai/src/agentic_context_crewai/__init__.py",
+      "symbols": {
+        "CONTEXT_PACK_INSTRUCTION": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CONTEXT_PACK_TIMEOUT_S": {
+          "from": "agentic_context",
+          "kind": "reexport"
+        },
+        "CrewAIAdapter": {
+          "kind": "class",
+          "methods": [
+            "default_tools",
+            "kickoff",
+            "make_context_retrieval_tool",
+            "make_get_context_pack_tool",
+            "push",
+            "snapshot"
           ]
         }
       }

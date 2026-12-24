@@ -20,6 +20,7 @@ One subpackage per agent framework. Each adapter:
 | `agentic_context_heroku` | Heroku Managed Inference and Agents | HerokuAdapter |
 | `agentic_context_fin` | Intercom Fin | FinAdapter |
 | `agentic_context_strands` | AWS Strands Agents | StrandsAdapter |
+| `agentic_context_crewai` | CrewAI | CrewAIAdapter |
 | `agentic_context_otel` | OpenTelemetry (spans for Agent Memory calls, not a framework) | AgentMemoryInstrumentor |
 
 An adapter whose transcript fits Responses API items (user and assistant

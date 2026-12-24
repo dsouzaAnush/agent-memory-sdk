@@ -90,9 +90,27 @@ semantic-kernel = [
     "openai-agents>=0.3",
     "semantic-kernel>=1.48; python_version >= '3.11'",
 ]
+# CrewAI pins openai<3, which would hold openai-agents back in `dev`; its
+# adapter suite runs in its own environment the same way:
+#   uv sync --group crewai
+#   cd adapters/crewai && ../../.venv/bin/python -m pytest tests
+crewai = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+    "httpx>=0.27",
+    "openai-agents>=0.3",
+    # The adapter needs execution-scoped hooks (crewai.hooks.dispatch.scoped_hooks);
+    # its suite passes from 1.15.25 (1.15.20 fails the crew test).
+    "crewai>=1.15.25",
+]
 
 [tool.uv]
-conflicts = [[{ extra = "dev" }, { group = "semantic-kernel" }]]
+conflicts = [
+    [{ extra = "dev" }, { group = "semantic-kernel" }],
+    [{ extra = "dev" }, { group = "crewai" }],
+    [{ group = "semantic-kernel" }, { group = "crewai" }],
+]
 
 [project.urls]
 Homepage = "https://github.com/salesforce-misc/agent-context-sdk"
@@ -118,6 +136,7 @@ packages = [
     "adapters/pydantic_ai/src/agentic_context_pydantic_ai",
     "adapters/semantic_kernel/src/agentic_context_semantic_kernel",
     "adapters/strands/src/agentic_context_strands",
+    "adapters/crewai/src/agentic_context_crewai",
     "adapters/bedrock_agents/src/agentic_context_bedrock_agents",
     "adapters/agentforce/src/agentic_context_agentforce",
     "adapters/heroku/src/agentic_context_heroku",
@@ -149,6 +168,7 @@ only-include = [
     "adapters/pydantic_ai/src/agentic_context_pydantic_ai",
     "adapters/semantic_kernel/src/agentic_context_semantic_kernel",
     "adapters/strands/src/agentic_context_strands",
+    "adapters/crewai/src/agentic_context_crewai",
     "adapters/bedrock_agents/src/agentic_context_bedrock_agents",
     "adapters/agentforce/src/agentic_context_agentforce",
     "adapters/heroku/src/agentic_context_heroku",
