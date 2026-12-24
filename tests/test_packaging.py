@@ -51,13 +51,14 @@ EXPECTED_PACKAGES = {
     "agentic_context_agentforce",
     "agentic_context_heroku",
     "agentic_context_fin",
+    "agentic_context_strands",
 }
 
 # Framework extras that must NOT be advertised: the framework SDKs are neither
 # core deps nor opt-in extras — a single `pip install agent-context-sdk` is it.
 FORBIDDEN_EXTRAS = {
     "langgraph", "adk", "claude", "foundry", "openai",
-    "pydantic-ai", "semantic-kernel", "bedrock-agents", "all",
+    "pydantic-ai", "semantic-kernel", "bedrock-agents", "strands", "all",
 }
 
 # The framework SDK distributions that must NOT appear as runtime dependencies.
@@ -72,6 +73,7 @@ FRAMEWORK_SDKS = (
     "pydantic-ai-slim",
     "semantic-kernel",
     "boto3",
+    "strands-agents",
 )
 
 
@@ -284,6 +286,7 @@ FORBIDDEN_SDIST_SUBSTRINGS = (
     "/adapters/agentforce/tests/",
     "/adapters/heroku/tests/",
     "/adapters/fin/tests/",
+    "/adapters/strands/tests/",
     "/adapters/adk/pyproject.toml",
     "/adapters/claude/pyproject.toml",
     "/adapters/langgraph/pyproject.toml",
@@ -295,6 +298,7 @@ FORBIDDEN_SDIST_SUBSTRINGS = (
     "/adapters/agentforce/pyproject.toml",
     "/adapters/heroku/pyproject.toml",
     "/adapters/fin/pyproject.toml",
+    "/adapters/strands/pyproject.toml",
     "/adapters/adk/README.md",
     "/adapters/claude/README.md",
     "/adapters/langgraph/README.md",
@@ -306,6 +310,7 @@ FORBIDDEN_SDIST_SUBSTRINGS = (
     "/adapters/agentforce/README.md",
     "/adapters/heroku/README.md",
     "/adapters/fin/README.md",
+    "/adapters/strands/README.md",
     "/adapters/README.md",
     # Dev-only smoke suite; never part of the published sdist.
     "/smoke/",
@@ -327,6 +332,7 @@ EXPECTED_SDIST_SUBSTRINGS = (
     "/adapters/agentforce/src/agentic_context_agentforce/__init__.py",
     "/adapters/heroku/src/agentic_context_heroku/__init__.py",
     "/adapters/fin/src/agentic_context_fin/__init__.py",
+    "/adapters/strands/src/agentic_context_strands/__init__.py",
     "/tests/",
     "/README.md",
     "/pyproject.toml",

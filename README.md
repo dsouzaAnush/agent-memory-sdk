@@ -8,8 +8,8 @@
 
 | Added here | |
 |---|---|
-| Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin |
-| TypeScript SDK | The same client and auth, with LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, eve, Strands, Azure, Codex, Bedrock Agents, Agentforce, ElevenLabs, Fin, chat messages and OpenTelemetry adapters |
+| Python adapters | Pydantic AI, Semantic Kernel, Bedrock Agents, Agentforce, Heroku, Intercom Fin, Strands Agents |
+| TypeScript SDK | The same client and auth, with LangGraph, OpenAI, Claude, Google ADK, Vercel AI SDK, Mastra, eve, Strands, Azure, Codex, Bedrock Agents, Agentforce, ElevenLabs, Fin, chat messages and OpenTelemetry adapters |
 | Tests | A smoke tier that drives the adapters with a real model on Heroku Managed Inference |
 
 Give your AI agent the customer's context in every conversation, backed by
@@ -28,7 +28,7 @@ two things:
 
 ## Supported frameworks
 
-All eleven adapters ship in this one package. The last six are community adapters, only in this repository.
+All twelve adapters ship in this one package. The last seven are community adapters, only in this repository.
 
 | Framework | Adapter | Guide |
 |---|---|---|
@@ -43,6 +43,7 @@ All eleven adapters ship in this one package. The last six are community adapter
 | Agentforce | `AgentforceAdapter` | [agentforce.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/agentforce.md) |
 | Heroku Managed Inference and Agents | `HerokuAdapter` | [heroku.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/heroku.md) |
 | Intercom Fin | `FinAdapter` | [intercom-fin.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/intercom-fin.md) |
+| AWS Strands Agents | `StrandsAdapter` | [strands.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/strands.md) |
 | OpenTelemetry (Datadog, Langfuse, LangSmith, Arize, Honeycomb, Grafana, New Relic, ...) | `AgentMemoryInstrumentor` | [opentelemetry.md](https://github.com/dsouzaAnush/agent-memory-sdk/blob/main/docs/adapters/opentelemetry.md) |
 
 Running something else, or can't use SDK? Use [`AgentContextClient`](#any-other-runtime-agentcontextclient).

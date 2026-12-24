@@ -110,6 +110,14 @@ const runner = new InMemoryRunner({ agent, plugins: [adapter.plugin()] });
 await adapter.bindAuth(session.id, auth);
 ```
 
+**AWS Strands Agents** (`@anushdsouza/agent-memory-sdk/strands`)
+
+```ts
+const adapter = new StrandsAdapter({ agentId: 'support-bot' });
+const agent = new Agent({ model, systemPrompt: MY_PROMPT, tools: myTools, plugins: [adapter.plugin(sessionId, { auth })] });
+await agent.invoke('Where is my order?');
+```
+
 **No framework**: `AgentContextClient` is the adapter-free client
 ([docs/AGENT_CONTEXT_CLIENT.md](../docs/AGENT_CONTEXT_CLIENT.md)).
 
@@ -150,11 +158,19 @@ export default defineMemory({
 });
 ```
 
+**Mastra** (`@anushdsouza/agent-memory-sdk/mastra`): one processor, shared by every user; each request names its conversation and user in its `requestContext`.
+
+```ts
+const adapter = new MastraAdapter({ agentId: 'support-bot' });
+const memory = adapter.processor();
+const agent = new Agent({ id: 'support', name: 'Support', instructions: MY_PROMPT, model, tools: myTools, inputProcessors: [memory], outputProcessors: [memory] });
+await agent.generate(prompt, { requestContext: adapter.requestContext(sessionId, { auth }) });
+```
+
 | Entry | Framework | Shape |
 |---|---|---|
 | `./messages` | Any LLM API: Chat Completions and look-alikes, Anthropic, Gemini, Bedrock Converse, Responses, Realtime, Assistants, batches | `tools(format)`, `callTool`, `ingestMessages` |
 | `./otel` | Anything emitting OpenTelemetry GenAI spans; and any OTLP backend | `spanProcessor()` ingests GenAI spans (`auth` resolves each conversation's user); `AgentMemoryInstrumentor` / `instrumentAgentMemory` trace every Agent Memory call as GenAI memory spans ([guide](../docs/adapters/opentelemetry.md)) |
-| `./strands` | AWS Strands Agents | `plugin(sessionId, { auth })` |
 | `./bedrock-agents` | Amazon Bedrock Agents (`InvokeAgent`) | `actionGroup()`, `invoke(text, { sessionId, auth })`, `pushInvocations` |
 | `./azure` | Azure AI Foundry Agent Service (Responses API) | `respond(input, { conversationId, agentName, auth })` |
 | `./claude-managed-agents` | Claude Managed Agents | `answerToolUse`, `ingestSession`, `handleWebhook` |

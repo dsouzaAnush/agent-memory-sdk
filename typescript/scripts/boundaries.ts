@@ -36,6 +36,7 @@ export const ENTRY_PEERS: Record<string, string[]> = {
   './messages': [],
   './otel': [],
   './strands': ['@strands-agents/sdk'],
+  './mastra': ['@mastra/core'],
   './azure': ['@azure/ai-projects', 'openai'],
   './claude-managed-agents': ['@anthropic-ai/sdk'],
   './codex': ['@openai/codex-sdk'],

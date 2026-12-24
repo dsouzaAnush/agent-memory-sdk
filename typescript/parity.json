@@ -183,6 +183,9 @@
         },
         "SemanticKernelAdapter": {
           "na": "Semantic Kernel has no maintained TypeScript SDK"
+        },
+        "StrandsAdapter": {
+          "na": "subpath export ./strands: importing the core never loads a framework SDK"
         }
       }
     },
@@ -459,6 +462,30 @@
         },
         "capture_content_from_env": {
           "ts": "captureContentFromEnv"
+        }
+      }
+    },
+    "agentic_context_strands": {
+      "entry": "./strands",
+      "symbols": {
+        "PLUGIN_NAME": {
+          "ts": "PLUGIN_NAME"
+        },
+        "StrandsAdapter": {
+          "ts": "StrandsAdapter",
+          "methods": {
+            "default_tools": "tools",
+            "make_context_retrieval_tool": {
+              "na": "tools() returns the recall tool, and the pack tool when contextPacks is given"
+            },
+            "make_get_context_pack_tool": {
+              "na": "tools() returns the recall tool, and the pack tool when contextPacks is given"
+            },
+            "snapshot": "recordsFromMessages"
+          }
+        },
+        "items_from_messages": {
+          "na": "TypeScript has no Responses-items layer (ItemsAdapterBase); messages map straight to records with recordsFromMessages"
         }
       }
     }
