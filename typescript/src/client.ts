@@ -123,6 +123,7 @@ export class ContextClient {
   private readonly fetchImpl?: typeof fetch;
   private readonly baseUrl?: string;
   private resolvedBaseUrl?: Promise<string>;
+  private discoveredBaseUrl?: string;
 
   constructor(opts: ContextClientOptions) {
     if (opts.baseUrl !== undefined && !/^https?:\/\//.test(opts.baseUrl)) {
@@ -483,13 +484,19 @@ export class ContextClient {
     return this.baseUrlOnce();
   }
 
+  /** The Context Service URL if it is already known (given, or discovered by an earlier call); never starts discovery. */
+  knownBaseUrl(): string | undefined {
+    return this.baseUrl ?? this.discoveredBaseUrl;
+  }
+
   private baseUrlOnce(): Promise<string> {
-    this.resolvedBaseUrl ??= (async () => this.baseUrl ?? (await (this.auth as TokenProvider & { getBaseUrl(): Promise<string> }).getBaseUrl()))().catch(
-      (error) => {
-        this.resolvedBaseUrl = undefined; // a failed discovery is retried on the next call, not cached
-        throw error;
-      },
-    );
+    this.resolvedBaseUrl ??= (async () => {
+      if (this.baseUrl) return this.baseUrl;
+      return (this.discoveredBaseUrl = await (this.auth as TokenProvider & { getBaseUrl(): Promise<string> }).getBaseUrl());
+    })().catch((error) => {
+      this.resolvedBaseUrl = undefined; // a failed discovery is retried on the next call, not cached
+      throw error;
+    });
     return this.resolvedBaseUrl;
   }
 }

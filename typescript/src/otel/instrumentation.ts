@@ -262,10 +262,9 @@ export function instrumentAgentMemory(opts: AgentMemoryInstrumentationOptions): 
                 if (read?.count !== undefined) span.setAttribute('gen_ai.memory.record.count', read.count);
                 if (capture && read?.records?.length) span.setAttribute('gen_ai.memory.records', JSON.stringify(read.records));
               });
-              if (plan.kind === SPAN_KIND_CLIENT) {
-                const server = serverAttributes(await this.getBaseUrl().catch(() => ''));
-                safely(() => Object.entries(server).forEach(([k, v]) => span.setAttribute(k, v)));
-              }
+              // Only a URL the call already resolved: a no-op (empty write) must not start discovery.
+              const baseUrl = plan.kind === SPAN_KIND_CLIENT ? this.knownBaseUrl() : undefined;
+              if (baseUrl) safely(() => Object.entries(serverAttributes(baseUrl)).forEach(([k, v]) => span.setAttribute(k, v)));
               return value;
             } catch (error) {
               safely(() => {

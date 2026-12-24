@@ -200,6 +200,23 @@ describe('instrumentAgentMemory', () => {
     expect(() => instrumentor.instrument({})).toThrow(/tracer or tracerProvider/);
   });
 
+  it('a no-op write never starts base-URL discovery to fill server.address', async () => {
+    const exporter = new InMemorySpanExporter();
+    const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+    undo.push(instrumentAgentMemory({ tracerProvider: provider }));
+    let discoveries = 0;
+    const auth = { getToken: async () => 'tok', getBaseUrl: async () => (discoveries++, BASE) };
+    const client = new ContextClient({ auth, fetch: stubFetch().fetchImpl });
+
+    await client.createMemories(caller, []);
+    expect(discoveries).toBe(0);
+    expect(exporter.getFinishedSpans()[0]!.attributes).not.toHaveProperty('server.address');
+
+    await client.createMemories(caller, ['likes tea']);
+    expect(discoveries).toBe(1);
+    expect(exporter.getFinishedSpans()[1]!.attributes['server.address']).toBe('beacon.example.com');
+  });
+
   it('a tracer that throws never fails the call', async () => {
     const broken: TracerLike = {
       startActiveSpan() {
