@@ -41,6 +41,7 @@ function comparable(r: AceRecord) {
     if (v === undefined || v === null || k === 'timestamp') continue;
     out[k] = v;
   }
+  out.category = r.category ?? 'Message'; // the Python model's default
   return out;
 }
 
@@ -200,6 +201,16 @@ describe('BedrockAgentsAdapter.invoke', () => {
     const t = await setup([]);
     await expect(t.ace.invoke(undefined, { sessionId: 'ses-11', auth: testAuth('f'), invocationId: 'nope' })).rejects.toThrow('needs returnControlResults');
     expect(t.requests).toHaveLength(0);
+    await t.ace.close();
+  });
+
+  it('ending the session drops a held round', async () => {
+    const t = await setup([[{ returnControl: { invocationId: 'inv-12', invocationInputs: [memoryCall('tier')] } }]]);
+    const auth = testAuth('gil');
+    await t.ace.invoke('Tier?', { sessionId: 'ses-12', auth, maxRoundTrips: 1 });
+    await t.ace.endSession('ses-12');
+    await expect(t.ace.invoke(undefined, { sessionId: 'ses-12', auth, invocationId: 'inv-12' })).rejects.toThrow('needs returnControlResults');
+    expect(t.requests).toHaveLength(1);
     await t.ace.close();
   });
 

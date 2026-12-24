@@ -41,6 +41,7 @@
 import { createHash } from 'node:crypto';
 import { InvokeAgentCommand, type BedrockAgentRuntimeClient, type InvokeAgentCommandInput, type ResponseStream } from '@aws-sdk/client-bedrock-agent-runtime';
 import { toText } from '../mappers/responses-items.ts';
+import type { PerCallAuth } from '../connections.ts';
 import type { AceRecord } from '../models.ts';
 import { pyJsonDumps } from '../py-json.ts';
 import {
@@ -177,7 +178,6 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
     if (invocation.inputText)
       add(`${turnId}-${number}-input`, 'user_message', undefined, {
         participant_id: opts.ownerParticipantId,
-        category: 'Message',
         content: invocation.inputText,
       });
     const state = invocation.sessionState ?? {};
@@ -223,7 +223,7 @@ export function recordsFromInvocations(invocations: ReadonlyArray<BedrockInvocat
     }
   });
   const text = answer.join('');
-  if (text.trim()) add(`${turnId}-answer`, 'agent_response', undefined, { participant_id: agent, category: 'Message', content: text });
+  if (text.trim()) add(`${turnId}-answer`, 'agent_response', undefined, { participant_id: agent, content: text });
   return records;
 }
 
@@ -320,7 +320,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
   readonly actionGroupName: string;
   readonly contextAttribute: string;
   /** (session, auth) → [invocationId, memory results held while the caller answers its own action groups]. */
-  private readonly held = new Map<string, Map<unknown, [string, Obj[]]>>();
+  private readonly held = new Map<string, Map<unknown, [string | undefined, Obj[]]>>();
 
   constructor({
     client,
@@ -411,15 +411,15 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     // Held results go with the caller's own, or alone when the caller
     // resumes (undefined text) a round that ran out of round trips.
     if (held && (invocationId === undefined || invocationId === held[0]) && (results.length || inputText === undefined)) {
-      invocationId = held[0] || invocationId;
+      invocationId = held[0];
       // Our action group's calls are answered already: drop any answer the caller gave them.
       results = [...held[1], ...results.filter((r) => unwrap(r).actionGroup !== this.actionGroupName)];
     } else if (inputText === undefined && !results.length) {
       throw new Error(
-        'BedrockAgentsAdapter.invoke(undefined, ...) needs returnControlResults, or the ' + 'invocationId of a round handed back with turn.returnControl',
+        'BedrockAgentsAdapter.invoke(undefined, ...) needs returnControlResults, or the invocationId of a round handed back with turn.returnControl',
       );
     }
-    this.held.get(sessionId)?.delete(opts.auth);
+    this.forget(sessionId, opts.auth);
 
     const invocations: BedrockInvocation[] = [];
     const allEvents: Obj[] = [];
@@ -428,7 +428,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     let control: Obj | undefined;
     const hold = (id: string | undefined, memoryResults: Obj[]) => {
       if (!this.held.has(sessionId)) this.held.set(sessionId, new Map());
-      this.held.get(sessionId)!.set(opts.auth, [id ?? '', memoryResults]);
+      this.held.get(sessionId)!.set(opts.auth, [id, memoryResults]);
     };
     try {
       for (let round = 0; round < Math.max(1, opts.maxRoundTrips ?? 5); round++) {
@@ -482,6 +482,30 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
       .map((e) => chunkText(e.chunk.bytes))
       .join('');
     return { text: answer, sessionId, events: allEvents, returnControl: pending };
+  }
+
+  /** Drop `auth`'s held answers in `sessionId`, and the session's entry once it is empty. */
+  private forget(sessionId: string, auth: unknown): void {
+    const bySession = this.held.get(sessionId);
+    if (bySession?.delete(auth) && !bySession.size) this.held.delete(sessionId);
+  }
+
+  /** Also forget that user's held round-trip answers. */
+  override async release(auth: PerCallAuth): Promise<void> {
+    for (const sessionId of [...this.held.keys()]) this.forget(sessionId, auth);
+    await super.release(auth);
+  }
+
+  /** Also forget the conversation's held round-trip answers. */
+  override async endSession(sessionId: string): Promise<void> {
+    this.held.delete(sessionId);
+    await super.endSession(sessionId);
+  }
+
+  /** Also forget every held round-trip answer. */
+  override async close(): Promise<void> {
+    this.held.clear();
+    await super.close();
   }
 
   private async answer(invocation: Obj, sessionId: string, call: CallOptions, contextPacks?: ContextPackToolOptions): Promise<Obj> {

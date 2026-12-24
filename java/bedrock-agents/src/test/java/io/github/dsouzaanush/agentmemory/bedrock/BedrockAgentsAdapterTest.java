@@ -232,6 +232,21 @@ class BedrockAgentsAdapterTest {
   }
 
   @Test
+  void endingTheSessionDropsAHeldRound() {
+    FakeBedrock bedrock = new FakeBedrock(List.of(List.of(control("inv-12", memoryCall("tier")))));
+    adapter = new BedrockAgentsAdapter(options, bedrock, "AG", "AL");
+    ContextAuth gil = beacon.contextAuth("gil");
+
+    adapter.invoke("Tier?", InvokeOptions.builder("s12", CallOptions.of(gil)).maxRoundTrips(1).build());
+    adapter.endSession("s12");
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> adapter.invoke(null, InvokeOptions.builder("s12", CallOptions.of(gil)).invocationId("inv-12").build()));
+    assertTrue(e.getMessage().contains("needs returnControlResults"));
+  }
+
+  @Test
   void heldResultsArePerAuthObject() {
     FakeBedrock bedrock = new FakeBedrock(List.of(List.of(control("inv-8", memoryCall("r"), function("orders", "refund"))), List.of(chunk("x"))));
     adapter = new BedrockAgentsAdapter(options, bedrock, "AG", "AL");
