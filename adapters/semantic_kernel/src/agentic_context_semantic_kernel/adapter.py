@@ -245,7 +245,9 @@ class SemanticKernelAdapter(ItemsAdapterBase):
         user = self.check_auth(auth)
         adapter = self
 
-        @functions.kernel_function(name=RECALL_TOOL_NAME, description=RECALL_TOOL_DESCRIPTION)
+        # semantic-kernel is optional and imported at call time, so the decorator is untyped here.
+        @functions.kernel_function(  # type: ignore[untyped-decorator]
+            name=RECALL_TOOL_NAME, description=RECALL_TOOL_DESCRIPTION)
         async def recall(topic: Annotated[str, RECALL_TOPIC_DESCRIPTION] = "") -> str:
             return await adapter.recall(session_id, owner_id, user, topic)
 

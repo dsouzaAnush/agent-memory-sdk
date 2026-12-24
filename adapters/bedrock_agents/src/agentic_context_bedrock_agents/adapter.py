@@ -106,7 +106,8 @@ def _unwrap(entry: dict[str, Any]) -> dict[str, Any]:
     """``{"functionInvocationInput": {...}}`` / ``{"functionResult": {...}}`` → the inner dict."""
     for key in ("functionInvocationInput", "apiInvocationInput", "functionResult", "apiResult"):
         if key in entry:
-            return entry[key]
+            inner: dict[str, Any] = entry[key]
+            return inner
     return entry
 
 

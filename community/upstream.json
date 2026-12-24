@@ -1,0 +1,31 @@
+{
+  "upstream": "https://github.com/salesforce-misc/agent-context-sdk",
+  "tag": "v0.11.0",
+  "commit": "da4082f083fc532cd02efdfd8e3bdab00cf2e472",
+  "adapters": [
+    "adk",
+    "claude",
+    "foundry",
+    "langgraph",
+    "openai"
+  ],
+  "files": {
+    "src/agentic_context/__init__.py": "9bde92c971a2d5a717ba3af692590791c65cc1f8",
+    "src/agentic_context/_connections.py": "7dce21f4ca9c024512b425a18f6c1cb8e408b53e",
+    "src/agentic_context/_pkce.py": "9fb0e2352236516048c5d6f021e1ed2b9951f9b6",
+    "src/agentic_context/_retry.py": "500a78371b9e8440e99afe64ff0155e839353a1f",
+    "src/agentic_context/ace_sdk_client.py": "ff12e72c5644076e0828f8409b3f0f5e2db386ec",
+    "src/agentic_context/ace_sdk_tool_specs.py": "4221109019f162f78a94e8131580d95739dc3b38",
+    "src/agentic_context/auth.py": "681ad3bb8eaed2022ca8ddc9f2fbfe7baf55d4bd",
+    "src/agentic_context/callbacks.py": "043019039e20f53071ce0ccad4bcac3d7c31bd95",
+    "src/agentic_context/client.py": "52a2c29002eb1908a40e8a2719d85adf366148bd",
+    "src/agentic_context/client_async.py": "0be9647309361a7f918ab29ea3cc86de6d58c6ea",
+    "src/agentic_context/lineage.py": "ea0f1ba921b2ca7962789274971190837e782cf0",
+    "src/agentic_context/models.py": "9b22002e2ecb7d3fc7aed69fd1f9d460f25ca179",
+    "src/agentic_context/py.typed": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "src/agentic_context/retrieval.py": "80385bdf2b7ac566ecb5cba4ccd7517b63f50aa2",
+    "src/agentic_context/session.py": "7f82b3effaf8466c59791980eaeccc8241e37fc3",
+    "src/agentic_context/skills/ace-mid-turn-tools/SKILL.md": "0d3894789393add6441473ce09ca6617a4becbc5",
+    "src/agentic_context/stores.py": "7d8978eed983841e73f89e1e4f05277e50a4a97e"
+  }
+}

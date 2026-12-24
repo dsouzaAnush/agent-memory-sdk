@@ -298,7 +298,8 @@ class FinAdapter(ItemsAdapterBase):
         )
         if response.status_code >= 300:
             raise RuntimeError(f"Intercom conversation fetch failed with HTTP {response.status_code}")
-        return response.json()
+        conversation: dict[str, Any] = response.json()
+        return conversation
 
     # ─── Ingestion ────────────────────────────────────────────────
 
