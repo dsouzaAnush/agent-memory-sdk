@@ -391,6 +391,25 @@
       "expected": {}
     },
     {
+      "name": "json float scalar",
+      "raw_params": "1.0",
+      "query": "q",
+      "defaults": {
+        "value": "kept"
+      },
+      "expected": {
+        "value": "kept",
+        "query": "q"
+      }
+    },
+    {
+      "name": "json exponent scalar",
+      "raw_params": "1e5",
+      "query": "",
+      "defaults": {},
+      "expected": {}
+    },
+    {
       "name": "json scalar",
       "raw_params": "42",
       "query": "",

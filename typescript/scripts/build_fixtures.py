@@ -185,6 +185,8 @@ PACK_PARAM_CASES: list[tuple[str, Any, str, dict[str, Any]]] = [
     ("defaults overridden", {"region": "US"}, "", {"region": "EU", "tier": "gold", "skip": None}),
     ("not json", "{oops", "q", {"region": "EU"}),
     ("json array", "[1, 2]", "", {}),
+    ("json float scalar", "1.0", "q", {"value": "kept"}),
+    ("json exponent scalar", "1e5", "", {}),
     ("json scalar", "42", "", {}),
     ("blank string", "   ", "q", {}),
     ("none", None, "q", {}),

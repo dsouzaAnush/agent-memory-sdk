@@ -287,7 +287,8 @@ export function contextPackParams(rawParams: unknown, query: string, defaults: R
   } else if (typeof rawParams === 'string' && rawParams.trim()) {
     try {
       const loaded: unknown = pyJsonParse(rawParams);
-      if (loaded && typeof loaded === 'object' && !Array.isArray(loaded)) parsed = loaded as Record<string, unknown>;
+      // A plain object only: a float scalar ('1.0') parses to an internal wrapper object.
+      if (loaded && Object.getPrototypeOf(loaded) === Object.prototype) parsed = loaded as Record<string, unknown>;
     } catch {
       // Not JSON: no params.
     }
