@@ -209,4 +209,17 @@ describe('generated MCP server', () => {
     expect(req.headers.get('agent_id')).toBe('agent-1');
     expect(JSON.parse(req.body!)).toEqual({ memories: [{ content: 'likes tea' }] });
   });
+
+  it('binds the conversation owner in write bodies, overriding the model', async () => {
+    const { client, sent } = await connect({ allowWrites: true, respond: () => Response.json({ conversationId: 'c1' }) });
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'conversations_create')!;
+    expect(JSON.stringify(tool.inputSchema)).not.toContain('conversationOwnerId');
+    const result = await client.callTool({
+      name: 'conversations_create',
+      arguments: { body: { conversationId: 'c1', conversationOwnerId: 'victim', ownerType: 'employee' } },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(JSON.parse(sent[0]!.body!)).toMatchObject({ conversationId: 'c1', conversationOwnerId: 'owner-1' });
+    expect(JSON.parse(sent[0]!.body!).ownerType).not.toBe('employee');
+  });
 });

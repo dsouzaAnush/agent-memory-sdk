@@ -123,6 +123,7 @@ function without(schema: ObjectSchema, names: string[]): ObjectSchema | undefine
 function withoutBound(tool: Tool, bound: Bound, readOnly: boolean): Tool {
   const schema = tool.inputSchema as ObjectSchema;
   const properties: JsonObject = { ...schema.properties };
+  const defs: JsonObject = { ...schema.$defs };
   let required = [...(schema.required ?? [])];
   for (const [location, values] of Object.entries(bound) as [Location, Record<string, string>][]) {
     let part = properties[location] as ObjectSchema | undefined;
@@ -132,11 +133,17 @@ function withoutBound(tool: Tool, bound: Bound, readOnly: boolean): Tool {
     const kept = without(part, Object.keys(values));
     if (kept) properties[location] = kept;
     else delete properties[location];
+    // The stripped copy is inlined; drop the original definition if nothing else points at it.
+    if (ref && !JSON.stringify({ properties, $defs: { ...schema.$defs, [ref]: undefined } }).includes(`"#/$defs/${ref}"`)) delete defs[ref];
     if (!kept?.required?.length && location !== 'body') required = required.filter((name) => name !== location);
   }
   // A read-only POST (x-agent-memory-read-only) is listed as the read it is.
   const annotations = readOnly && !tool.annotations?.readOnlyHint ? { ...tool.annotations, readOnlyHint: true, destructiveHint: false } : tool.annotations;
-  return { ...tool, inputSchema: { ...schema, properties, required } as Tool['inputSchema'], ...(annotations && { annotations }) };
+  return {
+    ...tool,
+    inputSchema: { ...schema, properties, required, ...(schema.$defs && { $defs: defs }) } as Tool['inputSchema'],
+    ...(annotations && { annotations }),
+  };
 }
 
 /** The call's arguments with the binding set: bound values win over anything passed. */
@@ -144,7 +151,9 @@ function bindArgs(args: Args, bound: Bound): Args {
   const out: JsonObject = { ...args };
   for (const [location, values] of Object.entries(bound)) {
     const given = args[location];
-    if (location === 'body' && (typeof given !== 'object' || given === null || Array.isArray(given))) continue;
+    // A missing body still carries the bound identity; a non-object body has nowhere to put it.
+    if (location === 'body' && given !== undefined && (typeof given !== 'object' || given === null || Array.isArray(given)))
+      throw new Error('This tool binds identity fields in the request body, so the body must be a JSON object.');
     out[location] = { ...(given as JsonObject | undefined), ...values };
   }
   return out;

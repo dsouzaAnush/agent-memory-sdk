@@ -333,6 +333,16 @@ export const tools: readonly Tool[] = [
             "binding": "agentId",
             "location": "header",
             "wire": "agent_id"
+          },
+          {
+            "binding": "ownerId",
+            "location": "body",
+            "wire": "conversationOwnerId"
+          },
+          {
+            "binding": "ownerType",
+            "location": "body",
+            "wire": "ownerType"
           }
         ]
       },

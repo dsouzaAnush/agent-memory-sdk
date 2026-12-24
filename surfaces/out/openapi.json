@@ -105,6 +105,16 @@
             "location": "header",
             "wire": "agent_id",
             "binding": "agentId"
+          },
+          {
+            "location": "body",
+            "wire": "conversationOwnerId",
+            "binding": "ownerId"
+          },
+          {
+            "location": "body",
+            "wire": "ownerType",
+            "binding": "ownerType"
           }
         ]
       },
@@ -543,6 +553,16 @@
             "location": "header",
             "wire": "agent_id",
             "binding": "agentId"
+          },
+          {
+            "location": "body",
+            "wire": "conversationOwnerId",
+            "binding": "ownerId"
+          },
+          {
+            "location": "body",
+            "wire": "ownerType",
+            "binding": "ownerType"
           }
         ]
       }
@@ -684,6 +704,11 @@
             "location": "header",
             "wire": "agent_id",
             "binding": "agentId"
+          },
+          {
+            "location": "body",
+            "wire": "conversationOwnerId",
+            "binding": "ownerId"
           }
         ]
       }
@@ -2611,10 +2636,12 @@
             "type": "string"
           },
           "conversationOwnerId": {
-            "type": "string"
+            "type": "string",
+            "x-agent-memory-binding": "ownerId"
           },
           "ownerType": {
-            "$ref": "#/components/schemas/OwnerType"
+            "$ref": "#/components/schemas/OwnerType",
+            "x-agent-memory-binding": "ownerType"
           },
           "name": {
             "type": "string"
@@ -2712,10 +2739,12 @@
             "type": "string"
           },
           "conversationOwnerId": {
-            "type": "string"
+            "type": "string",
+            "x-agent-memory-binding": "ownerId"
           },
           "ownerType": {
-            "$ref": "#/components/schemas/OwnerType"
+            "$ref": "#/components/schemas/OwnerType",
+            "x-agent-memory-binding": "ownerType"
           },
           "participants": {
             "type": "array",
@@ -2742,7 +2771,8 @@
           },
           "conversationOwnerId": {
             "type": "string",
-            "x-ace-extension": "Sent by the SDKs; not in the published entries table."
+            "x-ace-extension": "Sent by the SDKs; not in the published entries table.",
+            "x-agent-memory-binding": "ownerId"
           },
           "entries": {
             "type": "array",

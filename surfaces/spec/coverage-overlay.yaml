@@ -542,3 +542,10 @@ actions:
     update: { x-agent-memory-binding: ownerId }
   - target: $.components.schemas.ContextPackRequest.properties.owner_type
     update: { x-agent-memory-binding: ownerType }
+  # The conversation owner is identity too. (dataspaceName in agent and memory
+  # category bodies stays an argument: choosing the data space is what those
+  # admin configuration writes are for.)
+  - target: "$.components.schemas['CreateConversationRequest','CreateSessionRequest','AddEntriesRequest'].properties.conversationOwnerId"
+    update: { x-agent-memory-binding: ownerId }
+  - target: "$.components.schemas['CreateConversationRequest','CreateSessionRequest'].properties.ownerType"
+    update: { x-agent-memory-binding: ownerType }

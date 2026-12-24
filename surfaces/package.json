@@ -9,7 +9,7 @@
   },
   "scripts": {
     "generate": "tsx scripts/generate.ts",
-    "check:generated": "tsx scripts/generate.ts && git diff --exit-code -- out",
+    "check:generated": "tsx scripts/generate.ts && git add --intent-to-add out && git diff --exit-code --stat -- out",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run check:generated"

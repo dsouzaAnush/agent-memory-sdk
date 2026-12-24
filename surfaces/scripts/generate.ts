@@ -95,9 +95,10 @@ function stamp(document: Node): void {
         if (typeof binding === 'string') bindings.push({ location: String(parameter.in), wire: String(parameter.name), binding });
       }
       const body = deref(deref(operation.requestBody)?.content && (deref(operation.requestBody).content as Node)['application/json'])?.schema;
-      for (const [wire, property] of Object.entries((deref(body)?.properties as Record<string, Node>) ?? {})) {
+      for (const [wire, node] of Object.entries((deref(body)?.properties as Record<string, Node>) ?? {})) {
+        const property = deref(node);
         bound(property, property);
-        const binding = property['x-agent-memory-binding'];
+        const binding = node['x-agent-memory-binding'] ?? property['x-agent-memory-binding'];
         if (typeof binding === 'string') bindings.push({ location: 'body', wire, binding });
       }
       if (bindings.length) operation['x-agent-memory-bindings'] = bindings;
