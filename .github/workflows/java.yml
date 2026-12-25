@@ -40,6 +40,13 @@ jobs:
         run: |
           home_var="JAVA_HOME_${{ matrix.java }}_X64"
           echo "JAVA_HOME=${!home_var}" >> "$GITHUB_ENV"
+      # Without the cache every run downloads every artifact from Maven Central,
+      # which sometimes answers 429 and fails the build before any test runs.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('java/**/pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-
       - run: java -version && mvn -version
       - name: Compile (-Werror), enforcer, tests
         run: mvn --batch-mode --no-transfer-progress verify
