@@ -15,7 +15,8 @@ follows [Semantic Versioning](https://semver.org/).
   the memory operations. The SDKs still send 200 and both profile fields.
 - **TypeScript (breaking for callers that passed `deep`, `medium`, `high` or
   `query`)**: `ContextQuery` drops `query` and takes `mode`,
-  `latency_sensitivity` and `token_budget` from the generated `GetContextRequest`; the OpenTelemetry `getContext` span no longer
+  `latency_sensitivity` and `token_budget` from the generated `GetContextRequest`; `api.PassThrough` moves to `api.memory.PassThrough` now
+  that conversation delete has a typed response; the OpenTelemetry `getContext` span no longer
   sets `gen_ai.memory.query.text`. Generated CLI, docs and MCP surfaces are
   regenerated.
 

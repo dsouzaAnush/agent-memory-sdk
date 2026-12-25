@@ -106,9 +106,6 @@ actions:
         command: ace memory read
         order: [profile-id, profile-type, category, agent-id, page-size, page-token, include-metadata]
         together: [[profile-id, profile-type]]
-  # The spec sets no bounds; the CLI checks 1-200 as on the other runtime lists.
-  - target: "$.paths['/api/v1/agentic/memory'].get.parameters[?(@.name=='page_size')]"
-    update: { x-agent-memory-cli: { min: 1, max: 200 } }
   - target: "$.paths['/api/v1/agentic/memory'].get.parameters[?(@.name=='is_unified')]"
     update: { x-agent-memory-cli: { hide: true } }
   # One POST, two commands: the body shape decides create or update.
