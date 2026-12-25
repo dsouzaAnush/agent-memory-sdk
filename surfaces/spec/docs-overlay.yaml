@@ -57,11 +57,19 @@ actions:
   # for each, and the generated page sits at create. The examples use
   # sys_PROFILE_FACT, which is profile-scoped, so they send the profile.
   - target: "$.paths['/api/v1/agentic/memory'].get"
-    update: { x-agent-memory-docs: { page: memory/read, title: Read memories, order: 1, exampleParams: [profile_id, profile_type], source: 'sf-api:read-memories.html' } }
+    update:
+      {
+        x-agent-memory-docs:
+          { page: memory/read, title: Read memories, order: 1, exampleParams: [profile_id, profile_type], source: 'sf-api:read-memories.html' },
+      }
   - target: "$.paths['/api/v1/agentic/memory/{memoryId}'].get"
     update: { x-agent-memory-docs: { title: Get memory by ID, order: 2, exampleParams: [profile_id, profile_type], source: 'sf-api:get-memory.html' } }
   - target: "$.paths['/api/v1/agentic/memory'].post"
-    update: { x-agent-memory-docs: { page: memory/create, title: Create or update memories, order: 4, exampleParams: [profile_id, profile_type], source: 'sf-api:create-memories.html' } }
+    update:
+      {
+        x-agent-memory-docs:
+          { page: memory/create, title: Create or update memories, order: 4, exampleParams: [profile_id, profile_type], source: 'sf-api:create-memories.html' },
+      }
   - target: "$.paths['/api/v1/agentic/memory'].delete"
     update: { x-agent-memory-docs: { title: Delete memories, order: 6, exampleParams: [profile_id, profile_type], source: 'sf-api:delete-memories.html' } }
 
