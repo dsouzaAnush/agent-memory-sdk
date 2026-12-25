@@ -501,7 +501,7 @@
     },
     "agentic_context_llamaindex": {
       "entry": null,
-      "pending": "not ported yet: a TypeScript adapter would target LlamaIndex.TS (llamaindex on npm)"
+      "na": "LlamaIndex.TS is deprecated and unmaintained (repo notice and npm deprecation of @llamaindex/core and @llamaindex/workflow, 2026-12)"
     }
   }
 }

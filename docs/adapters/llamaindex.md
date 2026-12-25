@@ -2,6 +2,8 @@
 
 Community adapter: in this repository, not in the upstream
 [salesforce-misc/agent-context-sdk](https://github.com/salesforce-misc/agent-context-sdk).
+Python only: LlamaIndex.TS is deprecated and no longer maintained, so there is no
+TypeScript port.
 
 | | |
 |---|---|
