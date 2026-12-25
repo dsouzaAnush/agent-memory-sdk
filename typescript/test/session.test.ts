@@ -277,4 +277,14 @@ describe('SessionManager delivery', () => {
     await Promise.all([mgr.close(), bound.close()]);
     expect(fake.entries()).toHaveLength(1);
   });
+
+  it('close leaves no timer behind, so the process can exit', async () => {
+    vi.useFakeTimers();
+    try {
+      await manager('http://beacon.test', 'tok').close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -201,7 +201,12 @@ export class SessionManager {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await Promise.race([this.flush(), sleep(CLOSE_BUDGET_MS)]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const budget = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, CLOSE_BUDGET_MS);
+    });
+    await Promise.race([this.flush(), budget]);
+    clearTimeout(timer); // a live timer would keep the process up for the rest of the budget
   }
 
   // ── internals ────────────────────────────────────────────────────────────
