@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { ContextResponse, OwnerType } from './api-types.ts';
 import { UserContextAuth } from './auth.ts';
+import type { ContextClient } from './client.ts';
 import { AdapterConnections, checkOwnerId, checkSessionOwner, knownOwner, requireAuth, userOwner, type Connection, type PerCallAuth } from './connections.ts';
 import { toEntries, type AceRecord } from './models.ts';
 import { PackCatalog } from './retrieval.ts';
@@ -457,7 +458,7 @@ export class ContextRuntime {
 
   /**
    * {@link seededContext} and, unless `withPacks` is false, {@link contextPackBlock},
-   * read together: they are independent, so a first turn waits for one, not both.
+   * read together: they are independent, so a first turn waits for the slowest read, not their sum.
    */
   seededWithPacks(resolved: Resolved, formatter: ContextFormatter, withPacks = true): Promise<[string, string]> {
     return Promise.all([this.seededContext(resolved, formatter), withPacks ? this.contextPackBlock(resolved) : '']);
@@ -699,28 +700,38 @@ export class ContextRuntime {
    * turn, on any turn once it is older than `contextPackCatalogTtlMs` (when
    * set), and every `CATALOG_RETRY_MS` while no fetch has loaded. A failure
    * keeps the cached catalog (or the pinned ids) and waits for the next one.
+   *
+   * The session's pack instruction is read at the same time (as the official
+   * adapters do) when packs are known or no catalog has loaded, so
+   * `catalog.prompt.get` answers from the pinned text afterwards. A caller
+   * that never shows the instruction passes `instruction: false`.
    */
-  async refreshCatalog(resolved: Resolved): Promise<PackCatalog> {
+  async refreshCatalog(resolved: Resolved, { instruction = true }: { instruction?: boolean } = {}): Promise<PackCatalog> {
     const catalog = await this.catalogFor(resolved.conn);
     const sid = resolved.sessionId;
     if (!sid) return catalog;
     const isOpen = !this.catalogFetched.has(sid);
     this.catalogFetched.add(sid);
     const missing = !catalog.loaded && (catalog.fetchedAt === null || performance.now() - catalog.fetchedAt >= CATALOG_RETRY_MS);
-    if (!isOpen && !missing && !catalog.isStale(this.catalogTtlMs)) return catalog;
+    const due = isOpen || missing || catalog.isStale(this.catalogTtlMs);
+    const early = instruction && (catalog.allowedIds.size > 0 || (due && !catalog.loaded));
+    await Promise.all([due && this.fetchCatalog(catalog, resolved.conn), early && catalog.prompt.get(sid, resolved.conn.client)]);
+    return catalog;
+  }
+
+  private async fetchCatalog(catalog: PackCatalog, conn: Connection): Promise<void> {
     // Set before the fetch: a failed refresh waits a full TTL before the next.
     catalog.fetchedAt = performance.now();
-    let list: Awaited<ReturnType<typeof resolved.conn.client.getContextPackList>>;
+    let list: Awaited<ReturnType<ContextClient['getContextPackList']>>;
     try {
-      list = await resolved.conn.client.getContextPackList(this.agentId);
+      list = await conn.client.getContextPackList(this.agentId);
     } catch (error) {
       this.log.warn(`[${this.name}] context pack list fetch failed; keeping the current catalog: ${describe(error)}`);
       catalog.fetchFailed();
-      return catalog;
+      return;
     }
     if (list) catalog.update(list);
     else catalog.fetchFailed();
-    return catalog;
   }
 
   /**

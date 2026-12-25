@@ -182,4 +182,14 @@ describe('context packs', () => {
     expect(result).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: \w+$/) });
     await rt.close();
   });
+
+  it('skips the instruction once the catalog is known to list no pack', async () => {
+    const { fake, rt } = await setup({ packs: [], systemPrompt: 'Use packs.' });
+    const call = { auth: testAuth('alice') };
+    await rt.contextPackBlock(await rt.resolve('ses-1', call));
+    await rt.contextPackBlock(await rt.resolve('ses-2', call));
+    await rt.close();
+    expect(fake.seen.filter((s) => s.path.includes('/prompts/system/'))).toHaveLength(1);
+    expect(fake.seen.filter((s) => s.path.endsWith('/runtime-context-packs'))).toHaveLength(2);
+  });
 });

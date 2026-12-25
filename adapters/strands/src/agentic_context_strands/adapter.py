@@ -211,16 +211,16 @@ def _plugin_class() -> type:
             self._base = current
             self._applied = None
             try:
-                seeded = await self._adapter.seeded_context(self._session_id, self._owner_id, self._auth,
-                                                            self._formatter)
-                packs = (await self._adapter.context_pack_block(self._session_id, self._owner_id,
-                                                                self._auth)
-                         if self._packs else "")
+                reads = [self._adapter.seeded_context(self._session_id, self._owner_id, self._auth,
+                                                      self._formatter)]
+                if self._packs:
+                    reads.append(self._adapter.context_pack_block(self._session_id, self._owner_id,
+                                                                  self._auth))
+                context = "\n\n".join(part for part in await asyncio.gather(*reads) if part)
             except Exception:  # Agent Memory must never fail the invocation
                 logger.warning("[Strands] context seeding failed [session=%s]; continuing without it",
                                self._session_id[:8], exc_info=True)
                 return
-            context = "\n\n".join(part for part in (seeded, packs) if part)
             if context:
                 self._applied = _with_context(current, context)
                 agent.system_prompt = self._applied

@@ -37,6 +37,7 @@ The adapter holds no credentials: every Beacon call takes the end user's
 """
 from __future__ import annotations
 
+import asyncio
 import importlib
 import importlib.util
 import json
@@ -238,10 +239,10 @@ class SemanticKernelAdapter(ItemsAdapterBase):
         kernel.add_plugin(self.plugin(session_id, owner_id, auth=user, context_pack_tool=context_pack_tool,
                                       valid_pack_ids=valid_pack_ids))
         update: dict[str, Any] = {"kernel": kernel}
-        seeded = await self.seeded_context(session_id, owner_id, user, formatter)
+        reads = [self.seeded_context(session_id, owner_id, user, formatter)]
         if context_pack_tool:
-            packs = await self.context_pack_block(session_id, owner_id, user)
-            seeded = "\n\n".join(part for part in (seeded, packs) if part)
+            reads.append(self.context_pack_block(session_id, owner_id, user))
+        seeded = "\n\n".join(part for part in await asyncio.gather(*reads) if part)
         if seeded:
             base = agent.instructions or ""
             update["instructions"] = f"{base}\n\n{_escape_template(seeded)}" if base else _escape_template(seeded)

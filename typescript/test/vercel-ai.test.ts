@@ -104,7 +104,7 @@ it('lets the model call the bound recall tool and returns the one seed read ever
   expect(reads.at(-1)!.body).toMatchObject({ conversation_id: 'ses-1', owner_id: 'alice' });
 });
 
-it('reads the context and the pack catalog at the same time', async () => {
+it('reads the context, the pack catalog and the pack instruction at the same time', async () => {
   const fake = await startFakeBeacon({});
   stop = fake.close;
   let inFlight = 0;
@@ -120,8 +120,12 @@ it('reads the context and the pack catalog at the same time', async () => {
   }) as typeof fetch;
   const ace = new VercelAiAdapter({ agentId: 'support-bot', fetch: slowFetch, logger: quietLogger });
   await ace.seedContext('ses-1', { auth: testAuth('alice') });
-  expect(fake.seen.map((s) => `${s.method} ${s.path}`).sort()).toEqual(['GET /api/v1/agentic/runtime-context-packs', 'POST /api/v1/agentic/context']);
-  expect(most).toBe(2);
+  expect(fake.seen.map((s) => `${s.method} ${s.path}`).sort()).toEqual([
+    'GET /api/v1/agentic/prompts/system/context_pack_instruction',
+    'GET /api/v1/agentic/runtime-context-packs',
+    'POST /api/v1/agentic/context',
+  ]);
+  expect(most).toBe(3);
   await ace.close();
 });
 

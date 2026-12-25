@@ -298,10 +298,10 @@ class CrewAIAdapter(ItemsAdapterBase):
 
         block = ""
         try:
-            seeded = await self.seeded_context(session_id, owner_id, user, formatter)
-            packs = (await self.context_pack_block(session_id, owner_id, user)
-                     if context_pack_catalog else "")
-            block = "\n\n".join(part for part in (seeded, packs) if part)
+            reads = [self.seeded_context(session_id, owner_id, user, formatter)]
+            if context_pack_catalog:
+                reads.append(self.context_pack_block(session_id, owner_id, user))
+            block = "\n\n".join(part for part in await asyncio.gather(*reads) if part)
         except Exception:  # Agent Memory must never fail the run
             logger.warning("[CrewAI] context seeding failed [session=%s]; continuing without it",
                            session_id[:8], exc_info=True)

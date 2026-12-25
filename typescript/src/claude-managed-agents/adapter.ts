@@ -242,7 +242,7 @@ export class ClaudeManagedAgentsAdapter extends RuntimeAdapter {
       // No per-turn hook loads the catalog here (the hosted prompt is fixed), so
       // load it before a pack call, on the runtime's usual first-call/TTL schedule.
       try {
-        await this.runtime.refreshCatalog(await this.runtime.resolve(sessionId, call));
+        await this.runtime.refreshCatalog(await this.runtime.resolve(sessionId, call), { instruction: false });
       } catch {
         // No connection: callTool answers with a status.
       }
