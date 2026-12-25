@@ -4,7 +4,8 @@
 
 # Python side of the community edition: the core (kept identical to upstream)
 # and the community adapters still pass, ruff is clean on community code, and
-# the TypeScript fixtures still match what the Python SDK produces.
+# the TypeScript fixtures still match what the Python SDK produces. The
+# differential test (TypeScript port vs the Python SDK) runs in typescript.yml.
 #
 # Actions are pinned to commit SHAs (the comment names the tag).
 name: community-python
@@ -12,15 +13,41 @@ name: community-python
 on:
   push:
     branches: ["**"]
-    paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/formal/**", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+    paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/formal/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/scripts/**", ".github/workflows/community-python.yml"]
   pull_request:
-    paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/scripts/differential_oracle.py", "typescript/formal/**", "typescript/test/differential.test.ts", "typescript/src/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/workflows/community-python.yml"]
+    paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/formal/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/scripts/**", ".github/workflows/community-python.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Community adapters = adapters/* minus upstream's own (community/upstream.json),
+  # so a new adapter is linted, type-checked and tested without editing this file.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked --extra dev
+      # upstream_check.py: the core is upstream's release plus the recorded overlay.
+      # fin_store_model.py: model check of the Fin posting protocol (results must not change).
+      # build_fixtures.py: the TypeScript fixtures match the Python SDK.
+      - name: Upstream check, ruff, mypy (strict), Fin model, TypeScript fixtures
+        run: |
+          adapters=$(python3 community/upstream_check.py adapters)
+          .github/scripts/parallel.sh \
+            "python3 community/upstream_check.py" \
+            "uv run pytest community -q -p no:cacheprovider" \
+            "uv run ruff check $(echo $adapters | sed 's|[^ ]*|adapters/&|g') community typescript/scripts typescript/formal" \
+            "uv run mypy --config-file community/mypy.ini $(echo $adapters | sed 's|[^ ]*|adapters/&/src|g')" \
+            "uv run python typescript/formal/fin_store_model.py" \
+            "uv run python typescript/scripts/build_fixtures.py --check"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -31,45 +58,16 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked --extra dev
-      - name: Core is upstream's release plus the recorded overlay
-        run: python3 community/upstream_check.py
-      - name: Tests of the upstream check
-        run: uv run pytest community -q -p no:cacheprovider
-      # Community adapters = adapters/* minus upstream's own (community/upstream.json),
-      # so a new adapter is linted, type-checked and tested without editing this file.
-      - name: Ruff on community code
-        run: uv run ruff check $(python3 community/upstream_check.py adapters | sed 's|[^ ]*|adapters/&|g') community typescript/scripts typescript/formal
-      - name: Mypy (strict) on community adapters
-        run: uv run mypy --config-file community/mypy.ini $(python3 community/upstream_check.py adapters | sed 's|[^ ]*|adapters/&/src|g')
-      - name: Core tests
-        run: uv run pytest tests -q -p no:cacheprovider
-      - name: Community adapter tests
+      - name: Core tests and community adapter tests
         run: |
+          suites=("uv run pytest tests -q -p no:cacheprovider")
           # semantic_kernel and crewai run in their own jobs below.
           for adapter in $(python3 community/upstream_check.py adapters); do
             [ "$adapter" = semantic_kernel ] && continue
             [ "$adapter" = crewai ] && continue
-            echo "::group::$adapter"
-            (cd "adapters/$adapter" && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider)
-            echo "::endgroup::"
+            suites+=("cd adapters/$adapter && ../../.venv/bin/python -m pytest tests -q -p no:cacheprovider")
           done
-      - name: Model check of the Fin posting protocol (results must not change)
-        run: uv run python typescript/formal/fin_store_model.py
-      - name: TypeScript fixtures match the Python SDK
-        run: uv run python typescript/scripts/build_fixtures.py --check
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: typescript/package-lock.json
-      - name: Differential test (TypeScript port vs the Python SDK, generated inputs)
-        working-directory: typescript
-        env:
-          REQUIRE_PYTHON: "1"
-          DIFF_RUNS: "1000"
-        run: |
-          npm ci --no-audit --no-fund
-          npx vitest run test/differential.test.ts
+          .github/scripts/parallel.sh "${suites[@]}"
 
   semantic-kernel:
     # Semantic Kernel's pins conflict with the dev extra, so it gets its own environment.
