@@ -34,6 +34,7 @@ runs on your event loop.
 """
 from __future__ import annotations
 
+import asyncio
 import functools
 import importlib
 import importlib.util
@@ -316,9 +317,10 @@ class PydanticAIAdapter(ItemsAdapterBase):
         adapter = self
 
         async def agent_context() -> str:
-            seeded = await adapter.seeded_context(session_id, owner_id, user, formatter)
-            packs = await adapter.context_pack_block(session_id, owner_id, user)
-            return "\n\n".join(part for part in (seeded, packs) if part)
+            parts = await asyncio.gather(
+                adapter.seeded_context(session_id, owner_id, user, formatter),
+                adapter.context_pack_block(session_id, owner_id, user))
+            return "\n\n".join(part for part in parts if part)
 
         return agent_context
 

@@ -227,14 +227,15 @@ export class ClaudeAdapter extends RuntimeAdapter {
         return {};
       }
       const sid = resolved.sessionId!;
-      const parts: string[] = [];
-      try {
-        const context = await runtime.seedContext(resolved, formatter);
-        if (context) parts.push(context);
-      } catch (error) {
-        runtime.log.warn(`hooks.UserPromptSubmit context fetch failed [session=${label}]: ${describe(error)}`);
-      }
-      const catalog = await runtime.refreshCatalog(resolved);
+      // Independent reads, so they run at the same time.
+      const [context, catalog] = await Promise.all([
+        runtime.seedContext(resolved, formatter).catch((error: unknown) => {
+          runtime.log.warn(`hooks.UserPromptSubmit context fetch failed [session=${label}]: ${describe(error)}`);
+          return '';
+        }),
+        runtime.refreshCatalog(resolved, { instruction: injectInstruction }),
+      ]);
+      const parts: string[] = context ? [context] : [];
       const blocks: Array<[string, string]> = [];
       if (injectInstruction && catalog.allowedIds.size) {
         const instruction = await catalog.prompt.get(sid, resolved.conn.client);

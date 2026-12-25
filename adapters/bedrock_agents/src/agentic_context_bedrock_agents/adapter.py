@@ -447,11 +447,12 @@ class BedrockAgentsAdapter(ItemsAdapterBase):
             raise ValueError("BedrockAgentsAdapter.invoke needs client=boto3.client('bedrock-agent-runtime')")
         user = self.check_auth(auth)
         base_state = dict(session_state or {})
-        seeded = await self.seeded_context(session_id, owner_id, user, formatter)
         if context_pack_tool:
             self.pin_context_packs(valid_pack_ids)
-            packs = await self.context_pack_block(session_id, owner_id, user)
-            seeded = "\n\n".join(part for part in (seeded, packs) if part)
+        reads = [self.seeded_context(session_id, owner_id, user, formatter)]
+        if context_pack_tool:
+            reads.append(self.context_pack_block(session_id, owner_id, user))
+        seeded = "\n\n".join(part for part in await asyncio.gather(*reads) if part)
         if seeded:
             base_state["promptSessionAttributes"] = {
                 **(base_state.get("promptSessionAttributes") or {}), CONTEXT_ATTRIBUTE: seeded,

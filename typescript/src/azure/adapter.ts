@@ -171,12 +171,15 @@ export class AzureFoundryAdapter extends RuntimeAdapter {
     const turnId = opts.turnId ?? newTurnId();
     const items: Item[] = [...(this.pendingOutputs.get(conversationId) ?? []), ...asItems(input)];
     this.pendingOutputs.delete(conversationId);
-    let packBlock = contextPacks ? await this.runtime.contextPackBlock(resolved) : '';
+    // Independent reads, so they run at the same time.
+    const [newCatalog, context] = await Promise.all([
+      contextPacks ? this.runtime.contextPackBlock(resolved) : '',
+      this.runtime.seedContext(resolved, opts.formatter),
+    ]);
     // The official adapters put the catalog in every turn's run instructions;
     // here it persists in the conversation, so send it again only when it changed.
-    const newCatalog = packBlock;
-    if (packBlock && this.sentCatalogs.get(conversationId) === packBlock) packBlock = '';
-    const seeded = [await this.runtime.seedContext(resolved, opts.formatter), packBlock].filter(Boolean).join('\n\n');
+    const packBlock = this.sentCatalogs.get(conversationId) === newCatalog ? '' : newCatalog;
+    const seeded = [context, packBlock].filter(Boolean).join('\n\n');
     let requestInput: Item[] = seeded ? [{ role: 'developer', content: seeded }, ...items] : items;
     const owned = new Set([RECALL_TOOL_NAME, ...(contextPacks ? [CONTEXT_PACK_TOOL_NAME] : [])]);
     // In the body rather than as the `{ body: { agent } }` request option: only the

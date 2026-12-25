@@ -361,15 +361,15 @@ export class GoogleAdkAdapter extends RuntimeAdapter {
       } catch (error) {
         this.runtime.log.warn(`[ADK] _ensure_conversation failed (best-effort): ${describe(error)}`);
       }
-      await this.runtime.refreshCatalog(target);
     }
     try {
       const override = this.configs.get(sid)?.systemPromptOverride;
       if (override && !instructionText(request.config?.systemInstruction).includes(override)) setInstruction(request, override);
-      await this.injectCatalog(request, sid, target);
       const mode = this.configs.get(sid)?.contextMode ?? this.contextMode;
-      if (open && mode === 'auto') {
-        const context = await this.runtime.read(target);
+      const auto = open && mode === 'auto';
+      // Independent reads, so they run at the same time.
+      const [context] = await Promise.all([auto ? this.runtime.read(target) : undefined, this.injectCatalog(request, sid, target)]);
+      if (auto) {
         this.runtime.log.info(`[ADK] get_context: owner=${target.owner} session_id=${sid} → has_context=${!!context?.userContext?.length}`);
         if (context)
           setInstruction(request, `[Cross-session context from Data Cloud]\n${contextText(context)}\n\n${instructionText(request.config?.systemInstruction)}`);

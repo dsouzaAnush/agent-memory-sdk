@@ -35,6 +35,7 @@ holds no end-user credentials.
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import logging
@@ -320,7 +321,6 @@ class HerokuAdapter(ItemsAdapterBase):
         you. ``valid_pack_ids`` pins the pack ids this agent advertises
         (the catalog until the server's loads, as on the official adapters)."""
         user = self.check_auth(auth)
-        context = await self.seeded_context(session_id, owner_id, user, formatter)
         handlers = dict(tool_handlers or {})
         all_tools = list(tools or [])
         if recall_tool:
@@ -328,8 +328,10 @@ class HerokuAdapter(ItemsAdapterBase):
         if context_pack_tool:
             self.pin_context_packs(valid_pack_ids)
             all_tools.append(GET_CONTEXT_PACK_FUNCTION)
-            packs = await self.context_pack_block(session_id, owner_id, user)
-            context = "\n\n".join(part for part in (context, packs) if part)
+        reads = [self.seeded_context(session_id, owner_id, user, formatter)]
+        if context_pack_tool:
+            reads.append(self.context_pack_block(session_id, owner_id, user))
+        context = "\n\n".join(part for part in await asyncio.gather(*reads) if part)
         history = _with_context(messages, context)
         completions: list[dict[str, Any]] = []
         try:
