@@ -395,14 +395,19 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     const call: CallOptions = { auth: opts.auth, ownerId: opts.ownerId };
     const baseState: Obj = { ...(opts.sessionState ?? {}) };
     const resolved = await this.runtime.resolve(sessionId, call);
-    let seeded = await this.runtime.seededContext(resolved, opts.formatter ?? defaultContextFormatter);
     const contextPackTool = opts.contextPackTool ?? true;
     const validPackIds = opts.validPackIds ?? opts.contextPacks?.validPackIds;
     const packs: ContextPackToolOptions | undefined = contextPackTool ? { ...opts.contextPacks, validPackIds: validPackIds ?? [] } : undefined;
-    if (contextPackTool) {
-      if (validPackIds?.length) this.runtime.pinPacks(validPackIds, 'BedrockAgentsAdapter');
-      seeded = [seeded, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
-    }
+    if (contextPackTool && validPackIds?.length) this.runtime.pinPacks(validPackIds, 'BedrockAgentsAdapter');
+    // The context read and the catalog fetch run together.
+    const seeded = (
+      await Promise.all([
+        this.runtime.seededContext(resolved, opts.formatter ?? defaultContextFormatter),
+        contextPackTool ? this.runtime.contextPackBlock(resolved) : '',
+      ])
+    )
+      .filter(Boolean)
+      .join('\n\n');
     if (seeded) baseState.promptSessionAttributes = { ...(baseState.promptSessionAttributes ?? {}), [this.contextAttribute]: seeded };
 
     let results = [...(opts.returnControlResults ?? [])];

@@ -203,9 +203,13 @@ export class StrandsAdapter extends RuntimeAdapter {
             // Strands re-reads systemPrompt on every model call and we restore the
             // caller's after each invocation, so the cached seed is re-applied.
             const resolved = await this.runtime.resolve(sessionId, call, false);
-            context = await this.runtime.seededContext(resolved, formatter);
-            // The pack instruction and catalog ride along every invocation, in either context mode.
-            if (packs) context = [context, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
+            // The pack instruction and catalog ride along every invocation, in either context mode;
+            // the context read and the catalog fetch run together.
+            const [seeded, packBlock] = await Promise.all([
+              this.runtime.seededContext(resolved, formatter),
+              packs ? this.runtime.contextPackBlock(resolved) : '',
+            ]);
+            context = [seeded, packBlock].filter(Boolean).join('\n\n');
           } catch (error) {
             // A custom formatter must not break the agent.
             this.runtime.log.warn(`[StrandsAdapter] context seeding failed; continuing without it: ${String(error)}`);

@@ -113,10 +113,12 @@ export class EveAdapter extends RuntimeAdapter {
           // Opens the conversation once and pins its owner: another caller can't read or write it.
           await runtime.startSession(resolved.sessionId, call);
           const messages: Array<{ id: string; content: string }> = [];
-          const seeded = await runtime.seedContext(resolved, formatter);
+          // The pack instruction and catalog ride along every turn, in either context mode;
+          // the context read and the catalog fetch run together.
+          const withPacks = opts.contextPackTool ?? true;
+          const [seeded, packs] = await Promise.all([runtime.seedContext(resolved, formatter), withPacks ? runtime.contextPackBlock(resolved) : '']);
           if (seeded) messages.push({ id: CONTEXT_RECALL_ID, content: seeded });
-          // The pack instruction and catalog ride along every turn, in either context mode.
-          if (opts.contextPackTool ?? true) messages.push({ id: CONTEXT_PACKS_RECALL_ID, content: await runtime.contextPackBlock(resolved) });
+          if (withPacks) messages.push({ id: CONTEXT_PACKS_RECALL_ID, content: packs });
           return messages.length ? { messages } : null;
         },
       },

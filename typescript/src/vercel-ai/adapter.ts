@@ -162,9 +162,10 @@ export class VercelAiAdapter extends RuntimeAdapter {
     }: CallOptions & { formatter?: ContextFormatter; contextPackTool?: boolean } = {},
   ): Promise<string> {
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
-    const seeded = await this.runtime.seededContext(resolved, formatter);
+    const seeded = this.runtime.seededContext(resolved, formatter);
     if (!contextPackTool) return seeded;
-    return [seeded, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
+    // The context read and the catalog fetch run together.
+    return (await Promise.all([seeded, this.runtime.contextPackBlock(resolved)])).filter(Boolean).join('\n\n');
   }
 
   /**
