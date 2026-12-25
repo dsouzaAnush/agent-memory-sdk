@@ -1,0 +1,24 @@
+# Copyright (c) 2026, Salesforce, Inc.,
+# All rights reserved.
+# For full license text, see the LICENSE.txt file
+
+# Node 24 and typescript/node_modules. The installed tree is cached whole and
+# keyed on the lockfile, so `npm ci` runs only when the lockfile changes.
+name: typescript-deps
+description: Node 24 plus the locked dependencies of typescript/
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 24
+    - id: modules
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: typescript/node_modules
+        key: typescript-node_modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('typescript/package-lock.json') }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: typescript
+      run: npm ci --no-audit --no-fund
