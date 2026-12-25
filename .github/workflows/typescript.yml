@@ -59,7 +59,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: ./.github/actions/typescript-deps
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           python-version: "3.12"
@@ -67,6 +66,8 @@ jobs:
       - name: Python SDK for the differential test (locked)
         working-directory: .
         run: uv sync --locked --extra dev
+      # After setup-uv, whose cache key would otherwise search node_modules too.
+      - uses: ./.github/actions/typescript-deps
       - name: Tests, with the differential test against the Python SDK
         env:
           REQUIRE_PYTHON: "1"
