@@ -269,7 +269,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AgentIdHeader'
         - $ref: '#/components/parameters/ConversationIdPath'
-      # The Delete Conversation reference also lists (not modelled here): 404: The conversation doesn't exist.
+      # The hand-written docs also list (not modelled here): 404: The conversation doesn't exist.
       responses:
         '202':
           # The Delete Conversation reference: 202 Accepted with {statusCode: deleted, conversationId}.
@@ -534,7 +534,6 @@ paths:
           Use this when an agent needs the governed context for the next turn of an existing
           conversation. Returns source-labeled entries to add to the prompt, not a model answer. For
           a named Context Pack use the POST context operation.
-      # `mode=deep` runs the preview hydration pass the SDKs call; `fast` is the published mode.
       # ContextResponse: empty object on a brand-new conversation.
       description: >-
         Returns the context assembled for the next turn of a conversation: the in-session summary

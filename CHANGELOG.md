@@ -13,8 +13,9 @@ follows [Semantic Versioning](https://semver.org/).
   `{statusCode: deleted, conversationId}`; the memory list `page_size` defaults
   to 50 with a maximum of 200; `profile_id` and `profile_type` are optional on
   the memory operations. The SDKs still send 200 and both profile fields.
-- **TypeScript**: `ContextQuery` drops `query` and narrows `mode` and
-  `latency_sensitivity` to match; the OpenTelemetry `getContext` span no longer
+- **TypeScript (breaking for callers that passed `deep`, `medium`, `high` or
+  `query`)**: `ContextQuery` drops `query` and takes `mode`,
+  `latency_sensitivity` and `token_budget` from the generated `GetContextRequest`; the OpenTelemetry `getContext` span no longer
   sets `gen_ai.memory.query.text`. Generated CLI, docs and MCP surfaces are
   regenerated.
 

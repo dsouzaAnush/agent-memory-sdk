@@ -7,6 +7,7 @@ import type {
   ContextResponse,
   CreateConversationRequest,
   CreateSessionRequest,
+  GetContextRequest,
   GetConversationRequest,
   MemoryEntry,
   MemoryWriteResponse,
@@ -88,9 +89,9 @@ export interface ContextQuery {
   agent_id: string;
   owner_id?: string;
   owner_type?: OwnerType;
-  mode?: 'fast';
-  latency_sensitivity?: 'low';
-  token_budget?: number;
+  mode?: GetContextRequest['mode'];
+  latency_sensitivity?: GetContextRequest['latencySensitivity'];
+  token_budget?: GetContextRequest['tokenBudget'];
 }
 
 /** `POST /context` (context pack) body in wire names. */

@@ -33,5 +33,6 @@ export type {
 } from './generated/conversations/models.ts';
 export type { MemoryEntry, MemoryPage, MemoryWrite, MemoryWriteRequest, MemoryWriteResponse } from './generated/memory/models.ts';
 export type { CreateSessionRequest, Participant, SessionList, SessionParticipant, SessionSummary } from './generated/sessions/models.ts';
+export type { GetRequest as GetContextRequest } from './generated/context/client.ts';
 export type { GetRequest as GetConversationRequest } from './generated/conversations/client.ts';
 export type { ListRequest as ListAgentsRequest } from './generated/agents/client.ts';
