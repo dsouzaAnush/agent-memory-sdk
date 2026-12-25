@@ -70,6 +70,31 @@ describe('ContextAuth', () => {
     expect(sf.calls).toHaveLength(4);
   });
 
+  it('keeps serving a token that is still valid when its background refresh fails', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] }); // skip the fixed a360 backoff
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      // 200 s left is inside the refresh buffer, so the next read refreshes in the background.
+      const sf = fakeSalesforce((n) => (n === 0 ? { ...CDP, expires_in: 200 } : { error: 'access_denied' }));
+      const a = auth(sf.fetchImpl);
+      await a.getToken();
+      expect(await a.getToken()).toBe('cdp-tok');
+      await vi.runAllTimersAsync();
+      await new Promise((resolve) => setImmediate(resolve)); // Node reports unhandled rejections by now
+      expect(sf.calls.length).toBeGreaterThan(2);
+      expect(unhandled).not.toHaveBeenCalled();
+
+      a.invalidate(); // no valid token left: the failure reaches the caller
+      const refused = expect(a.getToken()).rejects.toThrow(/access_denied/);
+      await vi.runAllTimersAsync();
+      await refused;
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      vi.useRealTimers();
+    }
+  });
+
   it('retries a 200-without-token from a360, then reports its diagnostic fields', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] }); // skip the fixed a360 backoff
     try {
