@@ -257,8 +257,8 @@ describe('getContext', () => {
   });
 
   it.each([
-    ['mode', { mode: 'deep' as const }, { mode: 'deep' }],
-    ['query', { query: 'late orders' }, { query: 'late orders' }],
+    ['mode', { mode: 'fast' as const }, { mode: 'fast' }],
+    ['latency_sensitivity', { latency_sensitivity: 'low' as const }, { latency_sensitivity: 'low' }],
   ])('sends the published GET when %s is set', async (_name, extra, params) => {
     const { client: c, sent } = client();
     await c.getContext({ ...query, ...extra });

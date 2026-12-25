@@ -19,8 +19,6 @@ playground: none
 ```bash cURL
 curl --fail-with-body --get \
   "$ACE_RUNTIME_ORIGIN/api/v1/agentic/memory/$MEMORY_ID" \
-  --data-urlencode "profile_id=$PROFILE_ID" \
-  --data-urlencode "profile_type=$PROFILE_TYPE" \
   --data-urlencode "category=sys_PROFILE_FACT" \
   -H "Authorization: Bearer $ACE_RUNTIME_TOKEN"
 ```
@@ -31,8 +29,6 @@ const url = new URL(
   process.env.ACE_RUNTIME_ORIGIN +
   "/api/v1/agentic/memory/" + encodeURIComponent(process.env.MEMORY_ID)
 );
-url.searchParams.append("profile_id", process.env.PROFILE_ID);
-url.searchParams.append("profile_type", process.env.PROFILE_TYPE);
 url.searchParams.append("category", "sys_PROFILE_FACT");
 
 const response = await fetch(url, {
@@ -62,8 +58,6 @@ response = requests.request(
         "Authorization": "Bearer " + os.environ["ACE_RUNTIME_TOKEN"]
     },
     params=[
-        ("profile_id", os.environ["PROFILE_ID"]),
-        ("profile_type", os.environ["PROFILE_TYPE"]),
         ("category", "sys_PROFILE_FACT")
     ],
     timeout=30, allow_redirects=False,
@@ -109,12 +103,12 @@ Memory ID.
 
 ## Query parameters
 
-<ParamField query="profile_id" type="string" required>
-Individual or User ID whose memory to use. Send `profile_type` with it.
+<ParamField query="profile_id" type="string">
+Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
 </ParamField>
 
-<ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
-<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID.
+<ParamField query="profile_type" type="string" values="individual, employee" default="individual">
+<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>

@@ -91,18 +91,14 @@ export interface GetRequest {
    */
   ownerType?: OwnerType;
   /**
-   * Retrieval mode. `fast` is the published mode; `deep` is a preview that also
-   * reads `query`.
+   * Retrieval mode. `fast` (pre-indexed) is the default and the only supported
+   * mode.
    */
-  mode?: "fast" | "deep";
-  /**
-   * What the caller is trying to answer. Used only in `deep` mode.
-   */
-  query?: string;
+  mode?: "fast";
   /**
    * Published, but has no effect in `fast` mode.
    */
-  latencySensitivity?: "low" | "medium" | "high";
+  latencySensitivity?: "low";
   /**
    * Token limit for the context. Published, but has no effect in `fast` mode.
    */
@@ -136,7 +132,7 @@ export type ListPacksResponse = ContextPackPage;
 const GetOperation: Operation = {
   method: "GET",
   route: "/api/v1/agentic/context",
-  query: { conversationId: "conversation_id", ownerId: "owner_id", agentId: "agent_id", ownerType: "owner_type", mode: "mode", query: "query", latencySensitivity: "latency_sensitivity", tokenBudget: "token_budget" },
+  query: { conversationId: "conversation_id", ownerId: "owner_id", agentId: "agent_id", ownerType: "owner_type", mode: "mode", latencySensitivity: "latency_sensitivity", tokenBudget: "token_budget" },
   response: null,
   errors: { default: true },
 };

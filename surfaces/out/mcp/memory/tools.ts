@@ -2,8 +2,12 @@
 /* eslint-disable */
 
 import { OPERATION, type Tool, encodePath } from "../_/tool.js";
-import { PassThrough } from "../outputs.js";
-import { MemoryEntry, MemoryPage, MemoryWriteResponse } from "./outputs.js";
+import {
+  MemoryEntry,
+  MemoryPage,
+  MemoryWriteResponse,
+  PassThrough,
+} from "./outputs.js";
 import { MemoryWrite, MemoryWriteRequest } from "./schemas.js";
 
 /**
@@ -61,12 +65,12 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "profile_id": {
-              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
-              "description": "`individual` for an Individual ID, `employee` for a User ID.",
+              "description": "`individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.",
               "enum": [
                 "individual",
                 "employee"
@@ -75,8 +79,6 @@ export const tools: readonly Tool[] = [
             }
           },
           "required": [
-            "profile_id",
-            "profile_type",
             "category"
           ],
           "type": "object"
@@ -196,12 +198,12 @@ export const tools: readonly Tool[] = [
               "type": "boolean"
             },
             "profile_id": {
-              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
-              "description": "`individual` for an Individual ID, `employee` for a User ID.",
+              "description": "`individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.",
               "enum": [
                 "individual",
                 "employee"
@@ -210,8 +212,6 @@ export const tools: readonly Tool[] = [
             }
           },
           "required": [
-            "profile_id",
-            "profile_type",
             "category"
           ],
           "type": "object"
@@ -326,8 +326,8 @@ export const tools: readonly Tool[] = [
               "type": "boolean"
             },
             "page_size": {
-              "default": 200,
-              "description": "Memories per page.",
+              "default": 50,
+              "description": "Memories per page, up to 200. The server defaults to 50.",
               "type": "integer"
             },
             "page_token": {
@@ -335,12 +335,12 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "profile_id": {
-              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
-              "description": "`individual` for an Individual ID, `employee` for a User ID.",
+              "description": "`individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.",
               "enum": [
                 "individual",
                 "employee"
@@ -349,8 +349,6 @@ export const tools: readonly Tool[] = [
             }
           },
           "required": [
-            "profile_id",
-            "profile_type",
             "category"
           ],
           "type": "object"
@@ -462,12 +460,12 @@ export const tools: readonly Tool[] = [
               "type": "string"
             },
             "profile_id": {
-              "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
+              "description": "Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.",
               "type": "string"
             },
             "profile_type": {
               "default": "individual",
-              "description": "`individual` for an Individual ID, `employee` for a User ID.",
+              "description": "`individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.",
               "enum": [
                 "individual",
                 "employee"
@@ -476,8 +474,6 @@ export const tools: readonly Tool[] = [
             }
           },
           "required": [
-            "profile_id",
-            "profile_type",
             "category"
           ],
           "type": "object"

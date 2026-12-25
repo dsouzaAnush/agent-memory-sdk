@@ -7,7 +7,7 @@ import {
   type RequestOptions,
   Transport,
 } from "../_/index.js";
-import type { LifecycleResult, OwnerType, PassThrough } from "../models.js";
+import type { LifecycleResult, OwnerType } from "../models.js";
 import {
   type AddEntriesRequest as AddEntriesRequest$,
   AddEntriesRequestCodec,
@@ -129,7 +129,7 @@ export interface DeleteRequest {
   conversationId: string;
 }
 
-export type DeleteResponse = PassThrough;
+export type DeleteResponse = LifecycleResult;
 
 export interface GetRequest {
   /**

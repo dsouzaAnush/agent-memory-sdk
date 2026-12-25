@@ -7,7 +7,7 @@ import {
   type RequestOptions,
   Transport,
 } from "../../_/index.js";
-import type { PassThrough } from "../../models.js";
+import type { PassThrough } from "../models.js";
 import type {
   MemoryPrompt,
   MemoryPromptInput,

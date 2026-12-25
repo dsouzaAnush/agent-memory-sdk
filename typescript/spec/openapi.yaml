@@ -263,24 +263,20 @@ paths:
         useWhen: >-
           Use this when the user explicitly asks to delete a conversation. Soft-deletes it; it does
           not delete memory already extracted from it.
-      # The success status is not yet documented (coverage overlay: verified live on a test org,
-      # 2026-12-16; the CLI does not record the success status).
       description: >-
         Soft-deletes a conversation by its ID. It is not documented whether memory already extracted
         from the conversation is removed; delete that memory separately.
       parameters:
         - $ref: '#/components/parameters/AgentIdHeader'
         - $ref: '#/components/parameters/ConversationIdPath'
-      # The hand-written docs also list (not modelled here): 404: The conversation doesn't exist.
+      # The Delete Conversation reference also lists (not modelled here): 404: The conversation doesn't exist.
       responses:
-        '2XX':
-          # Conflict kept: the hand-written docs say 202 Accepted with {statusCode: deleted,
-          # conversationId}. The Python SDK has no conversation delete; model it as Lifecycle once the
-          # status is confirmed.
-          description: Deleted.
+        '202':
+          # The Delete Conversation reference: 202 Accepted with {statusCode: deleted, conversationId}.
+          description: Accepted. The conversation is soft-deleted.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PassThrough' }
+              schema: { $ref: '#/components/schemas/LifecycleResult' }
               example:
                 statusCode: deleted
                 conversationId: employee-case-conversation-001
@@ -572,26 +568,16 @@ paths:
         - $ref: '#/components/parameters/OwnerTypeQuery'
         - name: mode
           in: query
-          # Conflict kept: the hand-written docs, CLI and MCP app say fast only. The TypeScript SDK sends
-          # `deep` (typescript/src/client.ts); the Python SDK does not read GET context, so it does not
-          # decide this.
-          description: >-
-            Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads
-            `query`.
-          schema: { type: string, enum: [fast, deep] }
+          # The Get Context reference lists one value, `fast`, "currently the only supported mode"; the
+          # Python SDK says deep mode lands in a later server release (retrieval.py).
+          description: Retrieval mode. `fast` (pre-indexed) is the default and the only supported mode.
+          schema: { type: string, enum: [fast] }
           example: fast
-        - name: query
-          in: query
-          description: What the caller is trying to answer. Used only in `deep` mode.
-          x-ace-extension: Deep-mode preview input; the published page says query does not apply to fast mode.
-          schema: { type: string }
-          example: status of case CS-1042
         - name: latency_sensitivity
           in: query
-          # Conflict kept: the hand-written docs say the reference lists one value, `low`. The TypeScript
-          # SDK and the CLI offer all three; the Python SDK does not send it.
+          # The Get Context reference lists one value, `low`.
           description: Published, but has no effect in `fast` mode.
-          schema: { type: string, enum: [low, medium, high] }
+          schema: { type: string, enum: [low] }
           example: low
         - name: token_budget
           in: query
@@ -796,15 +782,13 @@ paths:
         - $ref: '#/components/parameters/CategoryQuery'
         - name: page_size
           in: query
-          x-ace-extension: Unified-read paging; not in the published CRUD table.
-          description: Memories per page.
-          # Conflict kept: the hand-written docs say the server defaults to 50, with a maximum of 200. 200
-          # is the Python SDK's default (list_memory page_size=200).
-          schema: { type: integer, default: 200 }
+          # The List Memories reference: default 50, maximum 200. The SDKs send 200 unless told
+          # otherwise (Python list_memory page_size=200).
+          description: Memories per page, up to 200. The server defaults to 50.
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
           example: 50
         - name: page_token
           in: query
-          x-ace-extension: Unified-read paging; not in the published CRUD table.
           description: "`nextPageToken` from the previous page."
           schema: { type: string }
           example: example-page-token
@@ -1638,19 +1622,19 @@ components:
       name: profile_id
       in: query
       x-agent-memory-binding: profileId
-      description: Individual or User ID whose memory to use. Send `profile_type` with it.
-      # Conflict kept: the hand-written docs make profile_id and profile_type optional on the memory
-      # read (profile_type required with profile_id). Required here, as the Python SDK always sends
-      # both.
-      required: true
+      # The Memory API references make profile_id optional on reads and conditional on writes and
+      # deletes (required for profile-scoped categories such as sys_PROFILE_FACT). The SDKs always
+      # send it.
+      description: >-
+        Individual or User ID whose memory to use. Send `profile_type` with it. Required for
+        profile-scoped categories, such as `sys_PROFILE_FACT`.
       schema: { type: string }
       example: 005000000000001AAA
     ProfileTypeQuery:
       name: profile_type
       in: query
       x-agent-memory-binding: profileType
-      description: "`individual` for an Individual ID, `employee` for a User ID."
-      required: true
+      description: "`individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`."
       schema: { $ref: '#/components/schemas/OwnerType' }
       example: employee
     CategoryQuery:
@@ -2133,8 +2117,8 @@ components:
       properties:
         statusCode:
           type: string
-          # Live values also include `renamed` (PATCH conversation) and, per ace-docs, `deleted` (DELETE
-          # conversation).
+          # Live values also include `renamed` (PATCH conversation); the Delete Conversation reference
+          # documents `deleted`.
           description: >-
             Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or
             `closed`.

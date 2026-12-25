@@ -58,17 +58,14 @@ export const tools: readonly Tool[] = [
             "latency_sensitivity": {
               "description": "Published, but has no effect in `fast` mode.",
               "enum": [
-                "low",
-                "medium",
-                "high"
+                "low"
               ],
               "type": "string"
             },
             "mode": {
-              "description": "Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads `query`.",
+              "description": "Retrieval mode. `fast` (pre-indexed) is the default and the only supported mode.",
               "enum": [
-                "fast",
-                "deep"
+                "fast"
               ],
               "type": "string"
             },
@@ -83,10 +80,6 @@ export const tools: readonly Tool[] = [
                 "individual",
                 "employee"
               ],
-              "type": "string"
-            },
-            "query": {
-              "description": "What the caller is trying to answer. Used only in `deep` mode.",
               "type": "string"
             },
             "token_budget": {
@@ -132,7 +125,6 @@ export const tools: readonly Tool[] = [
         { name: "agent_id", explode: true },
         { name: "owner_type", explode: true },
         { name: "mode", explode: true },
-        { name: "query", explode: true },
         { name: "latency_sensitivity", explode: true },
         { name: "token_budget", explode: true },
       ],

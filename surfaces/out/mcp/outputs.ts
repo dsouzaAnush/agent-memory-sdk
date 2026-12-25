@@ -20,10 +20,3 @@ export const LifecycleResult: JSONObject = {
   },
   "type": "object"
 };
-
-/**
- * The schema of `PassThrough` in responses.
- */
-export const PassThrough: JSONObject = {
-  "type": "object"
-};

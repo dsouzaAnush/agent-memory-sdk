@@ -95,7 +95,7 @@ export const operations: Operation[] = [
       { name: 'owner-id', location: 'query', wire: 'owner_id', required: false },
       { name: 'owner-type', location: 'query', wire: 'owner_type', required: false, options: ['individual', 'employee'] },
       { name: 'mode', location: 'query', wire: 'mode', required: false, options: ['fast'] },
-      { name: 'latency-sensitivity', location: 'query', wire: 'latency_sensitivity', required: false, options: ['low', 'medium', 'high'] },
+      { name: 'latency-sensitivity', location: 'query', wire: 'latency_sensitivity', required: false, options: ['low'] },
       { name: 'token-budget', location: 'query', wire: 'token_budget', required: false, kind: 'integer', min: 1 },
       { name: 'dataspace', location: 'header', wire: 'ctx-dataspace-ds_name', required: false },
     ],

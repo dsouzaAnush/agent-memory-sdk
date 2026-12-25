@@ -82,8 +82,8 @@ export interface AgentMemoryInstrumentationOptions {
   /** A tracer provider (e.g. `trace.getTracerProvider()` or your `NodeTracerProvider`); used when `tracer` is not given. */
   tracerProvider?: TracerProviderLike;
   /**
-   * Record queries, memory text and ingested messages (`gen_ai.memory.query.text`,
-   * `gen_ai.memory.records`, `gen_ai.retrieval.query.text`). Default: on only
+   * Record pack queries, memory text and ingested messages (`gen_ai.memory.records`,
+   * `gen_ai.retrieval.query.text`). Default: on only
    * when `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` is `SPAN_ONLY` or `SPAN_AND_EVENT`.
    */
   captureContent?: boolean;
@@ -125,8 +125,6 @@ const PLANS: Partial<Record<keyof ContextClient, Planner>> = {
   getContext: (client, [query]) => ({
     ...memory('search_memory', client, ids(query?.agent_id, query?.conversation_id)),
     ownerId: query?.owner_id,
-    query: query?.query,
-    queryKey: 'gen_ai.memory.query.text',
     result: (res) => {
       const list = entries(res?.userContext);
       return { count: list.length, records: list.map((e) => ({ content: e?.entry, metadata: { source_type: e?.sourceType } })) };

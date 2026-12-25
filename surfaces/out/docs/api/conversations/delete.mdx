@@ -112,11 +112,21 @@ API name of the registered agent the call acts for.
 
 ## Response fields
 
-<div className="ace-response-status"><Badge variant="success">2XX</Badge></div>
+<div className="ace-response-status"><Badge variant="success">202 Accepted</Badge></div>
 
-Deleted.
+Accepted. The conversation is soft-deleted.
 
-A JSON object whose keys the spec leaves open.
+<ResponseField name="statusCode" type="string">
+Result of the request, such as `created`, `participantsAdded`, `entriesAdded` or `closed`.
+</ResponseField>
+
+<ResponseField name="conversationId" type="string">
+Conversation ID.
+</ResponseField>
+
+<ResponseField name="sessionId" type="string">
+Session ID, when the request names a session.
+</ResponseField>
 
 ## Result
 

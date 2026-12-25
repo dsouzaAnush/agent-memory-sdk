@@ -88,9 +88,8 @@ export interface ContextQuery {
   agent_id: string;
   owner_id?: string;
   owner_type?: OwnerType;
-  mode?: 'fast' | 'deep';
-  query?: string;
-  latency_sensitivity?: 'low' | 'medium' | 'high';
+  mode?: 'fast';
+  latency_sensitivity?: 'low';
   token_budget?: number;
 }
 
@@ -217,12 +216,12 @@ export class ContextClient {
   /**
    * The conversation's live context. `POST /context` with the four identifier
    * fields, as the Python SDK sends it (`GetContextRequest`). The published
-   * `GET /context` takes the optional `mode`, `query`, `latency_sensitivity`
-   * and `token_budget`, which the POST body does not allow, so a query that
+   * `GET /context` takes the optional `mode`, `latency_sensitivity` and
+   * `token_budget`, which the POST body does not allow, so a query that
    * sets any of them is sent as that GET.
    */
   async getContext(query: ContextQuery): Promise<ContextResponse> {
-    const published = [query.mode, query.query, query.latency_sensitivity, query.token_budget].some((v) => v !== undefined);
+    const published = [query.mode, query.latency_sensitivity, query.token_budget].some((v) => v !== undefined);
     const data = await this.read(this.contextHeaders(query.agent_id), (api, o, transport) =>
       published
         ? api.context.get(
@@ -232,7 +231,6 @@ export class ContextClient {
               ownerId: query.owner_id,
               ownerType: query.owner_type,
               mode: query.mode,
-              query: query.query,
               latencySensitivity: query.latency_sensitivity,
               tokenBudget: query.token_budget,
             },

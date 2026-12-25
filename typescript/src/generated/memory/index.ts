@@ -23,4 +23,5 @@ export type {
   MemoryWrite,
   MemoryWriteRequest,
   MemoryWriteResponse,
+  PassThrough,
 } from "./models.js";

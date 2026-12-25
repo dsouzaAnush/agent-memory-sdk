@@ -5,6 +5,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed — API spec follows Salesforce's API reference
+- **`typescript/spec/openapi.yaml`**, where the published Agent Memory API
+  reference settles a disagreement with the hand-written docs: `GET /context`
+  `mode` is `fast` only (the deep-only `query` parameter is gone) and
+  `latency_sensitivity` is `low` only; conversation delete answers `202` with
+  `{statusCode: deleted, conversationId}`; the memory list `page_size` defaults
+  to 50 with a maximum of 200; `profile_id` and `profile_type` are optional on
+  the memory operations. The SDKs still send 200 and both profile fields.
+- **TypeScript**: `ContextQuery` drops `query` and narrows `mode` and
+  `latency_sensitivity` to match; the OpenTelemetry `getContext` span no longer
+  sets `gen_ai.memory.query.text`. Generated CLI, docs and MCP surfaces are
+  regenerated.
+
 ### Fixed — Bedrock Agents round-trip limit
 - **`BedrockAgentsAdapter.invoke`** (Python, TypeScript, Java): when
   `max_round_trips` ran out on a round that called the memory tools, the
