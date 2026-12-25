@@ -12,11 +12,16 @@ name: community-python
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/formal/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/scripts/**", ".github/workflows/community-python.yml"]
   pull_request:
     paths: ["src/**", "adapters/**", "community/**", "tests/**", "typescript/scripts/build_fixtures.py", "typescript/formal/**", "typescript/test/fixtures/**", "pyproject.toml", "uv.lock", ".github/scripts/**", ".github/workflows/community-python.yml"]
   workflow_dispatch:
+
+# A newer push to a pull request replaces the run in progress; runs on main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

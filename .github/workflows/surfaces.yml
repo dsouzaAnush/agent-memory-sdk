@@ -10,10 +10,16 @@ name: surfaces
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     paths: ["surfaces/**", "typescript/spec/**", "typescript/src/auth.ts", "typescript/src/retry.ts", ".github/workflows/surfaces.yml"]
   pull_request:
     paths: ["surfaces/**", "typescript/spec/**", "typescript/src/auth.ts", "typescript/src/retry.ts", ".github/workflows/surfaces.yml"]
+  workflow_dispatch:
+
+# A newer push to a pull request replaces the run in progress; runs on main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

@@ -4,7 +4,7 @@
 
 # TypeScript SDK (typescript/): check every change, publish to npm on a tag.
 #
-#   Check       : every push and pull request that touches typescript/
+#   Check       : every pull request and push to main that touches typescript/
 #   Dry run     : Actions -> typescript -> Run workflow (packs, publishes nothing)
 #   Real release: bump "version" in typescript/package.json, then push a tag
 #                 ts-v<that version>, e.g. git tag ts-v0.11.0 && git push origin ts-v0.11.0
@@ -19,12 +19,17 @@ name: typescript
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     paths: ["typescript/**", "skills/**", "src/**", "adapters/**", "pyproject.toml", "uv.lock", ".github/actions/typescript-deps/**", ".github/scripts/**", ".github/workflows/typescript.yml"]
     tags: ["ts-v*"]
   pull_request:
     paths: ["typescript/**", "skills/**", "src/**", "adapters/**", "pyproject.toml", "uv.lock", ".github/actions/typescript-deps/**", ".github/scripts/**", ".github/workflows/typescript.yml"]
   workflow_dispatch:
+
+# A newer push to a pull request replaces the run in progress; runs on main and tags always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
