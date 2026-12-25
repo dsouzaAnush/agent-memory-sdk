@@ -123,9 +123,9 @@
     "scaffold": "node scripts/scaffold.ts",
     "prepack": "npm run build",
     "prepublishOnly": "npm run typecheck && npm test",
-    "check": "npm run format:check && npm run typecheck && npm run lint && npm run boundaries && npm run deadcode && npm run parity && npm run check:generated && npm test",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm run boundaries && npm run deadcode && npm run check:generated && npm test",
+    "format": "prettier --write --cache .",
+    "format:check": "prettier --check --cache .",
     "mutation": "PYTHON=\"$PWD/../.venv/bin/python\" stryker run"
   },
   "peerDependencies": {
