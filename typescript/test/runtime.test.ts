@@ -4,7 +4,7 @@
 
 // The shared runtime every adapter delegates to: per-call auth, one owner per
 // session, lifecycle, dedupe, context modes and the pack tool's statuses.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextRuntime, type AceRecord, type AdapterOptions } from '../src/index.ts';
 import { quietLogger, startFakeBeacon, testAuth, type FakeBeaconOptions, isContextRead, isPackRead } from './fake-beacon.ts';
 
@@ -19,7 +19,10 @@ const record: AceRecord = {
 };
 
 let stop: (() => Promise<void>) | undefined;
-afterEach(() => stop?.());
+afterEach(() => {
+  vi.restoreAllMocks();
+  return stop?.();
+});
 
 async function setup(fakeOpts: FakeBeaconOptions = {}, opts: Partial<AdapterOptions> = {}) {
   const fake = await startFakeBeacon(fakeOpts);
@@ -172,10 +175,11 @@ describe('context packs', () => {
   });
 
   it('a pack request failure is not_ready with only the error type', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
     const { rt } = await setup({ script: (req) => (isPackRead(req) ? 500 : 200) });
     rt.pinPacks(['PlanRules'], 'Test');
     const result = await rt.getContextPack('ses-1', { auth: testAuth('alice') }, 'PlanRules', { timeoutMs: 1000 });
     expect(result).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: \w+$/) });
     await rt.close();
-  }, 60_000);
+  });
 });
