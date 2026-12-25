@@ -99,6 +99,8 @@ Agentforce isn't covered yet; its adapter has no tracked source in this repo.
 Runs the same scenario with a real LLM on [Heroku Managed Inference](https://devcenter.heroku.com/articles/heroku-inference), so a real model decides when to read memory and call `lookup_order`. Today it covers the OpenAI Agents SDK and LangGraph adapters; the TypeScript Vercel AI SDK adapter has the same test in `typescript/test/inference.live.test.ts`.
 
 ```bash
+# The LangGraph inference driver imports ChatOpenAI in addition to the dev extras.
+uv pip install langchain-openai
 export INFERENCE_URL=$(heroku config:get INFERENCE_URL -a <app>)
 export INFERENCE_KEY=$(heroku config:get INFERENCE_KEY -a <app>)
 export INFERENCE_MODEL_ID=claude-sonnet-5-5   # optional; this is the default
