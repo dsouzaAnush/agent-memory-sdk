@@ -110,28 +110,24 @@ For example, set `PROFILE_ID=005000000000001AAA` and `PROFILE_TYPE=employee` to 
 
 ## Query parameters
 
-<ParamField query="profile_id" type="string" required>
-Individual or User ID whose memory to use. Send `profile_type` with it.
+<ParamField query="profile_id" type="string">
+Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
 </ParamField>
 
-<ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
-<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID.
+<ParamField query="profile_type" type="string" values="individual, employee" default="individual">
+<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>
 Memory category: a built-in category (`sys_PROFILE_FACT` or `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it explicitly; a scoped caller that omits it can be refused.
 </ParamField>
 
-<ParamField query="page_size" type="integer" default="200">
-Memories per page.
-
-SDK extension: Unified-read paging; not in the published CRUD table.
+<ParamField query="page_size" type="integer" default="50">
+Memories per page, up to 200. The server defaults to 50.
 </ParamField>
 
 <ParamField query="page_token" type="string">
 `nextPageToken` from the previous page.
-
-SDK extension: Unified-read paging; not in the published CRUD table.
 </ParamField>
 
 <ParamField query="is_unified" type="boolean" default="false">

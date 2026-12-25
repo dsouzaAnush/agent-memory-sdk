@@ -81,7 +81,7 @@ ERROR, records the exception, and sets `error.type` to the HTTP status
 Content is **off by default**, as the conventions require. Turn it on with
 `capture_content=True` / `captureContent: true`, or set
 `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT=SPAN_ONLY` (or `SPAN_AND_EVENT`).
-It adds `gen_ai.memory.query.text`, `gen_ai.retrieval.query.text` and
+It adds `gen_ai.retrieval.query.text` (the context pack's `params.query`) and
 `gen_ai.memory.records` (a JSON array of `{id, content, metadata}`: the memory
 text returned or written, and the messages ingested). These can hold
 personal data. The end user's id goes on `user.id` only with

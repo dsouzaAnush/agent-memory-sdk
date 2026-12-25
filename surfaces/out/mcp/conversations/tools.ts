@@ -2,7 +2,7 @@
 /* eslint-disable */
 
 import { OPERATION, type Tool, encodePath } from "../_/tool.js";
-import { LifecycleResult, PassThrough } from "../outputs.js";
+import { LifecycleResult } from "../outputs.js";
 import {
   ConversationArray,
   ConversationEntry,
@@ -410,9 +410,9 @@ export const tools: readonly Tool[] = [
       additionalProperties: false,
     },
     outputSchema: {
-      "$ref": "#/$defs/PassThrough",
+      "$ref": "#/$defs/LifecycleResult",
       $defs: {
-        "PassThrough": PassThrough,
+        "LifecycleResult": LifecycleResult,
       },
     },
     annotations: {
@@ -442,15 +442,15 @@ export const tools: readonly Tool[] = [
       },
       responses: {
         schemas: {
-          "2XX": {
-            "$ref": "#/$defs/PassThrough"
+          "202": {
+            "$ref": "#/$defs/LifecycleResult"
           },
           "default": {
             "type": "object"
           }
         },
         $defs: {
-          "PassThrough": PassThrough,
+          "LifecycleResult": LifecycleResult,
         },
       },
     },

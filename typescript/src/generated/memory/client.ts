@@ -7,7 +7,7 @@ import {
   type RequestOptions,
   Transport,
 } from "../_/index.js";
-import type { OwnerType, PassThrough } from "../models.js";
+import type { OwnerType } from "../models.js";
 import {
   type Client as CategoriesClient,
   bind as bindCategories,
@@ -16,6 +16,7 @@ import type {
   MemoryPage,
   MemoryWriteRequest,
   MemoryWriteResponse,
+  PassThrough,
 } from "./models.js";
 import {
   type Client as PromptsClient,
@@ -93,12 +94,14 @@ export function bind(transport: Transport): Client {
 export interface DeleteRequest {
   /**
    * Individual or User ID whose memory to use. Send `profile_type` with it.
+   * Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
    */
-  profileId: string;
+  profileId?: string;
   /**
-   * `individual` for an Individual ID, `employee` for a User ID.
+   * `individual` for an Individual ID, `employee` for a User ID. Required with
+   * `profile_id`.
    */
-  profileType: OwnerType;
+  profileType?: OwnerType;
   /**
    * Memory category: a built-in category (`sys_PROFILE_FACT` or
    * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
@@ -120,12 +123,14 @@ export interface GetRequest {
   memoryId: string;
   /**
    * Individual or User ID whose memory to use. Send `profile_type` with it.
+   * Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
    */
-  profileId: string;
+  profileId?: string;
   /**
-   * `individual` for an Individual ID, `employee` for a User ID.
+   * `individual` for an Individual ID, `employee` for a User ID. Required with
+   * `profile_id`.
    */
-  profileType: OwnerType;
+  profileType?: OwnerType;
   /**
    * Memory category: a built-in category (`sys_PROFILE_FACT` or
    * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
@@ -143,12 +148,14 @@ export type GetResponse = PassThrough;
 export interface ListRequest {
   /**
    * Individual or User ID whose memory to use. Send `profile_type` with it.
+   * Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
    */
-  profileId: string;
+  profileId?: string;
   /**
-   * `individual` for an Individual ID, `employee` for a User ID.
+   * `individual` for an Individual ID, `employee` for a User ID. Required with
+   * `profile_id`.
    */
-  profileType: OwnerType;
+  profileType?: OwnerType;
   /**
    * Memory category: a built-in category (`sys_PROFILE_FACT` or
    * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it
@@ -156,7 +163,7 @@ export interface ListRequest {
    */
   category: string;
   /**
-   * Memories per page.
+   * Memories per page, up to 200. The server defaults to 50.
    */
   pageSize?: number;
   /**
@@ -178,12 +185,14 @@ export type ListResponse = MemoryPage;
 export type WriteRequest = {
   /**
    * Individual or User ID whose memory to use. Send `profile_type` with it.
+   * Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
    */
-  profileId: string;
+  profileId?: string;
   /**
-   * `individual` for an Individual ID, `employee` for a User ID.
+   * `individual` for an Individual ID, `employee` for a User ID. Required with
+   * `profile_id`.
    */
-  profileType: OwnerType;
+  profileType?: OwnerType;
   /**
    * Memory category: a built-in category (`sys_PROFILE_FACT` or
    * `sys_PROFILE_PREFERENCES`) or a custom category's API name. Send it

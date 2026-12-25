@@ -132,12 +132,12 @@ Adds memories to a profile in one category, or replaces existing ones. An entry 
 
 ## Query parameters
 
-<ParamField query="profile_id" type="string" required>
-<Badge variant="warning">Required for profile-scoped categories</Badge> Individual or User ID whose memory to use. Send `profile_type` with it.
+<ParamField query="profile_id" type="string">
+<Badge variant="warning">Required for profile-scoped categories</Badge> Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
 </ParamField>
 
-<ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
-<Badge variant="warning">Required for profile-scoped categories</Badge> `individual` for an Individual ID, `employee` for a User ID.
+<ParamField query="profile_type" type="string" values="individual, employee" default="individual">
+<Badge variant="warning">Required for profile-scoped categories</Badge> `individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>

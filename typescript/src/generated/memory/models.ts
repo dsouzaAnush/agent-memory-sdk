@@ -67,3 +67,8 @@ export interface MemoryWriteResponse {
   statusCode?: string;
   [key: string]: unknown;
 }
+
+/**
+ * Returned as the service sends it.
+ */
+export type PassThrough = { [key: string]: unknown };

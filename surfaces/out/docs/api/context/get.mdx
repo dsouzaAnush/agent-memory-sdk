@@ -143,17 +143,11 @@ API name of the registered agent.
 <Badge variant="warning">Required with owner_id</Badge> `individual` when `owner_id` is an Individual ID, `employee` when it is a User ID.
 </ParamField>
 
-<ParamField query="mode" type="string" values="fast, deep">
-Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads `query`.
+<ParamField query="mode" type="string" values="fast">
+Retrieval mode. `fast` (pre-indexed) is the default and the only supported mode.
 </ParamField>
 
-<ParamField query="query" type="string">
-What the caller is trying to answer. Used only in `deep` mode.
-
-SDK extension: Deep-mode preview input; the published page says query does not apply to fast mode.
-</ParamField>
-
-<ParamField query="latency_sensitivity" type="string" values="low, medium, high">
+<ParamField query="latency_sensitivity" type="string" values="low">
 Published, but has no effect in `fast` mode.
 </ParamField>
 

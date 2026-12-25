@@ -2,7 +2,7 @@
 /* eslint-disable */
 
 import { OPERATION, type Tool, encodePath } from "../../_/tool.js";
-import { PassThrough } from "../../outputs.js";
+import { PassThrough } from "../outputs.js";
 import { MemoryPrompt } from "./outputs.js";
 import { MemoryPromptInput, MemoryPromptUpdate } from "./schemas.js";
 

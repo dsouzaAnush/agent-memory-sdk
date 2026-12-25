@@ -109,12 +109,12 @@ Memory ID.
 
 ## Query parameters
 
-<ParamField query="profile_id" type="string" required>
-Individual or User ID whose memory to use. Send `profile_type` with it.
+<ParamField query="profile_id" type="string">
+Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.
 </ParamField>
 
-<ParamField query="profile_type" type="string" values="individual, employee" default="individual" required>
-<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID.
+<ParamField query="profile_type" type="string" values="individual, employee" default="individual">
+<Badge variant="warning">Required with profile_id</Badge> `individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.
 </ParamField>
 
 <ParamField query="category" type="string" default="PROFILE_FACT" required>

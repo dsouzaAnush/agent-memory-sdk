@@ -128,12 +128,13 @@ describe('generated MCP server', () => {
 
   it('context_get sends the context dataspace header and binds owner and agent', async () => {
     const { client, sent } = await connect({ respond: () => Response.json({ context: [] }) });
-    const result = await client.callTool({ name: 'context_get', arguments: { query: { conversation_id: 'c1', query: 'tea?' } } });
+    const result = await client.callTool({ name: 'context_get', arguments: { query: { conversation_id: 'c1', mode: 'fast' } } });
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toEqual({ context: [] });
     const req = sent[0]!;
     expect(`${req.url.origin}${req.url.pathname}`).toBe(`${BEACON}/api/v1/agentic/context`);
     expect(req.url.searchParams.get('conversation_id')).toBe('c1');
+    expect(req.url.searchParams.get('mode')).toBe('fast');
     expect(req.url.searchParams.get('agent_id')).toBe('agent-1');
     expect(req.url.searchParams.get('owner_id')).toBe('owner-1');
     expect(req.headers.get('ctx-dataspace-ds_name')).toBe('ds1');

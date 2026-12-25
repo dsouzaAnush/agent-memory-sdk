@@ -2,7 +2,7 @@
 /* eslint-disable */
 
 import { OPERATION, type Tool, encodePath } from "../../_/tool.js";
-import { PassThrough } from "../../outputs.js";
+import { PassThrough } from "../outputs.js";
 import { MemoryCategory, MemoryCategoryCollection } from "./outputs.js";
 import { MemoryCategoryInput, MemoryCategoryUpdate } from "./schemas.js";
 

@@ -29,8 +29,3 @@ export interface LifecycleResult {
  * User ID.
  */
 export type OwnerType = "individual" | "employee";
-
-/**
- * Returned as the service sends it.
- */
-export type PassThrough = { [key: string]: unknown };

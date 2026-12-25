@@ -54,7 +54,7 @@ const only = (spans: ReadableSpan[]) => {
 describe('instrumentAgentMemory', () => {
   it('getContext is a search_memory client span with ids, server and record count, and no content by default', async () => {
     const { client, spans } = setup(() => ({ body: { userContext: [{ entry: 'likes tea', sourceType: 'Profile' }, { entry: 'in Paris' }] } }));
-    await client.getContext({ conversation_id: 'conv-1', agent_id: 'bot', owner_id: 'alice', query: 'drinks?' });
+    await client.getContext({ conversation_id: 'conv-1', agent_id: 'bot', owner_id: 'alice' });
 
     const span = only(spans());
     expect(span.name).toBe('search_memory');
@@ -72,15 +72,14 @@ describe('instrumentAgentMemory', () => {
     expect(span.status.code).toBe(SpanStatusCode.UNSET);
   });
 
-  it('records queries and memory records only with captureContent, and user.id only with recordOwnerId', async () => {
+  it('records memory records only with captureContent, and user.id only with recordOwnerId', async () => {
     const { client, spans } = setup(() => ({ body: { userContext: [{ entry: 'likes tea', sourceType: 'Profile' }] } }), {
       captureContent: true,
       recordOwnerId: true,
     });
-    await client.getContext({ conversation_id: 'conv-1', agent_id: 'bot', owner_id: 'alice', query: 'drinks?' });
+    await client.getContext({ conversation_id: 'conv-1', agent_id: 'bot', owner_id: 'alice' });
 
     const span = only(spans());
-    expect(span.attributes['gen_ai.memory.query.text']).toBe('drinks?');
     expect(JSON.parse(span.attributes['gen_ai.memory.records'] as string)).toEqual([{ content: 'likes tea', metadata: { source_type: 'Profile' } }]);
     expect(span.attributes['user.id']).toBe('alice');
   });

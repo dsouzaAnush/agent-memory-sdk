@@ -516,12 +516,12 @@
           }
         ],
         "responses": {
-          "2XX": {
-            "description": "Deleted.",
+          "202": {
+            "description": "Accepted. The conversation is soft-deleted.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PassThrough"
+                  "$ref": "#/components/schemas/LifecycleResult"
                 },
                 "example": {
                   "statusCode": "deleted",
@@ -1194,27 +1194,15 @@
           {
             "name": "mode",
             "in": "query",
-            "description": "Retrieval mode. `fast` is the published mode; `deep` is a preview that also reads `query`.",
+            "description": "Retrieval mode. `fast` (pre-indexed) is the default and the only supported mode.",
             "schema": {
               "type": "string",
               "enum": [
-                "fast",
-                "deep"
+                "fast"
               ]
             },
             "example": "fast",
             "x-agent-memory-example": "fast"
-          },
-          {
-            "name": "query",
-            "in": "query",
-            "description": "What the caller is trying to answer. Used only in `deep` mode.",
-            "x-ace-extension": "Deep-mode preview input; the published page says query does not apply to fast mode.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "status of case CS-1042",
-            "x-agent-memory-example": "status of case CS-1042"
           },
           {
             "name": "latency_sensitivity",
@@ -1223,9 +1211,7 @@
             "schema": {
               "type": "string",
               "enum": [
-                "low",
-                "medium",
-                "high"
+                "low"
               ]
             },
             "example": "low",
@@ -1658,19 +1644,23 @@
           {
             "name": "page_size",
             "in": "query",
-            "x-ace-extension": "Unified-read paging; not in the published CRUD table.",
-            "description": "Memories per page.",
+            "description": "Memories per page, up to 200. The server defaults to 50.",
             "schema": {
               "type": "integer",
-              "default": 200
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
             },
             "example": 50,
-            "x-agent-memory-example": 50
+            "x-agent-memory-example": 50,
+            "x-agent-memory-bounds": {
+              "minimum": 1,
+              "maximum": 200
+            }
           },
           {
             "name": "page_token",
             "in": "query",
-            "x-ace-extension": "Unified-read paging; not in the published CRUD table.",
             "description": "`nextPageToken` from the previous page.",
             "schema": {
               "type": "string"
@@ -3374,8 +3364,7 @@
         "name": "profile_id",
         "in": "query",
         "x-agent-memory-binding": "profileId",
-        "description": "Individual or User ID whose memory to use. Send `profile_type` with it.",
-        "required": true,
+        "description": "Individual or User ID whose memory to use. Send `profile_type` with it. Required for profile-scoped categories, such as `sys_PROFILE_FACT`.",
         "schema": {
           "type": "string"
         },
@@ -3386,8 +3375,7 @@
         "name": "profile_type",
         "in": "query",
         "x-agent-memory-binding": "profileType",
-        "description": "`individual` for an Individual ID, `employee` for a User ID.",
-        "required": true,
+        "description": "`individual` for an Individual ID, `employee` for a User ID. Required with `profile_id`.",
         "schema": {
           "$ref": "#/components/schemas/OwnerType"
         },

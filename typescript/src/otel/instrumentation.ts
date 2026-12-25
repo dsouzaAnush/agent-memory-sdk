@@ -82,8 +82,8 @@ export interface AgentMemoryInstrumentationOptions {
   /** A tracer provider (e.g. `trace.getTracerProvider()` or your `NodeTracerProvider`); used when `tracer` is not given. */
   tracerProvider?: TracerProviderLike;
   /**
-   * Record queries, memory text and ingested messages (`gen_ai.memory.query.text`,
-   * `gen_ai.memory.records`, `gen_ai.retrieval.query.text`). Default: on only
+   * Record pack queries, memory text and ingested messages (`gen_ai.memory.records`,
+   * `gen_ai.retrieval.query.text`). Default: on only
    * when `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` is `SPAN_ONLY` or `SPAN_AND_EVENT`.
    */
   captureContent?: boolean;
@@ -102,8 +102,8 @@ interface Plan {
   kind: number;
   attributes: Attributes;
   ownerId?: string;
-  query?: string;
-  queryKey?: string;
+  /** The context pack's `params.query`, recorded as `gen_ai.retrieval.query.text` with captureContent. */
+  retrievalQuery?: string;
   /** Memory records sent (writes), recorded with captureContent. */
   records?: unknown[];
   /** Read the result: the record count, and the records returned (reads). */
@@ -125,8 +125,6 @@ const PLANS: Partial<Record<keyof ContextClient, Planner>> = {
   getContext: (client, [query]) => ({
     ...memory('search_memory', client, ids(query?.agent_id, query?.conversation_id)),
     ownerId: query?.owner_id,
-    query: query?.query,
-    queryKey: 'gen_ai.memory.query.text',
     result: (res) => {
       const list = entries(res?.userContext);
       return { count: list.length, records: list.map((e) => ({ content: e?.entry, metadata: { source_type: e?.sourceType } })) };
@@ -171,8 +169,7 @@ const PLANS: Partial<Record<keyof ContextClient, Planner>> = {
       ...(typeof body?.context_pack === 'string' ? { 'gen_ai.data_source.id': body.context_pack } : {}),
     },
     ownerId: body?.owner_id,
-    query: typeof body?.params?.query === 'string' ? body.params.query : undefined,
-    queryKey: 'gen_ai.retrieval.query.text',
+    retrievalQuery: typeof body?.params?.query === 'string' ? body.params.query : undefined,
   }),
 };
 
@@ -249,7 +246,7 @@ export function instrumentAgentMemory(opts: AgentMemoryInstrumentationOptions): 
       }
       const attributes: Attributes = { 'gen_ai.operation.name': plan.operation, 'gen_ai.provider.name': AGENT_MEMORY_PROVIDER, ...plan.attributes };
       if (opts.recordOwnerId && plan.ownerId) attributes['user.id'] = plan.ownerId;
-      if (capture && plan.queryKey && plan.query) attributes[plan.queryKey] = plan.query;
+      if (capture && plan.retrievalQuery) attributes['gen_ai.retrieval.query.text'] = plan.retrievalQuery;
       if (capture && plan.records?.length) attributes['gen_ai.memory.records'] = JSON.stringify(plan.records);
       let run: Promise<unknown> | undefined;
       try {

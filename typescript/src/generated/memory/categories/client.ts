@@ -7,8 +7,7 @@ import {
   type RequestOptions,
   Transport,
 } from "../../_/index.js";
-import type { PassThrough } from "../../models.js";
-import type { MemoryCategoryName } from "../models.js";
+import type { MemoryCategoryName, PassThrough } from "../models.js";
 import type {
   MemoryCategory,
   MemoryCategoryCollection,
