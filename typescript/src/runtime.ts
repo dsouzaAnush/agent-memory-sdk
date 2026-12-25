@@ -455,6 +455,14 @@ export class ContextRuntime {
     return seed;
   }
 
+  /**
+   * {@link seededContext} and, unless `withPacks` is false, {@link contextPackBlock},
+   * read together: they are independent, so a first turn waits for one, not both.
+   */
+  seededWithPacks(resolved: Resolved, formatter: ContextFormatter, withPacks = true): Promise<[string, string]> {
+    return Promise.all([this.seededContext(resolved, formatter), withPacks ? this.contextPackBlock(resolved) : '']);
+  }
+
   // ── Reads ──
 
   /** The conversation's context (best-effort: `undefined` on failure or with no session). */

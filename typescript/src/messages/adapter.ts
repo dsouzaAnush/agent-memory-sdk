@@ -278,8 +278,7 @@ export class MessagesAdapter extends RuntimeAdapter {
     }: CallOptions & { formatter?: ContextFormatter; contextPackTool?: boolean } = {},
   ): Promise<string> {
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
-    const seeded = await this.runtime.seededContext(resolved, formatter);
-    const packs = contextPackTool ? await this.runtime.contextPackBlock(resolved) : '';
+    const [seeded, packs] = await this.runtime.seededWithPacks(resolved, formatter, contextPackTool);
     return [base, seeded, packs].filter(Boolean).join('\n\n');
   }
 

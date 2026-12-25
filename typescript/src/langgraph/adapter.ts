@@ -473,9 +473,9 @@ export class LangGraphAdapter extends RuntimeAdapter {
   ): Promise<string> {
     const text = base ?? '';
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
-    const seeded = await this.runtime.seededContext(resolved, formatter);
     // The pack instruction and catalog ride along every turn, in either context mode.
-    return [text, seeded, await this.runtime.contextPackBlock(resolved)].filter(Boolean).join('\n\n');
+    const [seeded, packs] = await this.runtime.seededWithPacks(resolved, formatter);
+    return [text, seeded, packs].filter(Boolean).join('\n\n');
   }
 
   /**

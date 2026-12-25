@@ -3,7 +3,7 @@
 // For full license text, see the LICENSE.txt file
 
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ContextAuth } from '../src/index.ts';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -71,11 +71,21 @@ describe('ContextAuth', () => {
   });
 
   it('retries a 200-without-token from a360, then reports its diagnostic fields', async () => {
-    const recovers = fakeSalesforce((n) => (n === 0 ? { error: 'temporarily_unavailable' } : CDP));
-    expect(await auth(recovers.fetchImpl).getToken()).toBe('cdp-tok');
+    vi.useFakeTimers({ toFake: ['setTimeout'] }); // skip the fixed a360 backoff
+    try {
+      const recovers = fakeSalesforce((n) => (n === 0 ? { error: 'temporarily_unavailable' } : CDP));
+      const token = auth(recovers.fetchImpl).getToken();
+      await vi.runAllTimersAsync();
+      expect(await token).toBe('cdp-tok');
+      expect(recovers.calls.filter((c) => c.url.endsWith('/services/a360/token'))).toHaveLength(2);
 
-    const refuses = fakeSalesforce(() => ({ error: 'access_denied', error_description: 'unknown aid' }));
-    await expect(auth(refuses.fetchImpl).getToken()).rejects.toThrow(/error="access_denied"; error_description="unknown aid"/);
+      const refuses = fakeSalesforce(() => ({ error: 'access_denied', error_description: 'unknown aid' }));
+      const refused = expect(auth(refuses.fetchImpl).getToken()).rejects.toThrow(/error="access_denied"; error_description="unknown aid"/);
+      await vi.runAllTimersAsync();
+      await refused;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('rejects non-Salesforce hosts before sending credentials or tokens', async () => {

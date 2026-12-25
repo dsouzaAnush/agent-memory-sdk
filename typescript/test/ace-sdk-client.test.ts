@@ -5,7 +5,7 @@
 // Port of tests/test_ace_sdk_client.py against the fake Beacon: the same
 // behaviors, checked on the wire instead of on mocked clients.
 import { existsSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentContextClient, allocateSessionId } from '../src/index.ts';
 import { quietLogger, startFakeBeacon, testAuth, testUserAuth, type FakeBeaconOptions, isPackRead } from './fake-beacon.ts';
 
@@ -19,7 +19,10 @@ const PACKS = [
 const CONTEXT = { userContext: [{ sourceType: 'ProfileFact', entry: 'Gold tier' }] };
 
 let stop: (() => Promise<void>) | undefined;
-afterEach(() => stop?.());
+afterEach(() => {
+  vi.restoreAllMocks();
+  return stop?.();
+});
 
 async function setup(fakeOpts: FakeBeaconOptions = {}) {
   const fake = await startFakeBeacon({ context: CONTEXT, packs: PACKS, pack: { enrollments: [] }, ...fakeOpts });
@@ -223,6 +226,7 @@ describe('context packs', () => {
   });
 
   it('sends JSON-string params with blanks stripped, and answers not_ready on failure', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
     const { fake, ace } = await setup({
       script: (req) => (isPackRead(req) ? 500 : 200),
     });
@@ -233,7 +237,7 @@ describe('context packs', () => {
     // The wire client adds owner_id, as the Python RetrievalClient does.
     expect(sent[0]!.body.params).toEqual({ planId: 'P1', owner_id: 'alice' });
     expect(out).not.toHaveProperty('params');
-  }, 60_000);
+  });
 });
 
 describe('context pack versions and removal (Python get_context_pack parity)', () => {
@@ -301,11 +305,12 @@ describe('context pack versions and removal (Python get_context_pack parity)', (
 
 describe('getContext', () => {
   it('always hits Beacon, and answers not_ready instead of throwing', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
     const { fake, ace } = await setup({ script: (req) => (fake.seen.length > 6 && req.path === '/api/v1/agentic/context' ? 500 : 200) });
     await ace.startConversation('ses-1', { auth: testAuth('alice', 'TestAgent') });
     expect(await ace.getContext()).toEqual({ status: 'ok', conversation_id: 'ses-1', context: CONTEXT });
     expect(await ace.getContext()).toMatchObject({ status: 'not_ready', detail: expect.stringMatching(/^request failed: /) });
-  }, 60_000);
+  });
 });
 
 describe('model tools', () => {

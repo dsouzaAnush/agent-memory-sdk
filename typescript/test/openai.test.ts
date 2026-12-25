@@ -5,7 +5,7 @@
 // Mirrors adapters/openai/tests/test_adapter.py.
 import { Agent, RunContext, run, setTracingDisabled, tool, type AgentInputItem } from '@openai/agents';
 import { ScriptedModel, assistantMessage, functionCall } from '@openai/agents/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CONTEXT_PACK_INSTRUCTION, CONTEXT_PACK_LIST_MARKER, type AdapterOptions } from '../src/index.ts';
 import { OpenAIAdapter } from '../src/openai/index.ts';
 import { deliveryRecorder, quietLogger, startFakeBeacon, testAuth, testUserAuth, type FakeBeaconOptions } from './fake-beacon.ts';
@@ -16,7 +16,10 @@ const CONTEXT = { userContext: [{ sourceType: 'ProfileFact', entry: 'Gold tier' 
 beforeAll(() => setTracingDisabled(true));
 
 let stop: (() => Promise<void>) | undefined;
-afterEach(() => stop?.());
+afterEach(() => {
+  vi.restoreAllMocks();
+  return stop?.();
+});
 
 async function setup(fakeOpts: FakeBeaconOptions = {}, opts: Partial<AdapterOptions> = {}) {
   const fake = await startFakeBeacon(fakeOpts);
@@ -305,10 +308,11 @@ describe('context packs', () => {
 
 describe('sessions', () => {
   it('reads are best-effort', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // zero-length backoff
     const { adapter } = await setup({ script: (req) => (req.method === 'GET' ? 500 : 200) });
     const auth = testAuth('alice');
     expect(await adapter.listSessions({ auth })).toEqual([]);
     expect(await adapter.getSession('ses-1', { auth })).toBeUndefined();
     await adapter.close();
-  }, 30_000);
+  });
 });
