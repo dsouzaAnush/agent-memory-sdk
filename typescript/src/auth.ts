@@ -149,7 +149,11 @@ abstract class ExchangeAuth implements TokenProvider, CoreCredentialsProvider {
     if (snap && Date.now() < snap.expiresAt - REFRESH_BUFFER_MS) return snap;
     this.inflight ??= this.refresh().finally(() => (this.inflight = undefined));
     // Inside the buffer window the old token is still valid; don't make readers wait.
-    if (snap && Date.now() < snap.expiresAt) return snap;
+    if (snap && Date.now() < snap.expiresAt) {
+      // Nobody awaits this refresh, and Node exits on an unhandled rejection. The next read tries again.
+      this.inflight.catch(() => undefined);
+      return snap;
+    }
     return this.inflight;
   }
 
