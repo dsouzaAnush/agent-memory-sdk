@@ -243,12 +243,8 @@ export class MastraAdapter extends RuntimeAdapter {
         let context: string;
         try {
           const resolved = await this.runtime.resolve(binding.sessionId, binding.call, false);
-          // The pack instruction and catalog ride along every request, in either context mode;
-          // the context read and the catalog fetch run together.
-          const [seeded, packBlock] = await Promise.all([
-            this.runtime.seededContext(resolved, formatter),
-            packs ? this.runtime.contextPackBlock(resolved) : '',
-          ]);
+          // The pack instruction and catalog ride along every request, in either context mode.
+          const [seeded, packBlock] = await this.runtime.seededWithPacks(resolved, formatter, packs !== undefined);
           context = [seeded, packBlock].filter(Boolean).join('\n\n');
         } catch (error) {
           // A custom formatter must not break the agent.

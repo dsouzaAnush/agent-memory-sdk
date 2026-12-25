@@ -278,11 +278,7 @@ export class MessagesAdapter extends RuntimeAdapter {
     }: CallOptions & { formatter?: ContextFormatter; contextPackTool?: boolean } = {},
   ): Promise<string> {
     const resolved = await this.runtime.resolve(sessionId, { auth, ownerId }, false);
-    // The context read and the catalog fetch run together.
-    const [seeded, packs] = await Promise.all([
-      this.runtime.seededContext(resolved, formatter),
-      contextPackTool ? this.runtime.contextPackBlock(resolved) : '',
-    ]);
+    const [seeded, packs] = await this.runtime.seededWithPacks(resolved, formatter, contextPackTool);
     return [base, seeded, packs].filter(Boolean).join('\n\n');
   }
 

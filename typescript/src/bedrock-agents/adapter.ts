@@ -399,15 +399,7 @@ export class BedrockAgentsAdapter extends RuntimeAdapter {
     const validPackIds = opts.validPackIds ?? opts.contextPacks?.validPackIds;
     const packs: ContextPackToolOptions | undefined = contextPackTool ? { ...opts.contextPacks, validPackIds: validPackIds ?? [] } : undefined;
     if (contextPackTool && validPackIds?.length) this.runtime.pinPacks(validPackIds, 'BedrockAgentsAdapter');
-    // The context read and the catalog fetch run together.
-    const seeded = (
-      await Promise.all([
-        this.runtime.seededContext(resolved, opts.formatter ?? defaultContextFormatter),
-        contextPackTool ? this.runtime.contextPackBlock(resolved) : '',
-      ])
-    )
-      .filter(Boolean)
-      .join('\n\n');
+    const seeded = (await this.runtime.seededWithPacks(resolved, opts.formatter ?? defaultContextFormatter, contextPackTool)).filter(Boolean).join('\n\n');
     if (seeded) baseState.promptSessionAttributes = { ...(baseState.promptSessionAttributes ?? {}), [this.contextAttribute]: seeded };
 
     let results = [...(opts.returnControlResults ?? [])];
